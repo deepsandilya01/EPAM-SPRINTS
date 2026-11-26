@@ -1,275 +1,277 @@
-# Team Photon — Proactive Supply-Chain Decision, Ripple & Recovery Intelligence System
+# RE:Flow — Supply Chain Graph & Scenario Generator
 
-> **Team:** LNCT Photon  
-> **Component:** Sprint 1 — Directed Supply-Chain Dependency Graph Validation, Downstream Tracing Benchmarking & Interactive Visualization  
-> **Technology Stack:** Python 3.12+, Flask 3.1.1, NetworkX 3.4.2, pytest 9.2.0, D3.js v7, HTML5/CSS3
+RE:Flow is a high-performance supply chain dependency mapping and impact analysis platform. It models multi-tier supply chain networks as directed acyclic graphs (DAGs) using NetworkX, simulating disruption cascades, computing real-time blast radii, and executing topological validations.
 
 ---
 
-## 1. Project Overview & Problem Statement
+## 1. Project Overview & Technology Stack
 
-Global discrete manufacturing supply chains face frequent disruptions: supplier delays, part shortages, transportation bottlenecks, and production halts. When a single supplier fails, the ripple effect cascades down through sub-assemblies to finished products, jeopardizing customer delivery deadlines.
-
-**Team Photon** builds an intelligence platform for proactive supply-chain decision-making. **Sprint 1** implements the foundational **directed dependency graph model**, downstream reachability tracing, cascading deletion impact simulation, and a formal **Graph Structure Validation & Performance Benchmarking Module**.
-
-### Core Objectives
-1. **Model Discrete Manufacturing Dependencies**: Represent the strict four-tier supply chain:
-   $$\text{Tier-1 Suppliers} \longrightarrow \text{BOM Parts} \longrightarrow \text{Finished Products} \longrightarrow \text{Customer Orders}$$
-2. **Enforce Graph Structural Integrity & Acyclicity**: Validate baseline counts, schema types, endpoint existence, tier direction flow, and DAG properties (preventing physical/computational loops).
-3. **Sub-10 Millisecond Downstream Tracing**: Benchmark downstream reachability traversal using high-resolution monotonic timers to prove traversal latency completes in **strictly under 10 ms**.
-4. **Interactive D3.js Visualization**: Enable real-time node inspection, ripple highlighting, cascading impact preview, snapshot undo, reset, and an integrated UI validation drawer.
+- **Backend Framework**: Python 3.11+ with Flask
+- **Graph Processing Engine**: NetworkX (`DiGraph`)
+- **Domain Modeling & Contracts**: Dataclasses and Pydantic v2
+- **Frontend Visualization**: Interactive D3.js (v7) with SVG force-directed layout, zoom, drag, and live blast-radius preview
+- **Static Asset Serving**: Native Flask static serving directly from `backend/app/static/`
+- **Deployment Platform**: **Render** (unified web service, zero database dependencies, zero Vercel configuration)
+- **Data Architecture**: Self-contained JSON datasets inside `backend/app/data/` (no root-level `data/` directory)
 
 ---
 
-## 2. Architecture & Technology Stack
+## 2. Core Functional Capabilities
 
-```mermaid
-flowchart TD
-    subgraph Frontend["Interactive Web Frontend (D3.js v7)"]
-        UI["Visual Canvas (4 Tiers)"]
-        Dock["Output Terminal & Impact Dock"]
-        ValPanel["Validation & Benchmark Slide-Out Drawer"]
-    end
+### Graph Construction & 4-Tier Topology
+- Loads canonical baseline scenario with **19 nodes** and **21 directed edges**:
+  - **Tier 1 (Suppliers)**: 2 primary component & material vendors (`SUP-01`, `SUP-02`)
+  - **Tier 2 (BOM Parts)**: 5 bill of materials items (`PART-01` through `PART-05`)
+  - **Tier 3 (Finished Products)**: 2 manufactured assemblies (`PROD-01`, `PROD-02`)
+  - **Tier 4 (Customer Orders)**: 10 customer demand orders (`ORD-01` through `ORD-10`)
+- Validates 3 strict relationship types:
+  - `SUPPLIES`: Supplier $\rightarrow$ BOM Part
+  - `USED_IN`: BOM Part $\rightarrow$ Finished Product
+  - `FULFILLS`: Finished Product $\rightarrow$ Customer Order
 
-    subgraph Backend["Flask Application Server (app.py)"]
-        API["REST API Router (/api/*)"]
-        NX["NetworkX DiGraph Engine (In-Memory)"]
-        Undo["Snapshot Undo Stack"]
-    end
+### Real-Time Traversal & Blast-Radius Impact Analysis
+- High-performance Breadth-First Search (BFS) reachability traversal (`< 10ms` SLA verified, typical runtime `< 0.05ms`).
+- Blast radius calculations displaying direct downstream dependencies, affected orders, and complexity metrics ($O(V + E)$).
 
-    subgraph ValidationPkg["Graph Validation Package (graph_validation/)"]
-        RawVal["Raw JSON Validator (Pre-Construction)"]
-        GraphVal["NetworkX Graph Validator (Live Integrity)"]
-        TraceMetric["Downstream Tracing with Monotonic Timer"]
-        ReportGen["Console & JSON Report Generator"]
-    end
+### Mutation Operations & State Preservation
+- **Cascading Deletion**: Deleting a node automatically cascades through all downstream dependent parts, assemblies, and customer orders.
+- **Undo Operation**: Restores previously deleted nodes and edges with attribute integrity in under 0.1ms.
+- **Reset Operation**: Idempotently resets graph topology back to the canonical 19-node baseline.
+- **Session State Synchronization**: Seamless state preservation across HTTP sessions via client state cookies.
 
-    subgraph Storage["Data & Evidence Artifacts"]
-        JSON["photon_sprint1_graph_data.json"]
-        RepJSON["reports/graph_validation_report.json"]
-        BenchJSON["reports/graph_benchmark_report.json"]
-    end
-
-    UI <--> API
-    ValPanel <--> API
-    API <--> NX
-    API <--> Undo
-    API --> ValidationPkg
-    ValidationPkg --> RawVal
-    ValidationPkg --> GraphVal
-    ValidationPkg --> TraceMetric
-    ValidationPkg --> ReportGen
-    RawVal --> JSON
-    ReportGen --> RepJSON
-    TraceMetric --> BenchJSON
-```
-
-### Technology Stack
-- **Backend Framework**: Flask 3.1.1
-- **Graph Algorithms Engine**: NetworkX 3.4.2
-- **Data Serialization**: Standard JSON, Python `dataclasses`
-- **Frontend Visualization**: D3.js v7, Vanilla JavaScript, CSS3 Glassmorphism
-- **Automated Testing**: pytest 9.2.0, pytest-cov 7.1.0 (73 test cases, 91% coverage)
-- **Code Quality & Linting**: Ruff 0.17.3
-- **Timer Resolution**: Monotonic `time.perf_counter_ns()`
+### Multi-Level Graph & Schema Validation
+- Pre-construction JSON schema and unique ID validation.
+- Live graph DAG acyclicity verification with exact cycle path detection.
+- Baseline entity count verification against SLA metrics.
 
 ---
 
-## 3. Graph Model, Categories & Baseline Counts
-
-The canonical Sprint 1 dataset (`photon_sprint1_graph_data.json`) defines an exact baseline:
-
-### Node Categories (19 Total)
-| Tier | Entity Category | ID Pattern | Expected Count | Description |
-|:---:|---|---|---:|---|
-| **1** | **Suppliers** | `SUP-01`, `SUP-02` | **2** | Tier-1 electronics & mechanical vendors (Pune, Indore) |
-| **2** | **BOM Parts** | `PART-01` to `PART-05` | **5** | Components with inventory, consumption & days of supply |
-| **3** | **Finished Products** | `PROD-01`, `PROD-02` | **2** | Smart Controller Unit & Motor Drive Unit |
-| **4** | **Customer Orders** | `ORD-01` to `ORD-10` | **10** | Customer purchase orders with quantities & deadlines |
-
-### Edge Relationships (21 Total)
-| Relation Category | Relation Tag | Source Tier → Target Tier | Expected Count |
-|---|---|---|---:|
-| `supplies` | `SUPPLIES` | Supplier $\to$ Part | **6** |
-| `used_in` | `USED_IN` | Part $\to$ Finished Product | **5** |
-| `fulfills` | `FULFILLS` | Finished Product $\to$ Customer Order | **10** |
-
-### Agreed Dependency Flow
-$$\text{Supplier} \xrightarrow{\text{SUPPLIES}} \text{Part} \xrightarrow{\text{USED_IN}} \text{Product} \xrightarrow{\text{FULFILLS}} \text{Order}$$
-
----
-
-## 4. Repository Structure
+## 3. Final Repository Architecture
 
 ```text
-DynamicGraph/
-├── app.py                                    # Flask backend API with NetworkX and validation routes
-├── photon_sprint1_graph_data.json          # Canonical Sprint 1 supply-chain graph dataset
-├── requirements.txt                          # Python dependencies (runtime + testing/linting)
-├── README.md                                 # Main project overview and entry point
-├── pytest.ini                                # Pytest testpaths, pythonpath, and test discovery
-├── pyproject.toml                            # Ruff linter and project configuration
-├── .gitignore                                # Git exclusion rules
-├── static/
-│   └── index.html                            # Interactive D3.js frontend with validation panel
-├── index.html                                # Root synchronized frontend entry point
-├── graph_validation/                         # Graph Structure Validation Package
-│   ├── __init__.py                           # Public exports
-│   ├── schema.py                             # Dataclasses, validation policies, and reports
-│   ├── validator.py                          # Pre-construction raw validation & live DiGraph checks
-│   ├── tracing.py                            # Downstream reachability tracing with nanosecond metrics
-│   └── reporting.py                          # Console report formatting & JSON serialization
-├── benchmarks/                               # Performance Benchmarking Suite
-│   ├── __init__.py                           # Benchmarks package
-│   ├── benchmark_tracing.py                  # Traversal latency benchmark runner (p95 < 10 ms)
-│   └── README.md                             # Benchmark methodology and execution options
-├── reports/                                  # Evidence Reports Directory
-│   ├── .gitkeep                              # Directory marker
-│   ├── graph_validation_report.json          # Live generated baseline validation report
-│   └── graph_benchmark_report.json           # Live generated 2,000-iteration benchmark measurements
-├── docs/                                     # Comprehensive Technical Documentation
-│   ├── SETUP_GUIDE.md                        # Step-by-step setup guide for Windows/Linux/macOS
-│   ├── INTEGRATION_GUIDE.md                  # Backend architecture, Flask routes, and rollback guide
-│   ├── FRONTEND_VALIDATION_GUIDE.md          # UI architecture, D3.js interaction, and testing steps
-│   ├── GRAPH_SCHEMA.md                       # Domain entities, required fields, and DAG physical rationale
-│   ├── TESTING_AND_BENCHMARKING.md           # Test suite details, coverage, and latency benchmarking
-│   └── ACCEPTANCE_CHECKLIST.md               # Evidence traceability matrix for AC-01 through AC-11
-└── tests/                                    # Automated Pytest Suite (73 Tests)
-    ├── conftest.py                           # Isolated fixtures & Flask client state cleanup
-    ├── test_node_counts.py                   # Node count & configurable baseline tests
-    ├── test_edge_integrity.py                # Edge count & endpoint reference tests
-    ├── test_edge_direction.py                # Supply-chain tier direction tests
-    ├── test_duplicate_ids.py                 # Pre-construction raw duplicate ID tests
-    ├── test_missing_entities.py              # Missing field & schema attribute tests
-    ├── test_malformed_data.py                # Non-dict, empty graph & JSON export tests
-    ├── test_acyclicity.py                    # Conditional DAG & cycle detection tests
-    ├── test_tracing.py                       # Exact supplier reachability & metrics tests
-    ├── test_reporting.py                     # Console formatting & report save tests
-    ├── test_api_integration.py               # Live Flask endpoint & lifecycle integration tests
-    └── test_frontend_validation_contract.py  # Frontend JSON schema contract tests
+EPAM-SPRINTS/
+├── backend/
+│   ├── app/
+│   │   ├── __init__.py                 # Application package initializer
+│   │   ├── main.py                     # Flask entry point, error handlers & static serving
+│   │   │
+│   │   ├── api/
+│   │   │   ├── __init__.py             # Unified API blueprint (`api_bp`) & session state hooks
+│   │   │   └── routes/
+│   │   │       ├── __init__.py         # Routes package initializer
+│   │   │       ├── graph.py            # GET /api/graph, DELETE /api/node/<id>, POST /undo, POST /reset
+│   │   │       ├── traversal.py        # GET /api/downstream/<id>, GET /api/impact/<id>, POST /api/traversal
+│   │   │       ├── validation.py       # GET /api/validation (baseline & integrity modes)
+│   │   │       ├── benchmarks.py       # GET /api/benchmark/tracing (SLA performance telemetry)
+│   │   │       └── health.py           # GET /api/health (service health & entity counts)
+│   │   │
+│   │   ├── core/
+│   │   │   ├── __init__.py             # Core package initializer
+│   │   │   ├── config.py               # Type-safe Settings dataclass
+│   │   │   ├── constants.py            # TierType, EdgeType, ALLOWED_TRANSITIONS, baseline counts
+│   │   │   └── exceptions.py           # ReflowException domain exception hierarchy
+│   │   │
+│   │   ├── data/
+│   │   │   ├── __init__.py             # Data package initializer
+│   │   │   ├── loader.py               # Canonical JSON dataset loader & path resolver
+│   │   │   ├── datasets/
+│   │   │   │   └── scenario_dataset.json  # Authoritative canonical 19-node dataset
+│   │   │   └── schemas/
+│   │   │       └── graph_schema.json      # Formal JSON Schema specification
+│   │   │
+│   │   ├── graph/
+│   │   │   ├── __init__.py             # Graph package initializer
+│   │   │   ├── builder.py              # NetworkX DiGraph construction from domain aggregate
+│   │   │   ├── operations.py           # graph_to_json, snapshot_graph, restore_graph
+│   │   │   └── traversal.py            # High-resolution BFS traversal & monotonic timer
+│   │   │
+│   │   ├── models/
+│   │   │   ├── __init__.py             # Domain models initializer
+│   │   │   ├── nodes.py                # SupplierNode, BOMPartNode, FinishedProductNode, CustomerOrderNode
+│   │   │   ├── edges.py                # SuppliesEdge, UsedInEdge, FulfillsEdge
+│   │   │   └── graph.py                # SupplyChainGraph domain aggregate container
+│   │   │
+│   │   ├── schemas/
+│   │   │   ├── __init__.py             # Pydantic schemas initializer
+│   │   │   ├── graph.py                # GraphResponseSchema, NodeResponseSchema, EdgeResponseSchema
+│   │   │   ├── traversal.py            # TraversalRequestSchema, TraversalResponseSchema
+│   │   │   └── validation.py           # ValidationRequestSchema, ValidationResponseSchema
+│   │   │
+│   │   ├── services/
+│   │   │   ├── __init__.py             # Services package initializer
+│   │   │   ├── graph_service.py        # Graph lifecycle, reachability, blast-radius & undo stack
+│   │   │   ├── validation_service.py   # Connects API routes to validation engine
+│   │   │   └── benchmark_service.py    # Traversal & graph construction telemetry
+│   │   │
+│   │   ├── static/
+│   │   │   ├── sprint-1-demo.html      # Responsive HTML5 UI application shell
+│   │   │   ├── css/
+│   │   │   │   └── sprint-1-demo.css   # Dark glassmorphism stylesheet & animations
+│   │   │   └── js/
+│   │   │       └── sprint-1-demo.js    # D3.js force layout, drag/zoom, interactive demo
+│   │   │
+│   │   └── validation/
+│   │       ├── __init__.py             # Clean public validation exports
+│   │       ├── models.py               # Validation dataclasses, policies, and enums
+│   │       ├── cycles.py               # Pure cycle detection and DAG acyclicity evaluation
+│   │       ├── nodes.py                # Node records, category, and field validation
+│   │       ├── edges.py                # Edge records, endpoint references, and direction rules
+│   │       ├── validator.py            # High-level validation orchestrator
+│   │       └── reporting.py            # ASCII console & JSON file report formatters
+│   │
+│   ├── reports/                        # Local output directory for benchmark & validation reports
+│   ├── tests/
+│   │   ├── __init__.py
+│   │   ├── conftest.py                 # Pytest fixtures and test graph instances
+│   │   ├── fixtures/
+│   │   │   └── sample_scenario.json    # Isolated unit test fixture
+│   │   ├── unit/
+│   │   │   ├── __init__.py
+│   │   │   ├── test_domain_models.py   # Domain model unit tests
+│   │   │   ├── test_api_schemas.py     # Pydantic schema unit tests
+│   │   │   ├── test_graph.py           # Graph construction & count unit tests
+│   │   │   ├── test_traversal.py       # BFS reachability & cycle tests
+│   │   │   ├── test_validation.py      # DAG & topological audit tests
+│   │   │   └── test_edge_cases.py      # Boundary, malformed JSON & error tests
+│   │   └── integration/
+│   │       ├── __init__.py
+│   │       └── test_api.py             # 25 end-to-end Flask API integration tests
+│   └── pytest.ini                      # Pytest runner configuration
+│
+├── docs/                               # Comprehensive project documentation
+│   ├── README.md                       # Documentation index
+│   ├── team-guide.md                   # Complete team architecture & codebase guide (Hinglish)
+│   ├── team-responsibilities.md        # 12-member individual study and role assignment guide
+│   ├── architecture.md                 # System architecture and Mermaid flow diagram
+│   ├── project-structure.md            # Detailed file and directory inventory
+│   ├── installation-and-setup.md       # Setup, prerequisites, and repository guide
+│   ├── running-locally.md              # Local execution options and server commands
+│   ├── configuration.md                # Environment variables and configuration
+│   ├── graph-model.md                  # 4-tier DAG domain model and invariants
+│   ├── validation.md                   # Modular validation engine guide
+│   ├── api-reference.md                # Exhaustive REST API endpoint documentation
+│   ├── frontend.md                     # D3.js frontend visualization architecture
+│   ├── testing.md                      # Pytest test suite architecture and execution
+│   ├── benchmarking.md                 # Traversal latency benchmarks and SLA
+│   └── troubleshooting.md              # Debugging procedures and common issues
+│
+├── scripts/
+│   ├── run_local.py                    # Local development server launcher
+│   ├── validate_graph.py               # Standalone graph validation CLI
+│   └── run_benchmarks.py               # Performance benchmarking CLI harness
+├── .env.example                        # Template environment variables
+├── .gitignore                          # Standard git ignore specification
+├── pyproject.toml                      # Build system, package metadata & linter configuration
+├── render.yaml                         # Production Render cloud deployment blueprint
+└── README.md                           # Main repository documentation
 ```
 
 ---
 
-## 5. Prerequisites & Environment Setup
+## 4. Getting Started Locally
 
 ### Prerequisites
-- Python 3.10+ (Verified on Python 3.12.14 / 3.13.7).
-- PowerShell (Windows) or Bash/Zsh (Linux/macOS).
+- Python 3.11+
+- pip
 
-### Installation (Windows PowerShell)
+### Installation & Environment Setup
+```bash
+# 1. Clone repository
+git clone https://github.com/deepsandilya01/EPAM-SPRINTS.git
+cd EPAM-SPRINTS
 
-```powershell
-# 1. Open directory
-cd "d:\EPAM MVP-1\EPAM-SPRINTS-main\DynamicGraph"
+# 2. Create and activate virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
 
-# 2. Create virtual environment
-python -m venv .venv
+# 3. Install dependencies in editable mode
+pip install -e .
+```
 
-# 3. Activate virtual environment
-.\.venv\Scripts\Activate.ps1
-# (If blocked by PowerShell script policy, run: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass)
+### Running the Application
+Launch the local development server:
+```bash
+python scripts/run_local.py
+```
+Or run directly through the Flask application module:
+```bash
+python backend/app/main.py
+```
+Access the application:
+- **Interactive UI Demo**: [http://127.0.0.1:5050/](http://127.0.0.1:5050/)
+- **Health Diagnostic Endpoint**: [http://127.0.0.1:5050/api/health](http://127.0.0.1:5050/api/health)
+- **Graph Topology API**: [http://127.0.0.1:5050/api/graph](http://127.0.0.1:5050/api/graph)
 
-# 4. Install dependencies
-pip install -r requirements.txt
+---
 
-# 5. Verify installation
-python -c "import flask, networkx, pytest; print('Environment Verified OK')"
+## 5. Testing & Quality Verification
+
+### Run Full Test Suite (129 Tests)
+Execute all unit and integration tests via pytest:
+```bash
+pytest backend/tests -v
+```
+
+### Run Static Analysis (Ruff)
+Validate formatting and linting:
+```bash
+ruff check backend/ scripts/
+```
+
+### Run Standalone Graph Validation CLI
+Validate dataset schema, DAG acyclicity, and baseline counts from the terminal:
+```bash
+python scripts/validate_graph.py
+```
+
+### Run Traversal Benchmark CLI
+Execute performance benchmarking across iterations:
+```bash
+python scripts/run_benchmarks.py --iterations 100 --warmup 10
 ```
 
 ---
 
-## 6. Starting the Application
+## 6. REST API Endpoints Overview
 
-```powershell
-python app.py
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/` | Serves the interactive D3.js visualization UI (`sprint-1-demo.html`). |
+| `GET` | `/api/health` | Service health status, version, and live node/edge counts. |
+| `GET` | `/api/graph` | Active NetworkX graph formatted for UI rendering (`nodes`, `edges`, `links`). |
+| `GET` | `/api/downstream/<id>` | Downstream reachable node IDs computed via BFS traversal. |
+| `GET` | `/api/impact/<id>` | Blast-radius preview, affected categories, and complexity details. |
+| `POST` | `/api/traversal` | JSON request-body driven downstream reachability traversal. |
+| `DELETE` | `/api/node/<id>` | Deletes node and triggers cascading removal of dependent downstream entities. |
+| `POST` | `/api/undo` | Restores the previous graph state from the undo stack. |
+| `POST` | `/api/reset` | Resets graph state back to the canonical 19-node baseline dataset. |
+| `GET` | `/api/validation` | Runs structural validation audit (`mode=baseline` or `mode=integrity`). |
+| `GET` | `/api/benchmark/tracing` | Measures traversal latency for a given node against the 10ms SLA. |
+| `GET` | `/api/benchmarks` | Micro-benchmark alias for performance telemetry. |
+
+---
+
+## 7. Render Cloud Deployment
+
+The application is configured for deployment exclusively on **Render** via `render.yaml`.
+
+### Render Deployment Configuration (`render.yaml`)
+```yaml
+services:
+  - type: web
+    name: reflow
+    env: python
+    buildCommand: "pip install -e ."
+    startCommand: "python backend/app/main.py"
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: FLASK_ENV
+        value: production
 ```
 
-- **Application URL**: [http://127.0.0.1:5000](http://127.0.0.1:5000) or [http://localhost:5000](http://localhost:5000)
-- The Flask backend validates `photon_sprint1_graph_data.json` at startup before constructing the live graph.
-
----
-
-## 7. Available REST API Endpoints
-
-| Method | Endpoint | Query Parameters | Description | Status Code |
-|---|---|---|---|:---:|
-| `GET` | `/` | — | Serves the interactive D3.js visualization. | 200 |
-| `GET` | `/api/graph` | — | Returns full graph as `{nodes: [...], edges: [...]}`. | 200 |
-| `GET` | `/api/validation` | `mode=baseline\|integrity`, `strict=true\|false` | Validates graph structure and returns structured report. | 200 / 422 |
-| `GET` | `/api/benchmark/tracing` | `node_id=SUP-01`, `threshold_ms=10.0` | Measures traversal latency and returns nanosecond metrics. | 200 |
-| `GET` | `/api/downstream/<id>` | — | Returns all reachable descendant IDs from `<id>`. | 200 |
-| `GET` | `/api/impact/<id>` | — | Returns cascading deletion impact preview for `<id>`. | 200 / 404 |
-| `DELETE` | `/api/node/<id>` | — | Cascading deletes node and descendants; pushes undo snapshot. | 200 / 404 |
-| `POST` | `/api/undo` | — | Restores latest deletion snapshot. | 200 / 400 |
-| `POST` | `/api/reset` | — | Rebuilds canonical 19-node graph from source JSON. | 200 |
-
----
-
-## 8. Validation, Testing & Benchmarking Commands
-
-### Automated Test Suite
-```powershell
-# Run all 73 tests
-pytest -v
-
-# Run with test coverage report
-pytest --cov=graph_validation --cov-report=term-missing
-```
-*Current Result: 73 passed in 0.70s; 91% code coverage.*
-
-### Code Linting
-```powershell
-ruff check .
-```
-*Current Result: All checks passed!*
-
-### Traversal Latency Benchmark (< 10 ms Target)
-```powershell
-python -m benchmarks.benchmark_tracing
-```
-
-#### Measured Benchmark Results (2,000 Runs)
-- **Min Latency**: `0.0106 ms`
-- **Mean Latency**: `0.0166 ms`
-- **Median (p50)**: `0.0140 ms`
-- **95th Percentile (p95)**: **`0.0366 ms`** (Target: $< 10.0\text{ ms}$)
-- **Max Latency**: `0.1618 ms`
-- **Status**: **PASS** ($0.0366\text{ ms} \ll 10.0\text{ ms}$, surpassing target by $> 270\times$).
-
----
-
-## 9. Baseline Validation vs. Live Structural Integrity
-
-- **Baseline Mode (`mode="baseline"`)**: Enforces exact canonical counts: 19 nodes (2 sup, 5 part, 2 prod, 10 ord) and 21 edges. Used to verify the original Sprint 1 dataset.
-- **Integrity Mode (`mode="integrity"`)**: Enforces internal structural consistency (valid endpoints, direction rules, acyclicity) without failing due to legitimate node deletion.
-- **Adaptive Auto-Detection**: `/api/validation` automatically runs in `baseline` mode when 19 nodes are present, and dynamically switches to `integrity` mode after node deletion.
-
----
-
-## 10. Current Limitations & Future Improvements
-
-### Current Limitations
-1. **In-Memory State**: Graph modifications (deletions, undo) are stored in server memory; restarting Flask reloads the canonical JSON dataset.
-2. **Single-Tenant Graph**: Undo stack and graph mutations are shared across connected client sessions.
-3. **Sprint 1 Boundary**: Focuses on structural integrity, reachability, and impact preview. It does not perform multi-objective linear programming or financial risk forecasting.
-
-### Future Improvements
-1. **Multi-Session Isolation**: Session-isolated graphs using tokenized state or Redis backing.
-2. **Dynamic Entity CRUD**: UI-driven creation of custom suppliers, parts, and orders.
-3. **Automated Recovery Planning**: Alternative supplier routing and inventory reallocation algorithms for Sprint 2.
-
----
-
-## 11. Detailed Documentation Links
-
-- **Setup & Installation**: [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md)
-- **Integration Architecture**: [`docs/INTEGRATION_GUIDE.md`](docs/INTEGRATION_GUIDE.md)
-- **Frontend Validation UI Guide**: [`docs/FRONTEND_VALIDATION_GUIDE.md`](docs/FRONTEND_VALIDATION_GUIDE.md)
-- **Graph Schema & DAG Rationale**: [`docs/GRAPH_SCHEMA.md`](docs/GRAPH_SCHEMA.md)
-- **Testing & Benchmarking Specification**: [`docs/TESTING_AND_BENCHMARKING.md`](docs/TESTING_AND_BENCHMARKING.md)
-- **Acceptance Criteria Verification Matrix**: [`docs/ACCEPTANCE_CHECKLIST.md`](docs/ACCEPTANCE_CHECKLIST.md)
-- **Generated Validation Report**: [`reports/graph_validation_report.json`](reports/graph_validation_report.json)
-- **Generated Benchmark Report**: [`reports/graph_benchmark_report.json`](reports/graph_benchmark_report.json)
-- **Standalone Archive**: [`team_photon_validation_module.zip`](team_photon_validation_module.zip)
-
+### Render Deployment Steps
+1. Push repository changes to GitHub (`main` branch).
+2. Connect repository to Render dashboard as a **Blueprint** or **Web Service**.
+3. Render automatically executes `pip install -e .` and starts `python backend/app/main.py`.
+4. The service will bind to the assigned port and serve both the REST API and the interactive D3 frontend with zero external database dependencies.

@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-11-01T10:29:49.227454+00:00",
+  "environment": {
+    "python_version": "3.14.2",
+    "python_implementation": "CPython",
+    "os_system": "Windows",
+    "os_release": "11",
+    "os_version": "10.0.26300",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+    "networkx_version": "3.7"
+  },
+  "workload": {
+    "graph_nodes": 19,
+    "graph_edges": 21,
+    "target_nodes": [
+      "SUP-01",
+      "SUP-02"
+    ],
+    "warmup_runs": 50,
+    "measured_runs_per_node": 1000,
+    "total_measured_runs": 2000,
+    "acceptance_criterion": "p95 latency <= 10.0 ms",
+    "threshold_ms": 10.0
+  },
+  "aggregate_metrics": {
+    "min_ms": 0.0051,
+    "max_ms": 0.0252,
+    "mean_ms": 0.006525,
+    "median_ms": 0.0066,
+    "p90_ms": 0.0076,
+    "p95_ms": 0.0086,
+    "p99_ms": 0.011102
+  },
+  "node_benchmarks": {
+    "SUP-01": {
+      "node_id": "SUP-01",
+      "downstream_count": 10,
+      "downstream_sample": [
+        "ORD-01",
+        "ORD-02",
+        "ORD-03",
+        "ORD-04",
+        "ORD-05",
+        "ORD-06"
+      ],
+      "iterations": 1000,
+      "min_ms": 0.0051,
+      "max_ms": 0.024,
+      "mean_ms": 0.005903,
+      "median_ms": 0.0056,
+      "p90_ms": 0.00691,
+      "p95_ms": 0.0081,
+      "p99_ms": 0.009602,
+      "std_dev_ms": 0.001131,
+      "threshold_ms": 10.0,
+      "passed_threshold": true
+    },
+    "SUP-02": {
+      "node_id": "SUP-02",
+      "downstream_count": 15,
+      "downstream_sample": [
+        "ORD-01",
+        "ORD-02",
+        "ORD-03",
+        "ORD-04",
+        "ORD-05",
+        "ORD-06"
+      ],
+      "iterations": 1000,
+      "min_ms": 0.0063,
+      "max_ms": 0.0252,
+      "mean_ms": 0.007148,
+      "median_ms": 0.0068,
+      "p90_ms": 0.0078,
+      "p95_ms": 0.0099,
+      "p99_ms": 0.0116,
+      "std_dev_ms": 0.001192,
+      "threshold_ms": 10.0,
+      "passed_threshold": true
+    }
+  },
+  "overall_status": "PASS"
+}
