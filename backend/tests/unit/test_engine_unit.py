@@ -7,9 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.app.models.disruption import DisruptionEvent, DisruptionType
 from backend.app.services.simulation_service import simulation_service
-from backend.app.simulation.engine import run_disruption_simulation
 from backend.app.simulation.events import create_disruption_event
 from backend.app.simulation.inventory import simulate_inventory_depletion
 from backend.app.simulation.ripple import propagate_ripple_effect

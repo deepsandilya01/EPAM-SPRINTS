@@ -18,10 +18,9 @@ from fastapi.testclient import TestClient
 from backend.app.data.loader import load_scenario_dataset
 from backend.app.graph.builder import build_graph
 from backend.app.main import app
-from backend.app.models.disruption import DisruptionEvent, DisruptionType
+from backend.app.models.disruption import DisruptionType
 from backend.app.models.stockout import BreachedOrder, StockoutPredictionResult
 from backend.app.services.simulation_service import simulation_service
-from backend.app.simulation.engine import run_disruption_simulation
 from backend.app.simulation.events import create_disruption_event
 from backend.app.simulation.intervention import calculate_intervention_window
 from backend.app.simulation.inventory import simulate_inventory_depletion
