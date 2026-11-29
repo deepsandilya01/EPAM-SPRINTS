@@ -12,12 +12,13 @@ FastAPI REST endpoints for triggering disruption simulation and benchmark execut
 
 from __future__ import annotations
 
-from typing import Any, Dict
+import logging
 from fastapi import APIRouter, HTTPException, status
-from fastapi.responses import JSONResponse
 
 from backend.app.schemas.disruption import DisruptionRequest, SimulationResponse
 from backend.app.services.simulation_service import simulation_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Disruption Simulation"])
 disruptions_bp = router
@@ -49,10 +50,11 @@ def api_simulate_disruption(request: DisruptionRequest):
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(e),
         )
-    except Exception as e:
+    except Exception:
+        logger.exception("Unhandled error during disruption simulation")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Simulation failed: {str(e)}",
+            detail="Simulation failed",
         )
 
 
@@ -72,8 +74,9 @@ def api_benchmark_disruption():
     try:
         result = simulation_service.simulate_benchmark()
         return result
-    except Exception as e:
+    except Exception:
+        logger.exception("Unhandled error during benchmark simulation")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Benchmark simulation failed: {str(e)}",
+            detail="Simulation failed",
         )

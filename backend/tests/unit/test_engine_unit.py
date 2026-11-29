@@ -111,3 +111,24 @@ def test_ac10_fastapi_endpoint_returns_results(client):
     assert data["stockout"]["total_breached"] == 2
     assert data["intervention"]["delta_t_hours"] == 3.0
     assert data["execution_time_ms"] < 25.0
+
+
+def test_disrupt_endpoint_hides_internal_exception_details(client, monkeypatch):
+    from backend.app.services.simulation_service import simulation_service
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("secret database connection string")
+
+    monkeypatch.setattr(simulation_service, "simulate_from_params", _boom)
+    response = client.post(
+        "/api/v1/simulation/disrupt",
+        json={
+            "supplier_id": "SUP-01",
+            "disruption_type": "SUPPLIER_DELAY",
+            "delay_duration_hours": 8.0,
+        },
+    )
+    assert response.status_code == 500
+    body = response.json()
+    assert body.get("error") == "Simulation failed"
+    assert "secret database connection string" not in str(body)

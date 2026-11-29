@@ -32,8 +32,6 @@ Deliverables:
 - run_disruption_simulation() returning complete SimulationResult.
 - Pipeline latency < 25 ms on the benchmark scenario.
 - Sprint 1 graph never mutated.
-
-Status: COMPLETE
 """
 
 from __future__ import annotations

@@ -1,14 +1,28 @@
 
 from datetime import datetime, timezone
+from functools import lru_cache
+from typing import Set
 from uuid import uuid4
 
 try:
+    from backend.app.data.loader import load_scenario_dataset
     from backend.app.models.disruption import DisruptionEvent, DisruptionType
 except ImportError:
+    from app.data.loader import load_scenario_dataset
     from app.models.disruption import DisruptionEvent, DisruptionType
 
 
-VALID_TIER1_SUPPLIERS = {"SUP-01", "SUP-02"}
+@lru_cache(maxsize=1)
+def _load_valid_supplier_ids() -> frozenset[str]:
+    """Read configured supplier IDs from the canonical scenario dataset."""
+    scenario = load_scenario_dataset()
+    suppliers = scenario.get("nodes", {}).get("suppliers", [])
+    ids: Set[str] = set()
+    for sup in suppliers:
+        sid = sup.get("id") or sup.get("supplier_id")
+        if sid:
+            ids.add(str(sid))
+    return frozenset(ids)
 
 
 def create_disruption_event(
@@ -17,8 +31,14 @@ def create_disruption_event(
     delay_duration_hours: float = 8.0,
     description: str = "",
 ) -> DisruptionEvent:
+    """Validate inputs and construct a DisruptionEvent.
 
-    if supplier_id not in VALID_TIER1_SUPPLIERS:
+    Raises ``ValueError`` for unknown supplier IDs. Non-positive
+    ``delay_duration_hours`` fails Pydantic's ``gt=0`` validation, raising
+    ``pydantic.ValidationError`` (which is a ``ValueError`` subclass).
+    """
+    valid_suppliers = _load_valid_supplier_ids()
+    if supplier_id not in valid_suppliers:
         raise ValueError(f"Unknown supplier ID: {supplier_id}")
 
     return DisruptionEvent(
