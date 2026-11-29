@@ -1,15 +1,10 @@
-
 from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Set
 from uuid import uuid4
 
-try:
-    from backend.app.data.loader import load_scenario_dataset
-    from backend.app.models.disruption import DisruptionEvent, DisruptionType
-except ImportError:
-    from app.data.loader import load_scenario_dataset
-    from app.models.disruption import DisruptionEvent, DisruptionType
+from backend.app.data.loader import load_scenario_dataset
+from backend.app.models.disruption import DisruptionEvent, DisruptionType
 
 
 @lru_cache(maxsize=1)
