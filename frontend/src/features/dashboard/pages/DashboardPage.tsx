@@ -173,7 +173,7 @@ export function DashboardPage() {
               className="inline-flex items-center gap-2 rounded-sm border border-carbon-950 bg-carbon-950 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              Run Benchmark (SUP-01 · 8h)
+              Run Benchmark
             </button>
 
             <Link
