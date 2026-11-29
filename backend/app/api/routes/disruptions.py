@@ -47,7 +47,7 @@ def api_simulate_disruption(request: DisruptionRequest):
         return result
     except ValueError as e:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=422,
             detail=str(e),
         )
     except Exception:
