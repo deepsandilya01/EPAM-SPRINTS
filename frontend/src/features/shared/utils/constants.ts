@@ -3,12 +3,16 @@ export function resolveApiBaseUrl(): string {
   if (configured) {
     return configured;
   }
-  // In production on Render without NEXT_PUBLIC_API_BASE_URL baked in at build time,
-  // route calls through Next.js same-origin /api/* proxy to BACKEND_HOST / BACKEND_URL.
-  if (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
-    return "";
+  // When running Next.js dev server separately on port 3000, target FastAPI on 5001.
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
+    window.location.port === "3000"
+  ) {
+    return "http://localhost:5001";
   }
-  return "http://localhost:5001";
+  // Unified Render / FastAPI static serving uses same-origin requests.
+  return "";
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();
