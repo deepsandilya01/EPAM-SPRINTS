@@ -9,17 +9,16 @@
 - **Backend API**: Python 3.11+ with **FastAPI** and **Uvicorn** (`backend/app/main.py`)
 - **Graph Engine**: NetworkX (`DiGraph`, 19 nodes / 21 edges canonical baseline)
 - **Domain & API Contracts**: Dataclasses (`backend/app/models/nodes.py`, `edges.py`) + Pydantic v2 (`backend/app/models/`, `backend/app/schemas/`)
-- **Frontend UI**: Separate **Next.js 15** (App Router) + **React 19** + **TypeScript** + **Tailwind CSS** + **Redux Toolkit** + **D3.js v7** application (`frontend/`)
-- **Deployment**: Dual-service **Render** blueprint (`render.yaml`) — `reflow-backend` (FastAPI) and `reflow-frontend` (Next.js)
-- **Reference Materials & Sprint Artifacts**: [Team PHOTON Shared Google Drive](https://drive.google.com/drive/folders/1gePW7NwoHvVhRy15C3S5FoWbPdze2F4Z?usp=sharing) | [Sprint 2 Evidence](docs/SPRINT2_EVIDENCE.md) | [SLA Benchmark Report](docs/reports/simulation_report.md)
+- **Frontend UI**: Dedicated **Next.js 15** (App Router) + **React 19** + **TypeScript** + **Tailwind CSS** + **Redux Toolkit** + **D3.js v7** application (`frontend/`)
+- **Deployment**: Unified single-service **Render** Docker blueprint (`Dockerfile` + `render.yaml`) serving both the exported Next.js frontend (`frontend/out/`) and FastAPI from one URL
 
 ---
 
 ## 2. Sprint 2 Simulation Capabilities & Endpoints
 
-When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, `SUPPLIER_DELAY`, `8.0` hours), the backend executes a 5-stage pipeline (`backend/app/simulation/engine.py`) against a read-only copy of the canonical 4-tier supply chain graph:
+When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, `SUPPLIER_DELAY`, `8.0` hours), the backend executes a 5-stage pipeline (`backend/app/simulation/engine.py`) against the canonical 4-tier supply chain graph:
 
-1. **Disruption Validation** (`events.py`): Validates supplier IDs against the scenario dataset and delay inputs via Pydantic.
+1. **Disruption Validation** (`events.py`): Validates supplier IDs and positive delay durations via Pydantic.
 2. **Ripple Propagation** (`ripple.py`): Cycle-safe BFS identifying downstream affected parts, finished products, and orders.
 3. **Inventory Depletion** (`inventory.py`): Discrete 73-step (`hour 0..72`) hourly burn calculation on the critical component (`PART-05`, `stockout_hour = 8.0`).
 4. **Stockout & Order Breach Prediction** (`stockout.py`): Matches affected orders against recovery availability (`ORD-01`, `ORD-02` breached in benchmark).
@@ -29,14 +28,14 @@ When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, 
 
 | Method | Endpoint | Alias | Description |
 |---|---|---|---|
-| `POST` | `/api/v1/simulation/disrupt` | `/api/disruptions` | Executes the 5-stage disruption simulation pipeline for a supplier delay request and returns event, ripple impact, 73-hour depletion timeline, stockout prediction, intervention window, and execution latency. |
-| `GET` | `/api/v1/simulation/benchmark` | `/api/disruptions/benchmark` | Runs the canonical 8-hour `SUP-01` benchmark scenario and returns the deterministic oracle response. |
+| `POST` | `/api/v1/simulation/disrupt` | `/api/disruptions` | Executes the 5-stage disruption simulation pipeline and returns event, ripple impact, 73-hour depletion timeline, stockout prediction, intervention window, and execution latency. |
+| `GET` | `/api/v1/simulation/benchmark` | `/api/disruptions/benchmark` | Runs the canonical 8-hour `SUP-01` benchmark scenario and returns the oracle response. |
 
-### Existing Graph, Traversal, Validation & Telemetry Endpoints
+### Graph, Traversal, Validation & Telemetry Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/` | API service metadata and documentation links. |
+| `GET` | `/` | Serves the unified Next.js UI when `frontend/out/` is built, or API service metadata JSON otherwise. |
 | `GET` | `/health` | Root health check probe for cloud deployments (`node_count`, `edge_count`). |
 | `GET` | `/docs` | Interactive OpenAPI (Swagger UI) documentation. |
 | `GET` | `/api/health` | Detailed API health status and live graph entity counts. |
@@ -52,7 +51,7 @@ When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, 
 
 ---
 
-## 3. Repository Layout
+## 3. Repository Structure
 
 ```text
 EPAM-SPRINTS/
@@ -61,53 +60,40 @@ EPAM-SPRINTS/
 │       └── ci.yml                          # GitHub Actions CI (Python 3.11, ruff, pytest)
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                         # FastAPI entrypoint, CORS middleware & error handlers
-│   │   ├── api/
-│   │   │   ├── __init__.py                 # /api router aggregation
-│   │   │   └── routes/                     # benchmarks, disruptions, graph, health, traversal, validation
-│   │   ├── benchmarks/                     # Graph construction & traversal benchmark helpers
+│   │   ├── main.py                         # FastAPI entrypoint, CORS middleware & unified static export serving
+│   │   ├── api/                            # /api router aggregation & endpoint modules
+│   │   ├── benchmarks/                     # Graph & traversal benchmark helpers
 │   │   ├── core/                           # Config, constants, domain exceptions
-│   │   ├── data/
-│   │   │   ├── loader.py                   # Canonical scenario dataset loader
-│   │   │   ├── datasets/
-│   │   │   │   └── scenario_dataset.json   # Canonical 19-node, 21-edge dataset & simulation config
-│   │   │   └── schemas/graph_schema.json   # JSON Schema definition
+│   │   ├── data/                           # Loader & calibrated scenario_dataset.json
 │   │   ├── graph/                          # NetworkX builder, operations, BFS traversal
 │   │   ├── models/                         # Domain dataclasses & Pydantic v2 simulation models
 │   │   ├── schemas/                        # Request/response Pydantic schemas
 │   │   ├── services/                       # GraphService, SimulationService, ValidationService, BenchmarkService
 │   │   ├── simulation/                     # events, ripple, inventory, stockout, intervention, engine
 │   │   └── validation/                     # DAG acyclicity, node/edge validation & reporting
-│   ├── benchmarks/
-│   │   ├── __init__.py
-│   │   └── benchmark_simulation.py         # 1,000-run Sprint 2 simulation pipeline SLA benchmark
-│   ├── reports/                            # Saved JSON validation & benchmark reports
-│   ├── tests/
-│   │   ├── conftest.py
-│   │   ├── test_simulation_engine.py       # AC-01..AC-10 acceptance tests
-│   │   ├── test_benchmark_8hr.py           # 8-hour oracle & supplier isolation integration tests
-│   │   ├── fixtures/                       # sample_scenario.json, photon_sprint1_graph_data.json
-│   │   ├── integration/test_api.py         # FastAPI graph & endpoint integration tests
-│   │   └── unit/                           # Domain models, schemas, simulation stage unit tests
-│   └── pytest.ini
-├── docs/
-│   ├── SPRINT2_EVIDENCE.md                 # AC-01..AC-10 test & benchmark evidence
-│   ├── TEAM_PHOTON_SPRINT_2_TEAM_RESPONSIBILITIES.md
-│   ├── archive/team-responsibilities.md    # Archived Sprint 1 allocation guide
-│   └── reports/simulation_report.md        # Sprint 2 SLA performance report
-├── frontend/                               # Standalone Next.js + TypeScript + D3.js UI
+│   ├── reports/                            # Benchmark & validation report outputs
+│   └── tests/
+│       ├── conftest.py                     # Pytest fixtures
+│       ├── test.py                         # Sprint 1 audit script
+│       ├── test_engine.py                  # Standalone Sprint 2 engine verification script
+│       ├── integration/test_api.py         # End-to-end FastAPI integration tests
+│       └── unit/                           # Unit tests (including test_intervention.py & test_simulation_engine.py)
+├── frontend/
 │   ├── src/
-│   │   ├── app/                            # Next.js App Router & /api proxy route
-│   │   └── features/                       # dashboard, simulation, settings, shared
+│   │   ├── AppRoutes.tsx                   # Central route mapping (/, /dashboard, /simulation, /overview, /settings)
+│   │   ├── store.ts                        # Redux Toolkit store & typed hooks
+│   │   ├── app/                            # Next.js App Router shell (layout, globals, providers, page.tsx)
+│   │   └── features/                       # Feature-based modules (dashboard, simulation, settings, shared)
+│   ├── .env.local.example
+│   ├── next.config.ts
 │   └── package.json
-├── scripts/
-│   ├── demo_simulation.py                  # CLI demo running 8h SUP-01 simulation via engine
-│   ├── run_benchmarks.py                   # Sprint 1 graph traversal benchmark CLI
-│   ├── run_local.py                        # Local server helper
-│   └── validate_graph.py                   # Standalone DAG & baseline count validator CLI
-├── pyproject.toml                          # Packaging, pytest & ruff configuration
-├── render.yaml                             # Two-service Render deployment blueprint
-└── requirements.txt                        # Python runtime, pytest & ruff dependencies
+├── docs/                                   # Sprint planning and responsibility docs
+├── scripts/                                # CLI helpers (run_local.py, validate_graph.py, run_benchmarks.py)
+├── Dockerfile                              # Multi-stage build (Node 20 Next.js export + Python 3.11 FastAPI)
+├── .dockerignore                           # Docker build context exclusions
+├── render.yaml                             # Single-service Render Docker deployment configuration
+├── requirements.txt
+└── pyproject.toml
 ```
 
 ---
@@ -115,92 +101,56 @@ EPAM-SPRINTS/
 ## 4. Running Locally (Windows PowerShell & Linux/macOS)
 
 ### Prerequisites
+- Python 3.11+
+- Node.js 20+ and npm
 
-- Python `3.11+`
-- Node.js `20+` and `npm` (for `frontend/`)
+### 1. Start the FastAPI Backend
 
-### Setup Virtual Environment
-
-**Windows (PowerShell):**
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip.exe install -r requirements.txt
-```
-
-**Linux / macOS (bash):**
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+pip install -r requirements.txt
+python3 backend/app/main.py
 ```
+
+Backend runs on `http://localhost:5001` (Swagger docs at `http://localhost:5001/docs`).
+
+### 2. Start the Next.js Frontend
+
+```bash
+cd frontend
+cp .env.local.example .env.local
+npm install
+npm run dev
+```
+
+Frontend runs on `http://localhost:3000`.
+
+---
 
 ### Run Backend API (FastAPI on Port 5001)
 
-**Windows (PowerShell):**
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 5001 --reload
-```
-
-**Linux / macOS (bash):**
 ```bash
-.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 5001 --reload
-```
+# Backend test suite (169 tests)
+python3 -m pytest -v
 
-API endpoints & interactive docs:
-- Swagger UI: `http://127.0.0.1:5001/docs`
-- Health check: `http://127.0.0.1:5001/api/health`
-- Simulation benchmark: `http://127.0.0.1:5001/api/v1/simulation/benchmark`
+# Backend linter
+python3 -m ruff check backend/
 
-### Run Frontend UI (Next.js on Port 3000)
-
-Copy `frontend/.env.local.example` to `frontend/.env.local` (sets `NEXT_PUBLIC_API_BASE_URL=http://localhost:5001`).
-
-**Windows (PowerShell) & Linux / macOS (bash):**
-```bash
+# Frontend typecheck, lint & production export build
 cd frontend
-npm install
-npm run dev
+npm run typecheck
+npm run lint
+NEXT_EXPORT=true npm run build
 ```
 
 Open `http://localhost:3000`.
 
 ---
 
-## 5. Testing, Validation & Benchmarking
+## 6. Unified Render Deployment (Single Docker Web Service)
 
-**Windows (PowerShell):**
-```powershell
-# Run full pytest test suite
-.\.venv\Scripts\python.exe -m pytest backend/tests -q
+The root [Dockerfile](Dockerfile) and [render.yaml](render.yaml) build and serve both the Next.js frontend and FastAPI backend from **one Render Web Service**:
 
-# Validate canonical DAG structure & baseline counts
-.\.venv\Scripts\python.exe scripts/validate_graph.py
-
-# Run 1,000-iteration Sprint 2 simulation SLA benchmark (< 25 ms target)
-.\.venv\Scripts\python.exe backend/benchmarks/benchmark_simulation.py
-
-# Run Sprint 1 graph traversal benchmark & Sprint 2 simulation demo
-.\.venv\Scripts\python.exe scripts/run_benchmarks.py --iterations 100 --warmup 10
-.\.venv\Scripts\python.exe scripts/demo_simulation.py
-
-# Lint check
-.\.venv\Scripts\python.exe -m ruff check backend scripts
-```
-
-**Linux / macOS (bash):**
-```bash
-# Run full pytest test suite
-.venv/bin/python -m pytest backend/tests -q
-
-# Validate canonical DAG structure & baseline counts
-.venv/bin/python scripts/validate_graph.py
-
-# Run 1,000-iteration Sprint 2 simulation SLA benchmark (< 25 ms target)
-.venv/bin/python backend/benchmarks/benchmark_simulation.py
-
-# Run Sprint 1 graph traversal benchmark & Sprint 2 simulation demo
-.venv/bin/python scripts/run_benchmarks.py --iterations 100 --warmup 10
-.venv/bin/python scripts/demo_simulation.py
-
-# Lint check
-.venv/bin/python -m ruff check backend scripts
-```
+- **Stage 1 (`node:20-alpine`):** Installs frontend dependencies and exports static UI into `frontend/out/`.
+- **Stage 2 (`python:3.11-slim`):** Installs `requirements.txt`, copies `backend/` and `frontend/out/`, and starts `uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-10000}`.
+- **Health Check Path:** `/health`
+- **Environment Variables:** `ENVIRONMENT=production`

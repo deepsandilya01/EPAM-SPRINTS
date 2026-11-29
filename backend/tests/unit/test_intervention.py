@@ -5,6 +5,7 @@ import types
 
 from pydantic import BaseModel
 
+
 # The integration package intentionally does not ship Anushka's file.
 # Provide its documented Pydantic interface only when running this isolated
 # Feature 5 test suite; the real project module takes precedence if present.
@@ -30,8 +31,8 @@ except ModuleNotFoundError:
     stockout_module.StockoutPredictionResult = StockoutPredictionResult
     sys.modules["backend.app.models.stockout"] = stockout_module
 
-from backend.app.models.stockout import BreachedOrder, StockoutPredictionResult
 from backend.app.simulation.intervention import calculate_intervention_window
+from backend.app.models.stockout import StockoutPredictionResult, BreachedOrder
 
 
 def benchmark_result() -> StockoutPredictionResult:

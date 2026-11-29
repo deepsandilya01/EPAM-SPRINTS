@@ -6,7 +6,8 @@ import sys
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 BASE_DIR = pathlib.Path(__file__).resolve().parent
@@ -74,10 +75,19 @@ async def cookie_state_middleware(request: Request, call_next):
 # Include unified API router (endpoints prefixed with /api)
 app.include_router(api_router)
 
+# Serve exported Next.js frontend when built into frontend/out/ (via ./build.sh on Render)
+FRONTEND_OUT_DIR = REPO_ROOT / "frontend" / "out"
+FRONTEND_INDEX = FRONTEND_OUT_DIR / "index.html"
+_next_assets_dir = FRONTEND_OUT_DIR / "_next"
+if _next_assets_dir.exists():
+    app.mount("/_next", StaticFiles(directory=str(_next_assets_dir)), name="next-assets")
+
 
 @app.get("/")
 def index():
-    """Return RE:Flow API service metadata (frontend is decoupled in frontend/)."""
+    """Serve unified Next.js UI if built, otherwise return API service metadata."""
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX)
     return {
         "status": "online",
         "service": "RE:Flow — Team PHOTON Decision Intelligence",
@@ -85,6 +95,20 @@ def index():
         "docs": "/docs",
         "health": "/api/health",
     }
+
+
+@app.get("/dashboard")
+@app.get("/simulation")
+@app.get("/overview")
+@app.get("/settings")
+def frontend_routes():
+    """Serve Next.js SPA shell for client-side routes in unified deployment."""
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX)
+    return JSONResponse(
+        status_code=404,
+        content={"error": "Frontend build not found. Run ./build.sh or start frontend separately.", "status": 404},
+    )
 
 
 @app.get("/health")

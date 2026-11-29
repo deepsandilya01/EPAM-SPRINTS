@@ -7,12 +7,16 @@ import pytest
 
 @pytest.mark.integration
 def test_root_returns_service_metadata(app_client):
-    """GET / should return API service metadata for the decoupled backend."""
+    """GET / should return API metadata or the unified frontend shell with 200 OK."""
     res = app_client.get("/")
     assert res.status_code == 200
-    data = res.get_json()
-    assert "RE:Flow" in data["service"]
-    assert data["docs"] == "/docs"
+    content_type = res.headers.get("content-type", "")
+    if "application/json" in content_type:
+        data = res.get_json()
+        assert "RE:Flow" in data["service"]
+        assert data["docs"] == "/docs"
+    else:
+        assert b"RE:Flow" in res.data
 
 
 @pytest.mark.integration
