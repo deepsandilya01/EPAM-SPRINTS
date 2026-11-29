@@ -55,9 +55,6 @@ When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, 
 
 ```text
 EPAM-SPRINTS/
-├── .github/
-│   └── workflows/
-│       └── ci.yml                          # GitHub Actions CI (Python 3.11, ruff, pytest)
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                         # FastAPI entrypoint, CORS middleware & unified static export serving
