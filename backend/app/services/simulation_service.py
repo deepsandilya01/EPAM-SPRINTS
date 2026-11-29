@@ -31,15 +31,13 @@ Output Goes To:
 - Preetam: SimulationService → disruptions route (backend/app/api/routes/disruptions.py)
 - Soumya: functions to test (backend/tests/)
 - Shanu: function to benchmark (backend/benchmarks/)
-
-Status: COMPLETE
 """
 
 from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 import networkx as nx
 

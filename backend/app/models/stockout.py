@@ -1,6 +1,7 @@
 """Pydantic models for stockout prediction and breached customer orders."""
 
 from typing import List, Optional
+
 from pydantic import BaseModel, Field
 
 

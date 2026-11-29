@@ -1,6 +1,6 @@
 """Stockout prediction and customer order breach analysis."""
 
-from typing import Dict, Optional
+from typing import Dict
 
 from backend.app.models.impact import RippleImpactSummary
 from backend.app.models.inventory import InventoryDepletionTimeline

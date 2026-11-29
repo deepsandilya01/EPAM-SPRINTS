@@ -1,6 +1,7 @@
 """Pydantic result model for Sprint 2 Feature 5: Intervention Window."""
 
 from typing import List
+
 from pydantic import BaseModel
 
 
