@@ -13,6 +13,7 @@ FastAPI REST endpoints for triggering disruption simulation and benchmark execut
 from __future__ import annotations
 
 import logging
+
 from fastapi import APIRouter, HTTPException, status
 
 from backend.app.schemas.disruption import DisruptionRequest, SimulationResponse

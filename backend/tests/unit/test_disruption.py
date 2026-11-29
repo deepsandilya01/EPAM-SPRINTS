@@ -1,9 +1,8 @@
 
 import pytest
-from pydantic import ValidationError
-
 from app.models.disruption import DisruptionType
 from app.simulation.events import create_disruption_event
+from pydantic import ValidationError
 
 
 def test_create_valid_disruption_event():

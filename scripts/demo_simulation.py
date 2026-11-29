@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import pathlib
 import sys
+from datetime import datetime, timezone
 from uuid import uuid4
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent

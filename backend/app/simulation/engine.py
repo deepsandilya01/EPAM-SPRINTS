@@ -45,12 +45,10 @@ from backend.app.models.disruption import DisruptionEvent
 from backend.app.models.impact import RippleImpactSummary
 from backend.app.models.inventory import InventoryDepletionTimeline
 from backend.app.models.stockout import StockoutPredictionResult
-
-from backend.app.simulation.ripple import propagate_ripple_effect
-from backend.app.simulation.inventory import simulate_inventory_depletion
-from backend.app.simulation.stockout import predict_stockout_and_orders
 from backend.app.simulation.intervention import calculate_intervention_window
-
+from backend.app.simulation.inventory import simulate_inventory_depletion
+from backend.app.simulation.ripple import propagate_ripple_effect
+from backend.app.simulation.stockout import predict_stockout_and_orders
 
 # ---------------------------------------------------------------------------
 # Data adapter helpers — resolve IDs and stock from the scenario dataset

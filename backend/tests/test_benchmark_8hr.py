@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -31,7 +32,6 @@ from backend.app.simulation.intervention import calculate_intervention_window
 from backend.app.simulation.inventory import simulate_inventory_depletion
 from backend.app.simulation.ripple import propagate_ripple_effect
 from backend.app.simulation.stockout import predict_stockout_and_orders
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
