@@ -5,10 +5,7 @@ from uuid import uuid4
 import networkx as nx
 
 from backend.app.data.loader import load_scenario_dataset
-from backend.app.models.disruption import (
-    DisruptionEvent,
-    DisruptionType
-)
+from backend.app.models.disruption import DisruptionEvent, DisruptionType
 from backend.app.simulation.engine import run_disruption_simulation
 
 
