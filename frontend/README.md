@@ -39,7 +39,6 @@ frontend/src/
 │       ├── services/             # axiosInstance
 │       ├── types/                # graph.ts, simulation.ts
 │       └── utils/                # constants.ts, format.ts
-└── store.ts                      # Redux store & typed hooks
 ```
 
 ## Environment Variables

@@ -6,9 +6,9 @@
 #   - Downstream Traversal Logic: Adapted from downstream_traversal.py
 # =====================================================================
 
-import time
 import platform
-import json
+import time
+
 import networkx as nx
 
 # ---------------------------------------------------------------------
@@ -137,7 +137,7 @@ def run_formal_sla_test_audit():
     stress_test_loops = 10000
     target_sla_limit_ms = 10.0
     
-    print(f"⏳ RUNNING LOOP REPETITIONS FOR ENGINE VERIFICATION...")
+    print("⏳ RUNNING LOOP REPETITIONS FOR ENGINE VERIFICATION...")
     print(f"   • Traversal Base Root: '{target_supplier}'")
     print(f"   • Target Test Scale:   {stress_test_loops:,} continuous cycles")
     

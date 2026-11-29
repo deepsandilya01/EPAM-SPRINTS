@@ -75,9 +75,11 @@ EPAM-SPRINTS/
 │   └── tests/
 │       ├── conftest.py                     # Pytest fixtures
 │       ├── test.py                         # Sprint 1 audit script
+│       ├── test_benchmark_8hr.py           # Canonical 8-hour SLA benchmark tests
 │       ├── test_engine.py                  # Standalone Sprint 2 engine verification script
+│       ├── test_simulation_engine.py       # Sprint 2 AC-01..AC-10 engine verification suite
 │       ├── integration/test_api.py         # End-to-end FastAPI integration tests
-│       └── unit/                           # Unit tests (including test_intervention.py & test_simulation_engine.py)
+│       └── unit/                           # Unit tests (intervention, engine, inventory, stockout, ripple)
 ├── frontend/
 │   ├── src/
 │   │   ├── AppRoutes.tsx                   # Central route mapping (/, /dashboard, /simulation, /overview, /settings)
@@ -126,14 +128,14 @@ Frontend runs on `http://localhost:3000`.
 
 ---
 
-### Run Backend API (FastAPI on Port 5001)
+## 5. Testing & Quality Verification
 
 ```bash
-# Backend test suite (169 tests)
-python3 -m pytest -v
+# Backend test suite (191 tests)
+python3 -m pytest backend/tests -q
 
-# Backend linter
-python3 -m ruff check backend/
+# Backend linter (matches CI)
+python3 -m ruff check backend scripts
 
 # Frontend typecheck, lint & production export build
 cd frontend
@@ -141,8 +143,6 @@ npm run typecheck
 npm run lint
 NEXT_EXPORT=true npm run build
 ```
-
-Open `http://localhost:3000`.
 
 ---
 
