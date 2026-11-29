@@ -55,6 +55,9 @@ When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, 
 
 ```text
 EPAM-SPRINTS/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                          # GitHub Actions CI (Python 3.11, ruff, pytest)
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                         # FastAPI entrypoint, CORS middleware & unified static export serving
@@ -95,7 +98,7 @@ EPAM-SPRINTS/
 
 ---
 
-## 4. Getting Started Locally
+## 4. Running Locally (Windows PowerShell & Linux/macOS)
 
 ### Prerequisites
 - Python 3.11+
@@ -123,7 +126,7 @@ Frontend runs on `http://localhost:3000`.
 
 ---
 
-## 5. Testing & Quality Verification
+### Run Backend API (FastAPI on Port 5001)
 
 ```bash
 # Backend test suite (169 tests)
@@ -138,6 +141,8 @@ npm run typecheck
 npm run lint
 NEXT_EXPORT=true npm run build
 ```
+
+Open `http://localhost:3000`.
 
 ---
 

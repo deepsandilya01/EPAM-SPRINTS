@@ -109,9 +109,9 @@
         "label": "Wiring Harness",
         "part_id": "PART-05",
         "name": "Wiring Harness",
-        "stock_on_hand": 60,
+        "stock_on_hand": 10,
         "daily_consumption": 30,
-        "days_of_supply": 2.0,
+        "days_of_supply": 0.33,
         
         "initial_stock_units":10.0,
         "hourly_consumption_units":1.25
