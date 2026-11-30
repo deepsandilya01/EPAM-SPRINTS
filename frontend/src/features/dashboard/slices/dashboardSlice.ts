@@ -11,6 +11,7 @@ export interface DashboardState {
   health: HealthResponse | null;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  hasLoadedGraph: boolean;
   graphLoading: boolean;
   graphError: string | null;
   undoDepth: number;
@@ -23,6 +24,7 @@ const initialState: DashboardState = {
   health: null,
   nodes: [],
   edges: [],
+  hasLoadedGraph: false,
   graphLoading: false,
   graphError: null,
   undoDepth: 0,
@@ -152,6 +154,7 @@ const dashboardSlice = createSlice({
       })
       .addCase(fetchSupplyChainGraphThunk.fulfilled, (state, action) => {
         state.graphLoading = false;
+        state.hasLoadedGraph = true;
         state.nodes = action.payload.nodes;
         state.edges = action.payload.edges;
         state.graphError = null;
@@ -167,6 +170,7 @@ const dashboardSlice = createSlice({
       })
       .addCase(deleteGraphNodeThunk.fulfilled, (state, action) => {
         state.graphLoading = false;
+        state.hasLoadedGraph = true;
         state.nodes = action.payload.nodes;
         state.edges = action.payload.edges;
         state.undoDepth += 1;
@@ -181,6 +185,7 @@ const dashboardSlice = createSlice({
         state.graphError = action.payload ?? "Failed to delete node.";
       })
       .addCase(undoGraphThunk.fulfilled, (state, action) => {
+        state.hasLoadedGraph = true;
         state.nodes = action.payload.nodes;
         state.edges = action.payload.edges;
         state.undoDepth = Math.max(0, state.undoDepth - 1);
@@ -190,15 +195,27 @@ const dashboardSlice = createSlice({
           state.health.edge_count = action.payload.edges.length;
         }
       })
+      .addCase(resetGraphThunk.pending, (state) => {
+        state.graphLoading = true;
+        state.graphError = null;
+      })
       .addCase(resetGraphThunk.fulfilled, (state, action) => {
+        state.graphLoading = false;
+        state.hasLoadedGraph = true;
         state.nodes = action.payload.nodes;
         state.edges = action.payload.edges;
+        state.graphError = null;
         state.undoDepth = 0;
         state.canUndo = false;
+        state.lastSyncedAt = new Date().toISOString();
         if (state.health) {
           state.health.node_count = action.payload.nodes.length;
           state.health.edge_count = action.payload.edges.length;
         }
+      })
+      .addCase(resetGraphThunk.rejected, (state, action) => {
+        state.graphLoading = false;
+        state.graphError = action.payload ?? "Unable to reset supply-chain graph.";
       });
   },
 });
