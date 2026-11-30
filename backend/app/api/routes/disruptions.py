@@ -75,6 +75,11 @@ def api_benchmark_disruption():
     try:
         result = simulation_service.simulate_benchmark()
         return result
+    except ValueError as e:
+        raise HTTPException(
+            status_code=422,
+            detail=str(e),
+        )
     except Exception:
         logger.exception("Unhandled error during benchmark simulation")
         raise HTTPException(

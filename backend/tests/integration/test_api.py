@@ -480,3 +480,41 @@ def test_reset_restores_all_nodes_despite_stale_cookie():
     sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
     assert sim_ok.status_code == 200
 
+
+@pytest.mark.integration
+def test_non_mutation_routes_do_not_replay_or_stamp_cookie_and_serve_rsc(tmp_path, monkeypatch):
+    """Static RSC payloads serve 200 when exported and never leak/replay deletion cookies."""
+    from fastapi.testclient import TestClient
+
+    from backend.app import main as main_module
+
+    # Create mock exported Next.js static HTML and RSC .txt files
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    for name in ("index", "dashboard", "simulation", "overview", "settings"):
+        (out_dir / f"{name}.html").write_text(f"<html>{name}</html>", encoding="utf-8")
+        (out_dir / f"{name}.txt").write_text(f"rsc:{name}", encoding="utf-8")
+
+    monkeypatch.setattr(main_module, "FRONTEND_OUT_DIR", out_dir)
+    monkeypatch.setattr(main_module, "FRONTEND_INDEX", out_dir / "index.html")
+
+    client = TestClient(main_module.app)
+    client.post("/api/reset")
+
+    stale_cookies = {"photon_history": '["SUP-02","SUP-01"]'}
+    for route in ("dashboard", "simulation", "overview", "settings"):
+        html_res = client.get(f"/{route}", cookies=stale_cookies)
+        assert html_res.status_code == 200
+        assert html_res.text == f"<html>{route}</html>"
+        assert "photon_history" not in html_res.headers.get("set-cookie", "")
+
+        txt_res = client.get(f"/{route}.txt?_rsc=test123", cookies=stale_cookies)
+        assert txt_res.status_code == 200
+        assert txt_res.text == f"rsc:{route}"
+        assert "photon_history" not in txt_res.headers.get("set-cookie", "")
+
+    # Stale cookie sent only on frontend RSC/HTML routes must not wipe suppliers
+    sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
+    assert sim_ok.status_code == 200
+
+

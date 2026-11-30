@@ -141,7 +141,7 @@ export function InterventionGauge({ intervention }: InterventionGaugeProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
           <div className="rounded-sm border border-hairline bg-surface p-3">
             <span className="text-[11px] text-ink-muted">T_stockout</span>
             <p className="mt-1 font-mono text-sm font-semibold text-ink">
