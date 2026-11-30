@@ -128,7 +128,7 @@ Frontend runs on `http://localhost:3000`.
 ## 5. Testing & Quality Verification
 
 ```bash
-# Backend test suite (191 tests)
+# Backend test suite (193 tests)
 python3 -m pytest backend/tests -q
 
 # Backend linter (matches CI)

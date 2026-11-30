@@ -11,9 +11,14 @@ import {
   Gauge,
   Package,
   Play,
+  RotateCcw,
   ShoppingCart,
 } from "lucide-react";
 
+import {
+  fetchBackendHealthThunk,
+  resetGraphThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 import { Badge } from "@/features/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
 import { EmptyState } from "@/features/shared/components/EmptyState";
@@ -166,9 +171,24 @@ export function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {connectionStatus === "connected" && supplierCount === 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void dispatch(resetGraphThunk()).then(() => {
+                    void dispatch(fetchBackendHealthThunk());
+                  });
+                }}
+                className="inline-flex items-center gap-2 rounded-sm border border-status-breached-border bg-status-breached-bg px-3.5 py-2 text-xs font-semibold text-status-breached hover:opacity-90"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Restore Baseline Graph (Reset 19 Nodes)
+              </button>
+            ) : null}
+
             <button
               type="button"
-              disabled={isRunning || connectionStatus === "disconnected"}
+              disabled={isRunning || connectionStatus === "disconnected" || supplierCount === 0}
               onClick={() => void dispatch(runBenchmarkSimulationThunk())}
               className="inline-flex items-center gap-2 rounded-sm border border-carbon-950 bg-carbon-950 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -196,7 +216,7 @@ export function DashboardPage() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
         {metrics.map((metric) => {
           const Icon = metric.icon;
           return (

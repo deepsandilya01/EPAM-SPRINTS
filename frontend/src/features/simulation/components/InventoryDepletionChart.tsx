@@ -51,7 +51,7 @@ export function InventoryDepletionChart({
       const rect = el.getBoundingClientRect();
       if (rect.width > 0) {
         setDimensions({
-          width: Math.max(320, Math.floor(rect.width)),
+          width: Math.max(240, Math.floor(rect.width)),
           height: rect.width < 520 ? 260 : 320,
         });
       }
@@ -121,9 +121,13 @@ export function InventoryDepletionChart({
         .attr("fill", "#111111")
         .attr("opacity", 0.04);
 
+      const blockedLabelX = Math.max(
+        76,
+        Math.min(innerWidth - 76, xScale(clampedDelay / 2))
+      );
       root
         .append("text")
-        .attr("x", Math.min(innerWidth - 4, xScale(clampedDelay / 2)))
+        .attr("x", blockedLabelX)
         .attr("y", 12)
         .attr("text-anchor", "middle")
         .attr("fill", "#777777")
