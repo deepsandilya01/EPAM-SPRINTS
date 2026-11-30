@@ -444,3 +444,39 @@ def test_api_nonexistent_route_404_json(app_client):
 
 # ============================================================================
 # Section C: Graph State Consistency and Boundary Conditions
+
+
+@pytest.mark.integration
+def test_reset_restores_all_nodes_despite_stale_cookie():
+    """POST /api/reset and health probes must not replay stale photon_history cookies."""
+    from fastapi.testclient import TestClient
+
+    from backend.app.main import app
+
+    client = TestClient(app)
+    client.post("/api/reset")
+
+    # Delete both Tier-1 suppliers so the graph reaches 0 nodes
+    assert client.delete("/api/node/SUP-01").status_code == 200
+    assert client.delete("/api/node/SUP-02").status_code == 200
+    assert len(client.get("/api/graph").json()["nodes"]) == 0
+
+    # Simulation on an empty graph returns HTTP 422
+    sim_fail = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
+    assert sim_fail.status_code == 422
+
+    # Simulate an in-flight stale cookie arriving on /api/reset and /api/health
+    stale_cookies = {"photon_history": '["SUP-01","SUP-02"]'}
+    reset_res = client.post("/api/reset", cookies=stale_cookies)
+    assert reset_res.status_code == 200
+    assert reset_res.json()["node_count"] == 19
+
+    # Subsequent health check carrying stale cookie must NOT wipe the restored graph
+    health_res = client.get("/api/health", cookies=stale_cookies)
+    assert health_res.status_code == 200
+    assert health_res.json()["node_count"] == 19
+
+    # Simulation succeeds again after reset
+    sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
+    assert sim_ok.status_code == 200
+

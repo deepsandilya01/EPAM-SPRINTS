@@ -18,7 +18,7 @@ export function useBackendSync() {
   }, [dispatch]);
 
   useEffect(() => {
-    if (dashboard.nodes.length === 0 && !dashboard.graphLoading && !dashboard.graphError) {
+    if (!dashboard.hasLoadedGraph && !dashboard.graphLoading && !dashboard.graphError) {
       refreshBackendData();
     } else if (dashboard.connectionStatus === "checking" && !dashboard.health) {
       void dispatch(fetchBackendHealthThunk());
@@ -27,8 +27,8 @@ export function useBackendSync() {
     dashboard.connectionStatus,
     dashboard.graphError,
     dashboard.graphLoading,
+    dashboard.hasLoadedGraph,
     dashboard.health,
-    dashboard.nodes.length,
     dispatch,
     refreshBackendData,
   ]);

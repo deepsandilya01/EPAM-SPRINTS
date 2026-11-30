@@ -63,12 +63,14 @@ app.add_middleware(
 @app.middleware("http")
 async def cookie_state_middleware(request: Request, call_next):
     """Synchronize graph state from client cookie and persist updates in response."""
+    path = request.url.path
     cookie_val = request.cookies.get(STATE_COOKIE)
-    if cookie_val:
+    if cookie_val and path not in ("/api/reset", "/health", "/api/health"):
         service_instance.sync_state_from_cookie(cookie_val)
 
     response = await call_next(request)
-    service_instance.persist_state_cookie(response)
+    if path not in ("/health", "/api/health"):
+        service_instance.persist_state_cookie(response)
     return response
 
 
