@@ -80,7 +80,11 @@ export function DashboardPage() {
         ? String(latestResponse.impact.affected_parts.length)
         : "—",
       sub: latestResponse
-        ? latestResponse.impact.affected_parts.join(", ") || "None"
+        ? `${latestResponse.impact.affected_parts.join(", ") || "None"}${
+            latestResponse.critical_part
+              ? ` · Critical: ${latestResponse.critical_part.part_id}`
+              : ""
+          }`
         : "Run simulation to compute",
       icon: Boxes,
     },
@@ -97,10 +101,14 @@ export function DashboardPage() {
     {
       label: "Affected Orders",
       value: latestResponse
-        ? String(latestResponse.impact.affected_orders.length)
+        ? String(latestResponse.stockout.total_breached)
         : "—",
       sub: latestResponse
-        ? `${latestResponse.stockout.total_breached} breached / ${latestResponse.impact.affected_orders.length} downstream`
+        ? `${
+            latestResponse.stockout.breached_orders
+              .map((o) => o.order_id)
+              .join(", ") || "None"
+          } · ${latestResponse.impact.affected_orders.length} downstream`
         : "Run simulation to compute",
       icon: ShoppingCart,
     },

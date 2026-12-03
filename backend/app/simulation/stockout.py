@@ -1,6 +1,6 @@
 """Stockout prediction and customer order breach analysis."""
 
-from typing import Dict
+from typing import Dict, Optional, Set
 
 from backend.app.models.impact import RippleImpactSummary
 from backend.app.models.inventory import InventoryDepletionTimeline
@@ -12,12 +12,14 @@ def predict_stockout_and_orders(
     impact: RippleImpactSummary,
     order_deadlines: Dict[str, float],
     recovery_lead_time_hours: float = 5.0,
+    part_downstream_orders: Optional[Set[str]] = None,
 ) -> StockoutPredictionResult:
     """Predict inventory stockout inflection and identify failing customer orders.
 
     Matches the Sprint 2 benchmark oracle (AC-06, AC-08):
     1. Extracts T_stockout from the inventory depletion timeline.
-    2. Identifies orders reachable downstream from the disrupted supplier.
+    2. Identifies orders reachable downstream from the disrupted supplier
+       (scoped to orders depending on the stocked-out part when provided).
     3. Evaluates delivery deadlines against the stockout recovery window.
        Orders due before component recovery (T_stockout + t_recovery) cannot
        be manufactured/delivered on time and are flagged as breached.
@@ -40,6 +42,9 @@ def predict_stockout_and_orders(
 
     breached = []
     for order_id in impact.affected_orders:
+        if part_downstream_orders is not None and order_id not in part_downstream_orders:
+            continue
+
         deadline = order_deadlines.get(order_id)
         if deadline is None:
             continue
