@@ -251,12 +251,18 @@ def run_disruption_simulation(
         scenario, impact.affected_orders,
     )
     recovery_lead_time = _get_recovery_lead_time(scenario, event.supplier_id)
+    part_downstream_orders = (
+        nx.descendants(graph, critical_part["part_id"])
+        if critical_part is not None and critical_part["part_id"] in graph
+        else None
+    )
 
     stockout: StockoutPredictionResult = predict_stockout_and_orders(
         depletion=depletion,
         impact=impact,
         order_deadlines=order_deadlines,
         recovery_lead_time_hours=recovery_lead_time,
+        part_downstream_orders=part_downstream_orders,
     )
     t_stockout_ns = time.perf_counter_ns() - t0
 

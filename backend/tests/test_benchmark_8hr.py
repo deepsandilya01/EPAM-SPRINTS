@@ -236,9 +236,10 @@ def test_supplier_isolation_and_distinct_impact_profiles(pristine_graph, benchma
     """
     Verify supplier isolation and distinct impact profiles:
     - SUP-01 disruption reaches PROD-01 subtree (breaches ORD-01 and ORD-02),
-      and does NOT breach ORD-07 (which depends on PROD-02).
-    - SUP-02 disruption reaches PROD-02 subtree (breaches ORD-07),
-      producing a distinct set of failing orders.
+      with PART-01, PART-02, PART-05 affected and ΔT = +3.0h.
+    - SUP-02 disruption reaches both PROD-02 (PART-03, PART-04) and PROD-01 (via PART-05),
+      with ΔT = +2.0h (6.0h recovery lead time), and does NOT falsely blame PART-05
+      for breaching ORD-07 (which belongs to PROD-02 and does not consume PART-05).
     """
     # SUP-01 benchmark disruption
     event_sup01 = create_disruption_event("SUP-01", delay_duration_hours=8.0)
@@ -249,8 +250,8 @@ def test_supplier_isolation_and_distinct_impact_profiles(pristine_graph, benchma
     )
     breached_sup01 = [o["order_id"] for o in result_sup01["stockout"]["breached_orders"]]
 
-    # SUP-02 disruption
-    event_sup02 = create_disruption_event("SUP-02", delay_duration_hours=6.0)
+    # SUP-02 disruption (8h delay)
+    event_sup02 = create_disruption_event("SUP-02", delay_duration_hours=8.0)
     result_sup02 = run_disruption_simulation(
         event=event_sup02,
         graph=pristine_graph,
@@ -262,7 +263,11 @@ def test_supplier_isolation_and_distinct_impact_profiles(pristine_graph, benchma
     assert set(breached_sup01) == {"ORD-01", "ORD-02"}
     assert "ORD-07" not in breached_sup01, "SUP-01 cannot breach ORD-07 (PROD-02 branch)"
 
-    # SUP-02 uniquely breaches ORD-07 (PROD-02 fulfills ORD-07 with deadline 14h)
-    assert "ORD-07" in breached_sup02, "SUP-02 must breach ORD-07"
-    assert result_sup02["stockout"]["total_breached"] == 3
-    assert set(breached_sup01) != set(breached_sup02), "Different suppliers must yield distinct impact profiles"
+    # SUP-02 reaches PART-03, PART-04, PART-05 and PROD-02, PROD-01,
+    # but PART-03 & PART-04 do not stock out within 72h, so ORD-07 (PROD-02) is SAFE.
+    assert set(result_sup02["impact"]["affected_parts"]) == {"PART-03", "PART-04", "PART-05"}
+    assert set(result_sup02["impact"]["affected_products"]) == {"PROD-02", "PROD-01"}
+    assert "ORD-07" not in breached_sup02, "ORD-07 does not depend on stocked-out PART-05"
+    assert set(breached_sup02) == {"ORD-01", "ORD-02"}
+    assert result_sup02["intervention"]["delta_t_hours"] == 2.0
+    assert result_sup01["impact"]["affected_parts"] != result_sup02["impact"]["affected_parts"]
