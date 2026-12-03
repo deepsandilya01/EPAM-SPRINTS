@@ -32,14 +32,12 @@ Deliverables:
 - run_disruption_simulation() returning complete SimulationResult.
 - Pipeline latency < 25 ms on the benchmark scenario.
 - Sprint 1 graph never mutated.
-
-Status: COMPLETE
 """
 
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import networkx as nx
 
@@ -47,12 +45,10 @@ from backend.app.models.disruption import DisruptionEvent
 from backend.app.models.impact import RippleImpactSummary
 from backend.app.models.inventory import InventoryDepletionTimeline
 from backend.app.models.stockout import StockoutPredictionResult
-
-from backend.app.simulation.ripple import propagate_ripple_effect
-from backend.app.simulation.inventory import simulate_inventory_depletion
-from backend.app.simulation.stockout import predict_stockout_and_orders
 from backend.app.simulation.intervention import calculate_intervention_window
-
+from backend.app.simulation.inventory import simulate_inventory_depletion
+from backend.app.simulation.ripple import propagate_ripple_effect
+from backend.app.simulation.stockout import predict_stockout_and_orders
 
 # ---------------------------------------------------------------------------
 # Data adapter helpers — resolve IDs and stock from the scenario dataset

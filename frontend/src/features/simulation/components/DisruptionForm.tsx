@@ -35,6 +35,7 @@ export function DisruptionForm() {
   const executionState = useAppSelector((state) => state.simulation.executionState);
   const error = useAppSelector((state) => state.simulation.error);
   const nodes = useAppSelector((state) => state.dashboard.nodes);
+  const graphLoading = useAppSelector((state) => state.dashboard.graphLoading);
 
   const supplierOptions = SUPPORTED_SUPPLIERS.map((fallback) => {
     const graphNode = nodes.find((n) => n.id === fallback.id);
@@ -238,16 +239,18 @@ export function DisruptionForm() {
                   {error.message.includes("not found in graph") ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        void dispatch(resetGraphThunk()).then(() => {
+                      disabled={graphLoading}
+                      onClick={async () => {
+                        const result = await dispatch(resetGraphThunk());
+                        if (resetGraphThunk.fulfilled.match(result)) {
                           void dispatch(fetchBackendHealthThunk());
                           dispatch(clearSimulationError());
-                        });
+                        }
                       }}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-status-breached-border bg-white px-2.5 py-1 font-medium text-status-breached hover:bg-canvas"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-status-breached-border bg-white px-2.5 py-1 font-medium text-status-breached hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                      Restore Baseline Graph (Reset 19 Nodes)
+                      {graphLoading ? "Restoring Baseline Graph…" : "Restore Baseline Graph (Reset 19 Nodes)"}
                     </button>
                   ) : null}
                 </div>
