@@ -89,6 +89,10 @@ export function SupplyChainGraph({
     if (!simulation) {
       return {
         active: false,
+        disruptedSupplier: null as string | null,
+        affectedParts: new Set<string>(),
+        affectedProducts: new Set<string>(),
+        affectedOrders: new Set<string>(),
         breachedOrders: new Set<string>(),
         criticalPart: null as string | null,
         impactedNodes: new Set<string>(),
@@ -100,6 +104,9 @@ export function SupplyChainGraph({
     );
     const criticalPart =
       simulation.critical_part?.part_id ?? simulation.stockout.part_id ?? null;
+    const affectedParts = new Set(simulation.impact.affected_parts);
+    const affectedProducts = new Set(simulation.impact.affected_products);
+    const affectedOrders = new Set(simulation.impact.affected_orders);
     const impactedNodes = new Set<string>([
       simulation.impact.disrupted_supplier,
       ...simulation.impact.affected_parts,
@@ -109,6 +116,10 @@ export function SupplyChainGraph({
 
     return {
       active: true,
+      disruptedSupplier: simulation.impact.disrupted_supplier,
+      affectedParts,
+      affectedProducts,
+      affectedOrders,
       breachedOrders,
       criticalPart,
       impactedNodes,
@@ -203,6 +214,7 @@ export function SupplyChainGraph({
 
     addMarker("arrow-default", "#A3A3A3");
     addMarker("arrow-active", "#111111");
+    addMarker("arrow-affected", "#D97706");
     addMarker("arrow-breached", "#991B1B");
 
     const padLeft = 72;
@@ -256,16 +268,19 @@ export function SupplyChainGraph({
       .attr("stroke", (e) => {
         if (
           simulationOverlay.active &&
-          (simulationOverlay.breachedOrders.has(e.target) ||
+          !selectedNode &&
+          ((e.source === simulationOverlay.disruptedSupplier &&
+            e.target === simulationOverlay.criticalPart) ||
             e.source === simulationOverlay.criticalPart ||
-            e.target === simulationOverlay.criticalPart)
+            simulationOverlay.breachedOrders.has(e.target))
         ) {
           return "#991B1B";
         }
         if (activeHighlightSet) {
-          return activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)
-            ? "#111111"
-            : "#E5E5E5";
+          if (activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)) {
+            return simulationOverlay.active && !selectedNode ? "#D97706" : "#111111";
+          }
+          return "#E5E5E5";
         }
         return "#CCCCCC";
       })
@@ -284,7 +299,11 @@ export function SupplyChainGraph({
       .attr("marker-end", (e) => {
         if (
           simulationOverlay.active &&
-          simulationOverlay.breachedOrders.has(e.target)
+          !selectedNode &&
+          ((e.source === simulationOverlay.disruptedSupplier &&
+            e.target === simulationOverlay.criticalPart) ||
+            e.source === simulationOverlay.criticalPart ||
+            simulationOverlay.breachedOrders.has(e.target))
         ) {
           return "url(#arrow-breached)";
         }
@@ -293,7 +312,9 @@ export function SupplyChainGraph({
           activeHighlightSet.has(e.source) &&
           activeHighlightSet.has(e.target)
         ) {
-          return "url(#arrow-active)";
+          return simulationOverlay.active && !selectedNode
+            ? "url(#arrow-affected)"
+            : "url(#arrow-active)";
         }
         return "url(#arrow-default)";
       });
@@ -326,6 +347,14 @@ export function SupplyChainGraph({
         ) {
           return "#FEF2F2";
         }
+        if (
+          simulationOverlay.active &&
+          d.node.id !== simulationOverlay.disruptedSupplier &&
+          simulationOverlay.impactedNodes.has(d.node.id)
+        ) {
+          const tier = getNodeTier(d.node);
+          return tier === "product" ? "#451A03" : "#FFFBEB";
+        }
         const tier = getNodeTier(d.node);
         if (tier === "supplier") return "#181818";
         if (tier === "part") return "#F5F5F5";
@@ -336,13 +365,37 @@ export function SupplyChainGraph({
         if (
           simulationOverlay.active &&
           (simulationOverlay.breachedOrders.has(d.node.id) ||
-            d.node.id === simulationOverlay.criticalPart)
+            d.node.id === simulationOverlay.criticalPart ||
+            d.node.id === simulationOverlay.disruptedSupplier)
         ) {
           return "#991B1B";
         }
+        if (
+          simulationOverlay.active &&
+          simulationOverlay.impactedNodes.has(d.node.id)
+        ) {
+          return "#D97706";
+        }
         return "#111111";
       })
-      .attr("stroke-width", (d) => (selectedNode?.id === d.node.id ? 2.8 : 1.5));
+      .attr("stroke-width", (d) => {
+        if (selectedNode?.id === d.node.id) return 2.8;
+        if (
+          simulationOverlay.active &&
+          (d.node.id === simulationOverlay.disruptedSupplier ||
+            d.node.id === simulationOverlay.criticalPart ||
+            simulationOverlay.breachedOrders.has(d.node.id))
+        ) {
+          return 2.4;
+        }
+        if (
+          simulationOverlay.active &&
+          simulationOverlay.impactedNodes.has(d.node.id)
+        ) {
+          return 1.9;
+        }
+        return 1.5;
+      });
 
     nodeGroups
       .append("text")
@@ -361,6 +414,13 @@ export function SupplyChainGraph({
           return "#991B1B";
         }
         const tier = getNodeTier(d.node);
+        if (
+          simulationOverlay.active &&
+          d.node.id !== simulationOverlay.disruptedSupplier &&
+          simulationOverlay.impactedNodes.has(d.node.id)
+        ) {
+          return tier === "product" ? "#FEF3C7" : "#92400E";
+        }
         return tier === "supplier" || tier === "product" ? "#FFFFFF" : "#111111";
       })
       .text((d) =>
@@ -459,7 +519,8 @@ export function SupplyChainGraph({
           <div className="flex flex-wrap items-center gap-2">
             {simulationOverlay.active ? (
               <Badge tone="breached">
-                Impact Overlay: {simulationOverlay.breachedOrders.size} Breached
+                Impact: {simulationOverlay.affectedParts.size} Parts ·{" "}
+                {simulationOverlay.breachedOrders.size} Breached
               </Badge>
             ) : null}
             <Badge tone="neutral">
@@ -665,8 +726,12 @@ export function SupplyChainGraph({
               Customer Order
             </span>
             <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full border border-[#D97706] bg-[#FFFBEB]" />
+              Downstream Affected
+            </span>
+            <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border border-status-breached bg-status-breached-bg" />
-              Critical Part / Breached Order
+              Critical Stockout / Breached Order
             </span>
           </div>
           <span>Click any node to inspect downstream dependencies or cascade delete</span>
