@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import pathlib
 import sys
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from backend.app.api import api_router  # noqa: E402
+from backend.app.database.connection import reset_engine  # noqa: E402
 from backend.app.services.graph_service import (  # noqa: E402
     STATE_COOKIE,
     service_instance,
@@ -24,6 +26,14 @@ from backend.app.services.graph_service import (  # noqa: E402
 # /api/disruptions endpoints are ready on first request.
 from backend.app.services.simulation_service import simulation_service  # noqa: E402, F401
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Manage application startup and clean resource disposal on shutdown."""
+    yield
+    reset_engine()
+
+
 # Initialize FastAPI application
 app = FastAPI(
     title="RE:Flow — Team PHOTON Decision Intelligence",
@@ -31,6 +41,7 @@ app = FastAPI(
     version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS Middleware — explicit origins for development and configured production hosts
