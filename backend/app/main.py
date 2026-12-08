@@ -7,7 +7,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 BASE_DIR = pathlib.Path(__file__).resolve().parent
@@ -72,23 +73,38 @@ app.add_middleware(
 
 @app.middleware("http")
 async def cookie_state_middleware(request: Request, call_next):
-    """Synchronize graph state from client cookie and persist updates in response."""
+    """Synchronize graph state from client cookie on API calls and persist on mutations."""
+    path = request.url.path
     cookie_val = request.cookies.get(STATE_COOKIE)
-    if cookie_val:
+    if (
+        cookie_val
+        and path.startswith("/api/")
+        and path not in ("/api/reset", "/api/health")
+    ):
         service_instance.sync_state_from_cookie(cookie_val)
 
     response = await call_next(request)
-    service_instance.persist_state_cookie(response)
+    if path.startswith("/api/node") or path in ("/api/undo", "/api/reset"):
+        service_instance.persist_state_cookie(response)
     return response
 
 
 # Include unified API router (endpoints prefixed with /api)
 app.include_router(api_router)
 
+# Serve exported Next.js frontend when built into frontend/out/ (via ./build.sh on Render)
+FRONTEND_OUT_DIR = REPO_ROOT / "frontend" / "out"
+FRONTEND_INDEX = FRONTEND_OUT_DIR / "index.html"
+_next_assets_dir = FRONTEND_OUT_DIR / "_next"
+if _next_assets_dir.exists():
+    app.mount("/_next", StaticFiles(directory=str(_next_assets_dir)), name="next-assets")
+
 
 @app.get("/")
 def index():
-    """Return RE:Flow API service metadata (frontend is decoupled in frontend/)."""
+    """Serve unified Next.js UI if built, otherwise return API service metadata."""
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX)
     return {
         "status": "online",
         "service": "RE:Flow — Team PHOTON Decision Intelligence",
@@ -96,6 +112,40 @@ def index():
         "docs": "/docs",
         "health": "/api/health",
     }
+
+
+@app.get("/dashboard")
+@app.get("/simulation")
+@app.get("/overview")
+@app.get("/settings")
+def frontend_routes(request: Request):
+    """Serve Next.js static route HTML (or fallback SPA shell) in unified deployment."""
+    route_name = request.url.path.strip("/")
+    route_html = FRONTEND_OUT_DIR / f"{route_name}.html"
+    if route_html.exists():
+        return FileResponse(route_html)
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX)
+    return JSONResponse(
+        status_code=404,
+        content={"error": "Frontend build not found. Build via Docker or start frontend separately.", "status": 404},
+    )
+
+
+@app.get("/index.txt")
+@app.get("/dashboard.txt")
+@app.get("/simulation.txt")
+@app.get("/overview.txt")
+@app.get("/settings.txt")
+def frontend_rsc_payloads(request: Request):
+    """Serve Next.js static export RSC payload (.txt) files for client-side Link transitions."""
+    txt_path = FRONTEND_OUT_DIR / request.url.path.lstrip("/")
+    if txt_path.exists():
+        return FileResponse(txt_path, media_type="text/plain; charset=utf-8")
+    return JSONResponse(
+        status_code=404,
+        content={"error": "Resource not found", "status": 404},
+    )
 
 
 @app.get("/health")

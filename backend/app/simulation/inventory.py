@@ -12,14 +12,17 @@ def simulate_inventory_depletion(
     hourly_consumption: float,
     delay_duration_hours: float,
     simulation_horizon_hours: int = 72,
+    recovery_lead_time_hours: float = 5.0,
 ) -> InventoryDepletionTimeline:
     """Calculate remaining stock for each hour in the simulation horizon.
 
-    Stock(h) = max(0, Stock(h-1) - hourly_consumption)
-
-    The supplier is treated as blocked for integer hours h where
-    h < delay_duration_hours. Hour 0 records the initial stock without
-    consuming it; consumption is applied at each subsequent hour.
+    Model:
+    - Supply is blocked for ``delay_duration_hours``; replenishment becomes
+      available at ``resupply_hour = delay_duration_hours + recovery_lead_time_hours``.
+    - Hour 0 records initial stock without consuming it; each subsequent hour
+      consumes ``hourly_consumption`` (``Stock(h) = max(0, Stock(h-1) - consumption)``).
+    - A stockout occurs only if stock hits zero BEFORE ``resupply_hour``
+      (``hour < resupply_hour``); otherwise ``stockout_hour`` stays ``None``.
     """
     if not part_id or not part_id.strip():
         raise ValueError("part_id must not be empty")
@@ -31,7 +34,10 @@ def simulate_inventory_depletion(
         raise ValueError("delay_duration_hours must be non-negative")
     if simulation_horizon_hours < 0:
         raise ValueError("simulation_horizon_hours must be non-negative")
+    if recovery_lead_time_hours < 0:
+        raise ValueError("recovery_lead_time_hours must be non-negative")
 
+    resupply_hour = delay_duration_hours + recovery_lead_time_hours
     current_stock = float(initial_stock)
     stockout_hour = None
     timeline = []
@@ -48,7 +54,12 @@ def simulate_inventory_depletion(
             )
         )
 
-        if current_stock == 0.0 and stockout_hour is None and hour > 0:
+        if (
+            current_stock == 0.0
+            and stockout_hour is None
+            and hour > 0
+            and hour < resupply_hour
+        ):
             stockout_hour = float(hour)
 
     return InventoryDepletionTimeline(

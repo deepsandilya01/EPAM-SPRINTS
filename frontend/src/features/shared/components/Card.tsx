@@ -11,7 +11,7 @@ export function Card({ children, className }: CardProps) {
   return (
     <section
       className={cn(
-        "rounded-md border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]",
+        "min-w-0 rounded-md border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]",
         className
       )}
     >
@@ -45,6 +45,6 @@ export function CardHeader({ title, subtitle, action, className }: CardHeaderPro
 }
 
 export function CardBody({ children, className }: CardProps) {
-  return <div className={cn("p-5", className)}>{children}</div>;
+  return <div className={cn("min-w-0 p-5", className)}>{children}</div>;
 }
 

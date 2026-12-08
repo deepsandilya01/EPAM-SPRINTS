@@ -42,7 +42,7 @@ def run_benchmark(
 ) -> dict[str, Any]:
     """
     Execute downstream tracing benchmark across specified target nodes.
-    
+
     Strict separation:
     - Warm-up iterations ensure JIT/caching/CPU frequency stabilization.
     - Measured iterations record high-resolution traversal latencies only.

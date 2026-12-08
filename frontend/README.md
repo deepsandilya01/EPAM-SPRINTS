@@ -39,7 +39,6 @@ frontend/src/
 │       ├── services/             # axiosInstance
 │       ├── types/                # graph.ts, simulation.ts
 │       └── utils/                # constants.ts, format.ts
-└── store.ts                      # Redux store & typed hooks
 ```
 
 ## Environment Variables
@@ -71,9 +70,9 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-## Render Cloud Deployment
+## Render Cloud Deployment (Unified Docker Service)
 
-The repository root `render.yaml` configures two independent Render Web Services:
-1. **`reflow-backend`** (Python FastAPI): runs `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT` with `healthCheckPath: /health` and receives `FRONTEND_HOST` for explicit CORS.
-2. **`reflow-frontend`** (Next.js): builds inside `frontend/` (`npm ci && npm run build`), binds to `0.0.0.0:$PORT` via `npm run start`, and proxies `/api/*` through `src/app/api/[...path]/route.ts` to `BACKEND_HOST` (or direct `NEXT_PUBLIC_API_BASE_URL` if configured).
+The repository root [Dockerfile](../Dockerfile) and [render.yaml](../render.yaml) deploy both the Next.js UI and the FastAPI backend on **one single Render Docker Web Service**:
+1. Stage 1 (`node:20-alpine`) builds the static Next.js bundle (`NEXT_EXPORT=true NEXT_PUBLIC_API_BASE_URL="" npm run build` → `frontend/out/`).
+2. Stage 2 (`python:3.11-slim`) runs `uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-10000}` and serves the Next.js UI at `/`, `/dashboard`, `/simulation`, `/overview`, `/settings` alongside FastAPI at `/api/*` and `/docs` on the same URL.
 
