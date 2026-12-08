@@ -1,0 +1,469 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1010" width="1440" height="1010" role="img" aria-label="Team Photon Sprint 2 Workflow and Dependency Diagram">
+  <defs>
+    <style>
+      .font-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { font-size: 22px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-size: 13px; font-weight: 500; fill: #475569; }
+      .section-title { font-size: 15px; font-weight: 700; fill: #0F172A; }
+      .tier-title { font-size: 13px; font-weight: 700; }
+      .tier-sub { font-size: 11.5px; font-weight: 500; fill: #475569; }
+      .card-name { font-size: 13.5px; font-weight: 700; fill: #0F172A; }
+      .card-role { font-size: 11.5px; font-weight: 600; fill: #334155; }
+      .card-file { font-size: 10.5px; fill: #475569; }
+      .card-sym { font-size: 10.5px; font-weight: 600; }
+      .badge-text { font-size: 12px; font-weight: 600; }
+      .phase-label { font-size: 12.5px; font-weight: 700; }
+      .step-num { font-size: 11px; font-weight: 700; fill: #FFFFFF; }
+    </style>
+
+    <!-- Soft Shadow Filter -->
+    <filter id="card-shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06" />
+    </filter>
+
+    <!-- Arrowhead Markers -->
+    <marker id="arrow-build" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B" />
+    </marker>
+    <marker id="arrow-runtime" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284C7" />
+    </marker>
+    <marker id="arrow-stage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9488" />
+    </marker>
+    <marker id="arrow-qa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7C3AED" />
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0" y="0" width="1440" height="1010" fill="#F8FAFC" />
+
+  <!-- ===================================================================== -->
+  <!-- HEADER BANNER                                                         -->
+  <!-- ===================================================================== -->
+  <rect x="24" y="18" width="1392" height="82" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" filter="url(#card-shadow)" />
+  <rect x="24" y="18" width="8" height="82" rx="4" fill="#4F46E5" />
+
+  <text x="50" y="50" class="font-sans title">Team Photon — Sprint 2 Temporal Disruption Simulation Workflow</text>
+  <text x="50" y="74" class="font-sans subtitle">RE:Flow Engine: 12-Member Build Dependency Chain (Tiers 1–6) &amp; Live Execution Pipeline (&lt; 25.0 ms SLA)</text>
+
+  <!-- Benchmark Oracle Badges -->
+  <g transform="translate(835, 34)">
+    <rect x="0" y="0" width="160" height="48" rx="8" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1" />
+    <text x="12" y="19" class="font-sans badge-text" fill="#4338CA">Oracle Input</text>
+    <text x="12" y="37" class="font-mono badge-text" fill="#1E1B4B">SUP-01 · 8.0h</text>
+
+    <rect x="172" y="0" width="175" height="48" rx="8" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1" />
+    <text x="184" y="19" class="font-sans badge-text" fill="#B45309">Stockout &amp; Breaches</text>
+    <text x="184" y="37" class="font-mono badge-text" fill="#78350F">PART-05 @ 8h · 2/6</text>
+
+    <rect x="359" y="0" width="198" height="48" rx="8" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1" />
+    <text x="371" y="19" class="font-sans badge-text" fill="#047857">Intervention Window</text>
+    <text x="371" y="37" class="font-mono badge-text" fill="#064E3B">ΔT = +3.0h · FEASIBLE</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 1: BUILD DEPENDENCY WORKFLOW (TIERS 1-6)                      -->
+  <!-- ===================================================================== -->
+  <text x="28" y="128" class="font-sans section-title">1. Build Order &amp; Team Dependency Chain (Days 1–12)</text>
+  <text x="415" y="128" class="font-sans subtitle">Downstream modules unlock once upstream models, datasets, and contracts are finalized.</text>
+
+  <!-- Tier Swimlane Columns -->
+  <!-- Tier 1: x=24..242 (w=218) -->
+  <rect x="24" y="142" width="218" height="378" rx="12" fill="#EEF2FF" fill-opacity="0.55" stroke="#C7D2FE" stroke-width="1" />
+  <text x="133" y="164" text-anchor="middle" class="font-sans tier-title" fill="#4338CA">TIER 1 · Days 1–2</text>
+  <text x="133" y="180" text-anchor="middle" class="font-sans tier-sub">Dataset &amp; Event Model</text>
+
+  <!-- Tier 2: x=260..478 (w=218) -->
+  <rect x="260" y="142" width="218" height="378" rx="12" fill="#E0F2FE" fill-opacity="0.55" stroke="#BAE6FD" stroke-width="1" />
+  <text x="369" y="164" text-anchor="middle" class="font-sans tier-title" fill="#0369A1">TIER 2 · Days 3–4</text>
+  <text x="369" y="180" text-anchor="middle" class="font-sans tier-sub">Ripple BFS &amp; Inventory</text>
+
+  <!-- Tier 3: x=496..714 (w=218) -->
+  <rect x="496" y="142" width="218" height="378" rx="12" fill="#CCFBF1" fill-opacity="0.55" stroke="#99F6E4" stroke-width="1" />
+  <text x="605" y="164" text-anchor="middle" class="font-sans tier-title" fill="#0F766E">TIER 3 · Days 5–6</text>
+  <text x="605" y="180" text-anchor="middle" class="font-sans tier-sub">Stockout &amp; Window ΔT</text>
+
+  <!-- Tier 4: x=732..950 (w=218) -->
+  <rect x="732" y="142" width="218" height="378" rx="12" fill="#FEF3C7" fill-opacity="0.55" stroke="#FDE68A" stroke-width="1" />
+  <text x="841" y="164" text-anchor="middle" class="font-sans tier-title" fill="#B45309">TIER 4 · Days 7–8</text>
+  <text x="841" y="180" text-anchor="middle" class="font-sans tier-sub">Engine &amp; FastAPI Layer</text>
+
+  <!-- Tier 5: x=968..1192 (w=224) -->
+  <rect x="968" y="142" width="224" height="378" rx="12" fill="#DCFCE7" fill-opacity="0.55" stroke="#BBF7D0" stroke-width="1" />
+  <text x="1080" y="164" text-anchor="middle" class="font-sans tier-title" fill="#15803D">TIER 5 · Days 9–10</text>
+  <text x="1080" y="180" text-anchor="middle" class="font-sans tier-sub">Frontend UI, QA &amp; Bench</text>
+
+  <!-- Tier 6: x=1210..1416 (w=206) -->
+  <rect x="1210" y="142" width="206" height="378" rx="12" fill="#F3E8FF" fill-opacity="0.55" stroke="#DDD6FE" stroke-width="1" />
+  <text x="1313" y="164" text-anchor="middle" class="font-sans tier-title" fill="#6D28D9">TIER 6 · Days 11–12</text>
+  <text x="1313" y="180" text-anchor="middle" class="font-sans tier-sub">CI Gate &amp; Release</text>
+
+  <!-- Build Dependency Edges (behind cards) -->
+  <g fill="none" stroke="#64748B" stroke-width="1.6" marker-end="url(#arrow-build)">
+    <!-- Kanak -> Divyanshu -->
+    <path d="M 133 308 L 133 332" stroke="#4F46E5" stroke-width="2" />
+    <!-- Kanak -> Sonal -->
+    <path d="M 232 256 C 250 256, 250 392, 266 392" opacity="0.65" />
+    <!-- Kanak -> Mishti -->
+    <path d="M 232 214 C 330 190, 425 474, 502 442" stroke-dasharray="4 3" opacity="0.5" />
+
+    <!-- Divyanshu -> Aadee -->
+    <path d="M 232 378 C 252 378, 252 258, 266 258" stroke="#0284C7" stroke-width="2" />
+    <!-- Divyanshu -> Ansh -->
+    <path d="M 232 416 C 365 492, 655 492, 738 282" stroke-dasharray="4 3" opacity="0.5" />
+
+    <!-- Aadee -> Sonal -->
+    <path d="M 369 308 L 369 332" stroke="#0284C7" stroke-width="2" />
+    <!-- Aadee -> Anushka -->
+    <path d="M 468 248 L 502 248" stroke="#0D9488" stroke-width="2" />
+    <!-- Aadee -> Ansh -->
+    <path d="M 468 220 C 568 185, 658 185, 738 222" stroke-dasharray="4 3" opacity="0.55" />
+
+    <!-- Sonal -> Anushka -->
+    <path d="M 468 386 C 488 386, 488 274, 502 274" stroke="#0D9488" stroke-width="1.8" />
+    <!-- Sonal -> Ansh -->
+    <path d="M 468 412 C 588 486, 688 465, 738 268" stroke-dasharray="4 3" opacity="0.5" />
+
+    <!-- Anushka -> Mishti -->
+    <path d="M 605 308 L 605 332" stroke="#0D9488" stroke-width="2" />
+    <!-- Anushka -> Ansh -->
+    <path d="M 704 248 L 738 248" stroke="#D97706" stroke-width="2" />
+
+    <!-- Mishti -> Ansh -->
+    <path d="M 704 388 C 722 388, 722 266, 738 266" stroke="#D97706" stroke-width="2" />
+
+    <!-- Ansh -> Preetam -->
+    <path d="M 841 312 L 841 332" stroke="#D97706" stroke-width="2" />
+
+    <!-- Preetam -> Deep -->
+    <path d="M 940 368 C 956 368, 956 246, 974 246" stroke="#059669" stroke-width="2" />
+    <!-- Preetam -> Soumya -->
+    <path d="M 940 392 C 956 392, 956 352, 974 352" opacity="0.8" />
+
+    <!-- Ansh -> Soumya -->
+    <path d="M 940 260 C 960 260, 960 332, 974 332" stroke="#059669" stroke-width="1.8" />
+    <!-- Ansh -> Shanu -->
+    <path d="M 940 282 C 962 282, 962 444, 974 444" stroke="#059669" stroke-width="1.8" />
+
+    <!-- Tier 5 -> Sumit (Tier 6) -->
+    <path d="M 1180 240 C 1198 240, 1198 312, 1216 312" stroke="#7C3AED" stroke-width="1.9" />
+    <path d="M 1180 340 L 1216 340" stroke="#7C3AED" stroke-width="1.9" />
+    <path d="M 1180 444 C 1198 444, 1198 368, 1216 368" stroke="#7C3AED" stroke-width="1.9" />
+  </g>
+
+  <!-- Build Nodes (Tiers 1..4 cards: w=198, Tiers 5: w=200, Tier 6: w=188) -->
+  <!-- Kanak -->
+  <g filter="url(#card-shadow)">
+    <rect x="34" y="196" width="198" height="112" rx="10" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.5" />
+    <rect x="34" y="196" width="198" height="6" rx="3" fill="#4F46E5" />
+    <text x="46" y="220" class="font-sans card-name">Kanak</text>
+    <text x="220" y="220" text-anchor="end" class="font-mono card-sym" fill="#4F46E5">AC-01</text>
+    <text x="46" y="238" class="font-sans card-role">Scenario Data Architect</text>
+    <text x="46" y="258" class="font-mono card-file">scenario_dataset.json</text>
+    <text x="46" y="274" class="font-mono card-file">backend/app/data/loader.py</text>
+    <text x="46" y="294" class="font-mono card-sym" fill="#4338CA">load_scenario_dataset()</text>
+  </g>
+
+  <!-- Divyanshu -->
+  <g filter="url(#card-shadow)">
+    <rect x="34" y="336" width="198" height="122" rx="10" fill="#FFFFFF" stroke="#6366F1" stroke-width="1.5" />
+    <rect x="34" y="336" width="198" height="6" rx="3" fill="#4F46E5" />
+    <text x="46" y="360" class="font-sans card-name">Divyanshu</text>
+    <text x="220" y="360" text-anchor="end" class="font-mono card-sym" fill="#4F46E5">AC-01</text>
+    <text x="46" y="378" class="font-sans card-role">Disruption Event Lead</text>
+    <text x="46" y="398" class="font-mono card-file">models/disruption.py</text>
+    <text x="46" y="414" class="font-mono card-file">simulation/events.py</text>
+    <text x="46" y="434" class="font-mono card-sym" fill="#4338CA">create_disruption_event()</text>
+    <text x="46" y="448" class="font-mono card-file">_load_valid_supplier_ids()</text>
+  </g>
+
+  <!-- Aadee -->
+  <g filter="url(#card-shadow)">
+    <rect x="270" y="196" width="198" height="112" rx="10" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.5" />
+    <rect x="270" y="196" width="198" height="6" rx="3" fill="#0284C7" />
+    <text x="282" y="220" class="font-sans card-name">Aadee</text>
+    <text x="456" y="220" text-anchor="end" class="font-mono card-sym" fill="#0284C7">AC-02</text>
+    <text x="282" y="238" class="font-sans card-role">Ripple Propagation Eng.</text>
+    <text x="282" y="258" class="font-mono card-file">models/impact.py</text>
+    <text x="282" y="274" class="font-mono card-file">simulation/ripple.py</text>
+    <text x="282" y="294" class="font-mono card-sym" fill="#0369A1">propagate_ripple_effect()</text>
+  </g>
+
+  <!-- Sonal -->
+  <g filter="url(#card-shadow)">
+    <rect x="270" y="336" width="198" height="122" rx="10" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.5" />
+    <rect x="270" y="336" width="198" height="6" rx="3" fill="#0284C7" />
+    <text x="282" y="360" class="font-sans card-name">Sonal</text>
+    <text x="456" y="360" text-anchor="end" class="font-mono card-sym" fill="#0284C7">AC-03</text>
+    <text x="282" y="378" class="font-sans card-role">Inventory Depletion</text>
+    <text x="282" y="398" class="font-mono card-file">models/inventory.py</text>
+    <text x="282" y="414" class="font-mono card-file">simulation/inventory.py</text>
+    <text x="282" y="434" class="font-mono card-sym" fill="#0369A1">simulate_inventory_depletion</text>
+    <text x="282" y="448" class="font-mono card-file">73 pts · HourlyStockPoint</text>
+  </g>
+
+  <!-- Anushka -->
+  <g filter="url(#card-shadow)">
+    <rect x="506" y="196" width="198" height="112" rx="10" fill="#FFFFFF" stroke="#14B8A6" stroke-width="1.5" />
+    <rect x="506" y="196" width="198" height="6" rx="3" fill="#0D9488" />
+    <text x="518" y="220" class="font-sans card-name">Anushka</text>
+    <text x="692" y="220" text-anchor="end" class="font-mono card-sym" fill="#0D9488">AC-04</text>
+    <text x="518" y="238" class="font-sans card-role">Stockout &amp; Order Impact</text>
+    <text x="518" y="258" class="font-mono card-file">models/stockout.py</text>
+    <text x="518" y="274" class="font-mono card-file">simulation/stockout.py</text>
+    <text x="518" y="294" class="font-mono card-sym" fill="#0F766E">predict_stockout_and_orders</text>
+  </g>
+
+  <!-- Mishti -->
+  <g filter="url(#card-shadow)">
+    <rect x="506" y="336" width="198" height="122" rx="10" fill="#FFFFFF" stroke="#14B8A6" stroke-width="1.5" />
+    <rect x="506" y="336" width="198" height="6" rx="3" fill="#0D9488" />
+    <text x="518" y="360" class="font-sans card-name">Mishti</text>
+    <text x="692" y="360" text-anchor="end" class="font-mono card-sym" fill="#0D9488">AC-05</text>
+    <text x="518" y="378" class="font-sans card-role">Intervention Window</text>
+    <text x="518" y="398" class="font-mono card-file">models/intervention.py</text>
+    <text x="518" y="414" class="font-mono card-file">simulation/intervention.py</text>
+    <text x="518" y="434" class="font-mono card-sym" fill="#0F766E">calculate_intervention_window</text>
+    <text x="518" y="448" class="font-mono card-file">ΔT = t_stockout - t - lead</text>
+  </g>
+
+  <!-- Ansh -->
+  <g filter="url(#card-shadow)">
+    <rect x="742" y="196" width="198" height="116" rx="10" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5" />
+    <rect x="742" y="196" width="198" height="6" rx="3" fill="#D97706" />
+    <text x="754" y="220" class="font-sans card-name">Ansh</text>
+    <text x="928" y="220" text-anchor="end" class="font-mono card-sym" fill="#D97706">AC-06</text>
+    <text x="754" y="238" class="font-sans card-role">Engine &amp; Service Lead</text>
+    <text x="754" y="258" class="font-mono card-file">simulation/engine.py</text>
+    <text x="754" y="274" class="font-mono card-file">services/simulation_service.py</text>
+    <text x="754" y="294" class="font-mono card-sym" fill="#B45309">run_disruption_simulation()</text>
+  </g>
+
+  <!-- Preetam -->
+  <g filter="url(#card-shadow)">
+    <rect x="742" y="336" width="198" height="122" rx="10" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5" />
+    <rect x="742" y="336" width="198" height="6" rx="3" fill="#D97706" />
+    <text x="754" y="360" class="font-sans card-name">Preetam</text>
+    <text x="928" y="360" text-anchor="end" class="font-mono card-sym" fill="#D97706">AC-07</text>
+    <text x="754" y="378" class="font-sans card-role">FastAPI Schemas &amp; Routes</text>
+    <text x="754" y="398" class="font-mono card-file">schemas/disruption.py</text>
+    <text x="754" y="414" class="font-mono card-file">api/routes/disruptions.py</text>
+    <text x="754" y="434" class="font-mono card-sym" fill="#B45309">POST /v1/simulation/disrupt</text>
+    <text x="754" y="448" class="font-mono card-file">GET /v1/simulation/benchmark</text>
+  </g>
+
+  <!-- Deep -->
+  <g filter="url(#card-shadow)">
+    <rect x="978" y="196" width="202" height="86" rx="10" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5" />
+    <rect x="978" y="196" width="202" height="6" rx="3" fill="#059669" />
+    <text x="990" y="219" class="font-sans card-name">Deep</text>
+    <text x="1168" y="219" text-anchor="end" class="font-mono card-sym" fill="#059669">AC-08</text>
+    <text x="990" y="237" class="font-sans card-role">Next.js UI, D3 &amp; API Proxy</text>
+    <text x="990" y="255" class="font-mono card-file">features/simulation/**</text>
+    <text x="990" y="271" class="font-mono card-sym" fill="#047857">app/api/[...path]/route.ts</text>
+  </g>
+
+  <!-- Soumya -->
+  <g filter="url(#card-shadow)">
+    <rect x="978" y="297" width="202" height="86" rx="10" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5" />
+    <rect x="978" y="297" width="202" height="6" rx="3" fill="#059669" />
+    <text x="990" y="320" class="font-sans card-name">Soumya</text>
+    <text x="1168" y="320" text-anchor="end" class="font-mono card-sym" fill="#059669">AC-09</text>
+    <text x="990" y="338" class="font-sans card-role">Unit &amp; 8hr Oracle Tests</text>
+    <text x="990" y="356" class="font-mono card-file">test_benchmark_8hr.py</text>
+    <text x="990" y="372" class="font-mono card-sym" fill="#047857">test_simulation_engine.py</text>
+  </g>
+
+  <!-- Shanu -->
+  <g filter="url(#card-shadow)">
+    <rect x="978" y="398" width="202" height="90" rx="10" fill="#FFFFFF" stroke="#10B981" stroke-width="1.5" />
+    <rect x="978" y="398" width="202" height="6" rx="3" fill="#059669" />
+    <text x="990" y="421" class="font-sans card-name">Shanu</text>
+    <text x="1168" y="421" text-anchor="end" class="font-mono card-sym" fill="#059669">AC-10</text>
+    <text x="990" y="439" class="font-sans card-role">1,000-Run Latency Bench</text>
+    <text x="990" y="457" class="font-mono card-file">benchmark_simulation.py</text>
+    <text x="990" y="473" class="font-mono card-sym" fill="#047857">1000/1000 &lt; 25ms (0.15ms)</text>
+  </g>
+
+  <!-- Sumit -->
+  <g filter="url(#card-shadow)">
+    <rect x="1218" y="276" width="188" height="124" rx="10" fill="#FFFFFF" stroke="#8B5CF6" stroke-width="1.5" />
+    <rect x="1218" y="276" width="188" height="6" rx="3" fill="#7C3AED" />
+    <text x="1230" y="300" class="font-sans card-name">Sumit</text>
+    <text x="1394" y="300" text-anchor="end" class="font-mono card-sym" fill="#7C3AED">AC-10</text>
+    <text x="1230" y="318" class="font-sans card-role">CI Gate &amp; Release Docs</text>
+    <text x="1230" y="339" class="font-mono card-file">.github/workflows/ci.yml</text>
+    <text x="1230" y="356" class="font-mono card-file">docs/SPRINT2_EVIDENCE.md</text>
+    <text x="1230" y="373" class="font-mono card-file">README.md</text>
+    <text x="1230" y="390" class="font-mono card-sym" fill="#6D28D9">Sprint 2 Merge Sign-Off</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 2: RUNTIME ORDER OF EVENTS & FILE EXECUTION SEQUENCE          -->
+  <!-- ===================================================================== -->
+  <text x="28" y="554" class="font-sans section-title">2. Runtime Order of Events &amp; Exact File Execution Sequence</text>
+  <text x="485" y="554" class="font-sans subtitle">Phase A warms the graph &amp; dataset once at boot; Phase B runs end-to-end in &lt; 25.0 ms per request.</text>
+
+  <!-- Container Frame -->
+  <rect x="24" y="568" width="1392" height="422" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#card-shadow)" />
+
+  <!-- PHASE A: Server Bootstrap -->
+  <rect x="42" y="582" width="1356" height="58" rx="10" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1" />
+  <rect x="52" y="594" width="136" height="34" rx="6" fill="#7C3AED" />
+  <text x="120" y="615" text-anchor="middle" class="font-sans step-num">PHASE A · BOOT</text>
+  <text x="206" y="606" class="font-sans card-name" fill="#4C1D95">Server Warmup &amp; In-Memory Cache (Once at FastAPI Startup)</text>
+  <text x="206" y="626" class="font-mono card-file" fill="#5B21B6">
+    main.py (Ansh) → api/__init__.py (Preetam) → SimulationService caches Sprint 1 NetworkX graph + load_scenario_dataset() (Kanak)
+  </text>
+
+  <!-- PHASE B: Live Request Pipeline Box -->
+  <rect x="42" y="652" width="1356" height="236" rx="10" fill="#F0F9FF" fill-opacity="0.65" stroke="#BAE6FD" stroke-width="1" />
+  <text x="58" y="674" class="font-sans phase-label" fill="#0369A1">PHASE B · LIVE REQUEST PIPELINE (Steps 1 → 10)</text>
+
+  <!-- Flow Arrows Row 1 (Steps 1..5) -->
+  <g fill="none" stroke="#0284C7" stroke-width="2" marker-end="url(#arrow-runtime)">
+    <path d="M 294 720 L 320 720" />
+    <path d="M 562 720 L 588 720" />
+    <path d="M 830 720 L 856 720" />
+    <path d="M 1098 720 L 1124 720" />
+  </g>
+
+  <!-- Transition Channel: Step 5 -> Step 6 -->
+  <path d="M 1255 756 L 1255 772 L 175 772 L 175 786" fill="none" stroke="#0D9488" stroke-width="2" marker-end="url(#arrow-stage)" />
+
+  <!-- Flow Arrows Row 2 (Steps 6..10) -->
+  <g fill="none" stroke="#0D9488" stroke-width="2" marker-end="url(#arrow-stage)">
+    <path d="M 294 826 L 320 826" />
+    <path d="M 562 826 L 588 826" />
+    <path d="M 830 826 L 856 826" />
+    <path d="M 1098 826 L 1124 826" />
+  </g>
+
+  <!-- ROW 1 CARDS (Steps 1-5) -->
+  <!-- Step 1 -->
+  <g>
+    <rect x="56" y="684" width="238" height="72" rx="9" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.5" />
+    <rect x="64" y="692" width="52" height="20" rx="5" fill="#0284C7" />
+    <text x="90" y="706" text-anchor="middle" class="font-sans step-num">STEP 1</text>
+    <text x="124" y="706" class="font-sans card-name">UI &amp; Redux Dispatch</text>
+    <text x="64" y="726" class="font-mono card-file">SimulationPage · simulationSlice</text>
+    <text x="64" y="744" class="font-sans card-sym" fill="#0369A1">Deep · runDisruptionSimulation()</text>
+  </g>
+
+  <!-- Step 2 -->
+  <g>
+    <rect x="324" y="684" width="238" height="72" rx="9" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.5" />
+    <rect x="332" y="692" width="52" height="20" rx="5" fill="#0284C7" />
+    <text x="358" y="706" text-anchor="middle" class="font-sans step-num">STEP 2</text>
+    <text x="392" y="706" class="font-sans card-name">Next.js API Proxy</text>
+    <text x="332" y="726" class="font-mono card-file">src/app/api/[...path]/route.ts</text>
+    <text x="332" y="744" class="font-sans card-sym" fill="#0369A1">Deep · Forwards to BACKEND_HOST</text>
+  </g>
+
+  <!-- Step 3 -->
+  <g>
+    <rect x="592" y="684" width="238" height="72" rx="9" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5" />
+    <rect x="600" y="692" width="52" height="20" rx="5" fill="#D97706" />
+    <text x="626" y="706" text-anchor="middle" class="font-sans step-num">STEP 3</text>
+    <text x="660" y="706" class="font-sans card-name">FastAPI Schema &amp; Route</text>
+    <text x="600" y="726" class="font-mono card-file">disruption.py · routes/disruptions.py</text>
+    <text x="600" y="744" class="font-sans card-sym" fill="#B45309">Preetam · POST /v1/simulation/disrupt</text>
+  </g>
+
+  <!-- Step 4 -->
+  <g>
+    <rect x="860" y="684" width="238" height="72" rx="9" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5" />
+    <rect x="868" y="692" width="52" height="20" rx="5" fill="#4F46E5" />
+    <text x="894" y="706" text-anchor="middle" class="font-sans step-num">STEP 4</text>
+    <text x="928" y="706" class="font-sans card-name">Lock &amp; Event Factory</text>
+    <text x="868" y="726" class="font-mono card-file">simulation_service.py → events.py</text>
+    <text x="868" y="744" class="font-sans card-sym" fill="#4338CA">Ansh → Divyanshu · create_disruption_event</text>
+  </g>
+
+  <!-- Step 5 -->
+  <g>
+    <rect x="1128" y="684" width="256" height="72" rx="9" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5" />
+    <rect x="1136" y="692" width="52" height="20" rx="5" fill="#D97706" />
+    <text x="1162" y="706" text-anchor="middle" class="font-sans step-num">STEP 5</text>
+    <text x="1196" y="706" class="font-sans card-name">Engine Entry &amp; Timer</text>
+    <text x="1136" y="726" class="font-mono card-file">backend/app/simulation/engine.py</text>
+    <text x="1136" y="744" class="font-sans card-sym" fill="#B45309">Ansh · run_disruption_simulation()</text>
+  </g>
+
+  <!-- ROW 2 CARDS (Steps 6-10) -->
+  <!-- Step 6 -->
+  <g>
+    <rect x="56" y="790" width="238" height="74" rx="9" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5" />
+    <rect x="64" y="798" width="52" height="20" rx="5" fill="#0D9488" />
+    <text x="90" y="812" text-anchor="middle" class="font-sans step-num">STEP 6</text>
+    <text x="124" y="812" class="font-sans card-name">Stage 1: Ripple BFS</text>
+    <text x="64" y="832" class="font-mono card-file">ripple.py · propagate_ripple_effect()</text>
+    <text x="64" y="850" class="font-sans card-sym" fill="#0F766E">Aadee · Cycle-safe visited set BFS</text>
+  </g>
+
+  <!-- Step 7 -->
+  <g>
+    <rect x="324" y="790" width="238" height="74" rx="9" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5" />
+    <rect x="332" y="798" width="52" height="20" rx="5" fill="#0D9488" />
+    <text x="358" y="812" text-anchor="middle" class="font-sans step-num">STEP 7</text>
+    <text x="392" y="812" class="font-sans card-name">Stage 2: 73h Depletion</text>
+    <text x="332" y="832" class="font-mono card-file">inventory.py · _find_critical_part()</text>
+    <text x="332" y="850" class="font-sans card-sym" fill="#0F766E">Ansh → Sonal · PART-05 (h = 0..72)</text>
+  </g>
+
+  <!-- Step 8 -->
+  <g>
+    <rect x="592" y="790" width="238" height="74" rx="9" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5" />
+    <rect x="600" y="798" width="52" height="20" rx="5" fill="#0D9488" />
+    <text x="626" y="812" text-anchor="middle" class="font-sans step-num">STEP 8</text>
+    <text x="660" y="812" class="font-sans card-name">Stage 3: Stockout/Orders</text>
+    <text x="600" y="832" class="font-mono card-file">stockout.py · predict_stockout...</text>
+    <text x="600" y="850" class="font-sans card-sym" fill="#0F766E">Anushka · t=8h, ORD-01/02 (&lt;13h)</text>
+  </g>
+
+  <!-- Step 9 -->
+  <g>
+    <rect x="860" y="790" width="238" height="74" rx="9" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.5" />
+    <rect x="868" y="798" width="52" height="20" rx="5" fill="#0D9488" />
+    <text x="894" y="812" text-anchor="middle" class="font-sans step-num">STEP 9</text>
+    <text x="928" y="812" class="font-sans card-name">Stage 4: ΔT Window</text>
+    <text x="868" y="832" class="font-mono card-file">intervention.py · calculate_...</text>
+    <text x="868" y="850" class="font-sans card-sym" fill="#0F766E">Mishti · ΔT = +3.0h (FEASIBLE)</text>
+  </g>
+
+  <!-- Step 10 -->
+  <g>
+    <rect x="1128" y="790" width="256" height="74" rx="9" fill="#FFFFFF" stroke="#059669" stroke-width="1.5" />
+    <rect x="1136" y="798" width="58" height="20" rx="5" fill="#059669" />
+    <text x="1165" y="812" text-anchor="middle" class="font-sans step-num">STEP 10</text>
+    <text x="1202" y="812" class="font-sans card-name">JSON Return &amp; D3 UI</text>
+    <text x="1136" y="832" class="font-mono card-file">SimulationResponse → D3 Charts/Gauge</text>
+    <text x="1136" y="850" class="font-sans card-sym" fill="#047857">Ansh → Preetam → Deep (&lt; 25ms)</text>
+  </g>
+
+  <!-- PHASE C: Offline QA, Benchmarking & CI -->
+  <rect x="42" y="898" width="1356" height="78" rx="10" fill="#ECFDF5" fill-opacity="0.7" stroke="#A7F3D0" stroke-width="1" />
+  <rect x="52" y="914" width="142" height="46" rx="6" fill="#059669" />
+  <text x="123" y="934" text-anchor="middle" class="font-sans step-num">PHASE C · QA &amp; CI</text>
+  <text x="123" y="950" text-anchor="middle" class="font-sans step-num">OFFLINE GATE</text>
+
+  <!-- Phase C Sub-blocks -->
+  <rect x="208" y="908" width="388" height="58" rx="8" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1" />
+  <text x="220" y="929" class="font-sans card-name" fill="#065F46">Soumya · Automated Oracle &amp; Unit Suite</text>
+  <text x="220" y="949" class="font-mono card-file">test_benchmark_8hr.py · test_simulation_engine.py · unit</text>
+
+  <path d="M 596 937 L 616 937" fill="none" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrow-qa)" />
+
+  <rect x="620" y="908" width="408" height="58" rx="8" fill="#FFFFFF" stroke="#A7F3D0" stroke-width="1" />
+  <text x="632" y="929" class="font-sans card-name" fill="#065F46">Shanu · 1,000-Run Latency Benchmark</text>
+  <text x="632" y="949" class="font-mono card-file">benchmark_simulation.py → P50 0.15ms · Max 1.13ms (&lt;25ms)</text>
+
+  <path d="M 1028 937 L 1048 937" fill="none" stroke="#7C3AED" stroke-width="1.8" marker-end="url(#arrow-qa)" />
+
+  <rect x="1052" y="908" width="332" height="58" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1" />
+  <text x="1064" y="929" class="font-sans card-name" fill="#5B21B6">Sumit · CI Gate &amp; Sprint Evidence</text>
+  <text x="1064" y="949" class="font-mono card-file">.github/workflows/ci.yml · SPRINT2_EVIDENCE.md</text>
+</svg>
