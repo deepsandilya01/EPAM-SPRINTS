@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import os
 import pathlib
 import sys
@@ -21,9 +22,24 @@ from backend.app.services.graph_service import (  # noqa: E402
     service_instance,
 )
 
-# Sprint 2: Eagerly initialize the simulation service so the
-# /api/disruptions endpoints are ready on first request.
+# Sprint 2 & 3: Eagerly initialize simulation, import, and recovery services.
+from backend.app.services.import_service import import_service  # noqa: E402, F401
+from backend.app.services.recovery_service import recovery_service  # noqa: E402, F401
 from backend.app.services.simulation_service import simulation_service  # noqa: E402, F401
+
+
+def _init_database_if_available() -> None:
+    """Safely initialize SQLAlchemy DB engine/metadata when Sprint 3 DB module is present."""
+    try:
+        db_session = importlib.import_module("backend.app.db.session")
+        init_fn = getattr(db_session, "init_db", None)
+        if callable(init_fn):
+            init_fn()
+    except ImportError:
+        pass
+
+
+_init_database_if_available()
 
 # Initialize FastAPI application
 app = FastAPI(
@@ -105,6 +121,8 @@ def index():
 
 @app.get("/dashboard")
 @app.get("/simulation")
+@app.get("/recovery")
+@app.get("/import")
 @app.get("/overview")
 @app.get("/settings")
 def frontend_routes(request: Request):
@@ -124,6 +142,8 @@ def frontend_routes(request: Request):
 @app.get("/index.txt")
 @app.get("/dashboard.txt")
 @app.get("/simulation.txt")
+@app.get("/recovery.txt")
+@app.get("/import.txt")
 @app.get("/overview.txt")
 @app.get("/settings.txt")
 def frontend_rsc_payloads(request: Request):
@@ -212,11 +232,11 @@ def _test_client():
     return _Wrapper(client)
 
 
-app.test_client = _test_client
+setattr(app, "test_client", _test_client)
 
 
 if __name__ == "__main__":
-    import uvicorn
+    uvicorn = importlib.import_module("uvicorn")
 
     port = int(os.environ.get("PORT", 5001))
     uvicorn.run("backend.app.main:app", host="0.0.0.0", port=port, reload=not _is_production)
