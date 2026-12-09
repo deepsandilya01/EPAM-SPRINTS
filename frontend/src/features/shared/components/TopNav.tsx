@@ -19,6 +19,10 @@ const ROUTE_META: Record<string, { title: string; breadcrumb: string }> = {
     title: "Disruption Simulation",
     breadcrumb: "Disruption Simulation",
   },
+  "/recovery": {
+    title: "Recovery Engine",
+    breadcrumb: "Recovery Engine",
+  },
   "/overview": {
     title: "Supply Chain Overview",
     breadcrumb: "Supply Chain Overview",
