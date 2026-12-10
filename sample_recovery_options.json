@@ -1,0 +1,40 @@
+{
+  "scenario_id": "SPRINT3-RANKING-DEMO",
+  "weights": {
+    "cost": 0.5,
+    "delay": 0.5
+  },
+  "options": [
+    {
+      "option_id": "ALT-01",
+      "action_type": "alternate_sourcing",
+      "feasibility_status": "FEASIBLE",
+      "estimated_cost": 5000,
+      "delivery_delay_hours": 2
+    },
+    {
+      "option_id": "EXP-01",
+      "action_type": "express_freight",
+      "feasibility_status": "FEASIBLE",
+      "estimated_cost": 8000,
+      "delivery_delay_hours": 1
+    },
+    {
+      "option_id": "PRI-01",
+      "action_type": "order_prioritization",
+      "feasibility_status": "FEASIBLE",
+      "estimated_cost": 2000,
+      "delivery_delay_hours": 5
+    },
+    {
+      "option_id": "ALT-02",
+      "action_type": "alternate_sourcing",
+      "feasibility_status": "INFEASIBLE",
+      "estimated_cost": 1000,
+      "delivery_delay_hours": 1,
+      "reason_codes": [
+        "SUPPLIER_CAPACITY_EXCEEDED"
+      ]
+    }
+  ]
+}
