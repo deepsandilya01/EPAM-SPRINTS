@@ -23,6 +23,10 @@ const ROUTE_META: Record<string, { title: string; breadcrumb: string }> = {
     title: "Recovery Engine",
     breadcrumb: "Recovery Engine",
   },
+  "/import": {
+    title: "Data Import",
+    breadcrumb: "Data Import",
+  },
   "/overview": {
     title: "Supply Chain Overview",
     breadcrumb: "Supply Chain Overview",
