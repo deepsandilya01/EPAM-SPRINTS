@@ -4,7 +4,7 @@ import pathlib
 import sys
 from logging.config import fileConfig
 
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, event, pool
 
 from alembic import context
 
@@ -14,6 +14,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from backend.app.core.config import get_database_url  # noqa: E402
+from backend.app.database import models as _orm_models  # noqa: E402, F401
 from backend.app.database.base import Base  # noqa: E402
 from backend.app.database.connection import normalize_database_url  # noqa: E402
 
@@ -30,9 +31,17 @@ target_metadata = Base.metadata
 
 
 def _resolve_sqlalchemy_url() -> str:
-    """Resolve and normalize DATABASE_URL without storing secrets in alembic.ini."""
-    raw_url = get_database_url() or config.get_main_option("sqlalchemy.url") or ""
-    return normalize_database_url(raw_url)
+    """Resolve and normalize DATABASE_URL without storing secrets in alembic.ini.
+
+    An explicit programmatic ``sqlalchemy.url`` (used by isolated local tests)
+    takes precedence over ``DATABASE_URL`` so tests never touch remote DBs.
+    """
+    explicit_url = (config.get_main_option("sqlalchemy.url") or "").strip()
+    if explicit_url:
+        if explicit_url.startswith("sqlite"):
+            return explicit_url
+        return normalize_database_url(explicit_url)
+    return normalize_database_url(get_database_url())
 
 
 def run_migrations_offline() -> None:
@@ -55,6 +64,13 @@ def run_migrations_online() -> None:
     """Run migrations in 'online' mode using a short-lived NullPool Engine."""
     url = _resolve_sqlalchemy_url()
     connectable = create_engine(url, poolclass=pool.NullPool)
+
+    if url.startswith("sqlite"):
+        @event.listens_for(connectable, "connect")
+        def _enable_sqlite_fk(dbapi_conn, _conn_record):
+            cursor = dbapi_conn.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
 
     with connectable.connect() as connection:
         context.configure(

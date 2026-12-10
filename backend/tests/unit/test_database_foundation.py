@@ -179,8 +179,10 @@ def test_alembic_config_and_base_metadata_discovery():
     assert not (cfg.get_main_option("sqlalchemy.url") or "").strip()
 
     scripts = ScriptDirectory.from_config(cfg)
+    revisions = {rev.revision for rev in scripts.walk_revisions()}
+    assert "0001" in revisions
     heads = scripts.get_heads()
-    assert "0001" in heads
+    assert heads == ["0002"]
 
 
 def test_fastapi_existing_health_and_db_health_endpoints(monkeypatch):
