@@ -1,5 +1,5 @@
 import json
-import subprocess
+import pathlib
 
 import pytest
 
@@ -302,9 +302,13 @@ class TestSupplyChainGraph:
         assert reconstructed.has_node("PART-01")
 
     def test_canonical_dataset_loading_compatibility(self):
-        # Load the approved baseline scenario dataset from git history
-        out = subprocess.check_output(['git', 'show', 'a7943b0:data/photon_sprint1_graph_data.json']).decode('utf-8')
-        dataset = json.loads(out)
+        # Load the approved baseline Sprint 1 dataset fixture
+        fixture_path = (
+            pathlib.Path(__file__).resolve().parent.parent
+            / "fixtures"
+            / "photon_sprint1_graph_data.json"
+        )
+        dataset = json.loads(fixture_path.read_text(encoding="utf-8"))
 
         graph = SupplyChainGraph.from_dict(dataset)
         assert graph.node_count == 19

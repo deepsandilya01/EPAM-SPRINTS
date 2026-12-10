@@ -6,24 +6,28 @@ import pytest
 
 
 @pytest.mark.integration
-def test_root_serves_html(app_client):
-    """GET / should serve the interactive frontend HTML."""
+def test_root_returns_service_metadata(app_client):
+    """GET / should return API metadata or the unified frontend shell with 200 OK."""
     res = app_client.get("/")
     assert res.status_code == 200
-    assert b"Photon Sprint 1" in res.data
-    assert b"Supply-Chain Graph" in res.data
+    content_type = res.headers.get("content-type", "")
+    if "application/json" in content_type:
+        data = res.get_json()
+        assert "RE:Flow" in data["service"]
+        assert data["docs"] == "/docs"
+    else:
+        assert b"RE:Flow" in res.data
 
 
 @pytest.mark.integration
-def test_static_assets_serve_successfully(app_client):
-    """Verify Flask natively serves both CSS and JavaScript assets with 200 OK."""
-    css_res = app_client.get("/static/css/sprint-1-demo.css")
-    assert css_res.status_code == 200
-    assert b"Photon Sprint 1" in css_res.data or b"glassmorphism" in css_res.data or len(css_res.data) > 100
+def test_openapi_docs_serve_successfully(app_client):
+    """Verify FastAPI OpenAPI schema and Swagger UI serve with 200 OK."""
+    docs_res = app_client.get("/docs")
+    assert docs_res.status_code == 200
 
-    js_res = app_client.get("/static/js/sprint-1-demo.js")
-    assert js_res.status_code == 200
-    assert b"fetchGraph" in js_res.data or b"/api/graph" in js_res.data
+    openapi_res = app_client.get("/openapi.json")
+    assert openapi_res.status_code == 200
+    assert "paths" in openapi_res.get_json()
 
 
 @pytest.mark.integration
@@ -440,3 +444,77 @@ def test_api_nonexistent_route_404_json(app_client):
 
 # ============================================================================
 # Section C: Graph State Consistency and Boundary Conditions
+
+
+@pytest.mark.integration
+def test_reset_restores_all_nodes_despite_stale_cookie():
+    """POST /api/reset and health probes must not replay stale photon_history cookies."""
+    from fastapi.testclient import TestClient
+
+    from backend.app.main import app
+
+    client = TestClient(app)
+    client.post("/api/reset")
+
+    # Delete both Tier-1 suppliers so the graph reaches 0 nodes
+    assert client.delete("/api/node/SUP-01").status_code == 200
+    assert client.delete("/api/node/SUP-02").status_code == 200
+    assert len(client.get("/api/graph").json()["nodes"]) == 0
+
+    # Simulation on an empty graph returns HTTP 422
+    sim_fail = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
+    assert sim_fail.status_code == 422
+
+    # Simulate an in-flight stale cookie arriving on /api/reset and /api/health
+    stale_cookies = {"photon_history": '["SUP-01","SUP-02"]'}
+    reset_res = client.post("/api/reset", cookies=stale_cookies)
+    assert reset_res.status_code == 200
+    assert reset_res.json()["node_count"] == 19
+
+    # Subsequent health check carrying stale cookie must NOT wipe the restored graph
+    health_res = client.get("/api/health", cookies=stale_cookies)
+    assert health_res.status_code == 200
+    assert health_res.json()["node_count"] == 19
+
+    # Simulation succeeds again after reset
+    sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
+    assert sim_ok.status_code == 200
+
+
+@pytest.mark.integration
+def test_non_mutation_routes_do_not_replay_or_stamp_cookie_and_serve_rsc(tmp_path, monkeypatch):
+    """Static RSC payloads serve 200 when exported and never leak/replay deletion cookies."""
+    from fastapi.testclient import TestClient
+
+    from backend.app import main as main_module
+
+    # Create mock exported Next.js static HTML and RSC .txt files
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    for name in ("index", "dashboard", "simulation", "overview", "settings"):
+        (out_dir / f"{name}.html").write_text(f"<html>{name}</html>", encoding="utf-8")
+        (out_dir / f"{name}.txt").write_text(f"rsc:{name}", encoding="utf-8")
+
+    monkeypatch.setattr(main_module, "FRONTEND_OUT_DIR", out_dir)
+    monkeypatch.setattr(main_module, "FRONTEND_INDEX", out_dir / "index.html")
+
+    client = TestClient(main_module.app)
+    client.post("/api/reset")
+
+    stale_cookies = {"photon_history": '["SUP-02","SUP-01"]'}
+    for route in ("dashboard", "simulation", "overview", "settings"):
+        html_res = client.get(f"/{route}", cookies=stale_cookies)
+        assert html_res.status_code == 200
+        assert html_res.text == f"<html>{route}</html>"
+        assert "photon_history" not in html_res.headers.get("set-cookie", "")
+
+        txt_res = client.get(f"/{route}.txt?_rsc=test123", cookies=stale_cookies)
+        assert txt_res.status_code == 200
+        assert txt_res.text == f"rsc:{route}"
+        assert "photon_history" not in txt_res.headers.get("set-cookie", "")
+
+    # Stale cookie sent only on frontend RSC/HTML routes must not wipe suppliers
+    sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
+    assert sim_ok.status_code == 200
+
+

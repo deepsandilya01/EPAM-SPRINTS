@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import os
 import pathlib
 import sys
@@ -21,6 +22,25 @@ from backend.app.services.graph_service import (  # noqa: E402
     service_instance,
 )
 
+# Sprint 2 & 3: Eagerly initialize simulation, import, and recovery services.
+from backend.app.services.import_service import import_service  # noqa: E402, F401
+from backend.app.services.recovery_service import recovery_service  # noqa: E402, F401
+from backend.app.services.simulation_service import simulation_service  # noqa: E402, F401
+
+
+def _init_database_if_available() -> None:
+    """Safely initialize SQLAlchemy DB engine/metadata when Sprint 3 DB module is present."""
+    try:
+        db_session = importlib.import_module("backend.app.db.session")
+        init_fn = getattr(db_session, "init_db", None)
+        if callable(init_fn):
+            init_fn()
+    except ImportError:
+        pass
+
+
+_init_database_if_available()
+
 # Initialize FastAPI application
 app = FastAPI(
     title="RE:Flow — Team PHOTON Decision Intelligence",
@@ -30,42 +50,111 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# CORS Middleware
+# CORS Middleware — explicit origins for development and configured production hosts
+_default_dev_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+_cors_env = os.getenv("CORS_ORIGINS", "")
+_configured_origins = [o.strip().rstrip("/") for o in _cors_env.split(",") if o.strip()]
+_frontend_host = os.getenv("FRONTEND_HOST", "").strip().rstrip("/")
+if _frontend_host:
+    if not _frontend_host.startswith(("http://", "https://")):
+        _frontend_host = f"https://{_frontend_host}"
+    if _frontend_host not in _configured_origins:
+        _configured_origins.append(_frontend_host)
+
+_is_production = os.getenv("ENVIRONMENT", os.getenv("FLASK_ENV", "development")).lower() == "production"
+_allowed_origins = _configured_origins if _configured_origins else ([] if _is_production else _default_dev_origins)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "Accept"],
 )
 
 
 @app.middleware("http")
 async def cookie_state_middleware(request: Request, call_next):
-    """Synchronize graph state from client cookie and persist updates in response."""
+    """Synchronize graph state from client cookie on API calls and persist on mutations."""
+    path = request.url.path
     cookie_val = request.cookies.get(STATE_COOKIE)
-    if cookie_val:
+    if (
+        cookie_val
+        and path.startswith("/api/")
+        and path not in ("/api/reset", "/api/health")
+    ):
         service_instance.sync_state_from_cookie(cookie_val)
 
     response = await call_next(request)
-    service_instance.persist_state_cookie(response)
+    if path.startswith("/api/node") or path in ("/api/undo", "/api/reset"):
+        service_instance.persist_state_cookie(response)
     return response
 
 
 # Include unified API router (endpoints prefixed with /api)
 app.include_router(api_router)
 
-# Mount static folder
-static_dir = BASE_DIR / "static"
-if static_dir.exists():
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+# Serve exported Next.js frontend when built into frontend/out/ (via ./build.sh on Render)
+FRONTEND_OUT_DIR = REPO_ROOT / "frontend" / "out"
+FRONTEND_INDEX = FRONTEND_OUT_DIR / "index.html"
+_next_assets_dir = FRONTEND_OUT_DIR / "_next"
+if _next_assets_dir.exists():
+    app.mount("/_next", StaticFiles(directory=str(_next_assets_dir)), name="next-assets")
 
 
 @app.get("/")
 def index():
-    """Serve the interactive supply chain dependency graph visualization demo."""
-    demo_file = static_dir / "sprint-1-demo.html"
-    return FileResponse(demo_file)
+    """Serve unified Next.js UI if built, otherwise return API service metadata."""
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX)
+    return {
+        "status": "online",
+        "service": "RE:Flow — Team PHOTON Decision Intelligence",
+        "version": "2.0.0",
+        "docs": "/docs",
+        "health": "/api/health",
+    }
+
+
+@app.get("/dashboard")
+@app.get("/simulation")
+@app.get("/recovery")
+@app.get("/import")
+@app.get("/overview")
+@app.get("/settings")
+def frontend_routes(request: Request):
+    """Serve Next.js static route HTML (or fallback SPA shell) in unified deployment."""
+    route_name = request.url.path.strip("/")
+    route_html = FRONTEND_OUT_DIR / f"{route_name}.html"
+    if route_html.exists():
+        return FileResponse(route_html)
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX)
+    return JSONResponse(
+        status_code=404,
+        content={"error": "Frontend build not found. Build via Docker or start frontend separately.", "status": 404},
+    )
+
+
+@app.get("/index.txt")
+@app.get("/dashboard.txt")
+@app.get("/simulation.txt")
+@app.get("/recovery.txt")
+@app.get("/import.txt")
+@app.get("/overview.txt")
+@app.get("/settings.txt")
+def frontend_rsc_payloads(request: Request):
+    """Serve Next.js static export RSC payload (.txt) files for client-side Link transitions."""
+    txt_path = FRONTEND_OUT_DIR / request.url.path.lstrip("/")
+    if txt_path.exists():
+        return FileResponse(txt_path, media_type="text/plain; charset=utf-8")
+    return JSONResponse(
+        status_code=404,
+        content={"error": "Resource not found", "status": 404},
+    )
 
 
 @app.get("/health")
@@ -88,14 +177,6 @@ def root_health():
 @app.exception_handler(StarletteHTTPException)
 async def custom_http_exception_handler(request: Request, exc: StarletteHTTPException):
     if exc.status_code == 404:
-        if request.url.path.startswith("/api/"):
-            return JSONResponse(
-                status_code=404,
-                content={"error": "Resource not found", "status": 404},
-            )
-        demo_file = static_dir / "sprint-1-demo.html"
-        if demo_file.exists():
-            return FileResponse(demo_file, status_code=404)
         return JSONResponse(
             status_code=404,
             content={"error": "Resource not found", "status": 404},
@@ -151,11 +232,11 @@ def _test_client():
     return _Wrapper(client)
 
 
-app.test_client = _test_client
+setattr(app, "test_client", _test_client)
 
 
 if __name__ == "__main__":
-    import uvicorn
+    uvicorn = importlib.import_module("uvicorn")
 
     port = int(os.environ.get("PORT", 5001))
-    uvicorn.run("backend.app.main:app", host="0.0.0.0", port=port, reload=True)
+    uvicorn.run("backend.app.main:app", host="0.0.0.0", port=port, reload=not _is_production)

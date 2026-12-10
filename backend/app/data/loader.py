@@ -48,7 +48,7 @@ def load_scenario_dataset(data_path: str | pathlib.Path | None = None) -> dict[s
                     "Simulation pipeline initialization failed: Missing required 'simulation' "
                     "configuration block from dataset schema! Re-run oracle data integration."
                 )
-        
+
         return data
 
     except json.JSONDecodeError as e:

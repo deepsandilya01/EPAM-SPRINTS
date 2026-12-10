@@ -1,11 +1,12 @@
+# Render Blueprint — Unified RE:Flow Docker Service
+# Builds Next.js frontend and serves both UI + FastAPI from a single Render Web Service.
+
 services:
   - type: web
     name: reflow
-    env: python
-    buildCommand: "pip install -r requirements.txt"
-    startCommand: "python -m backend.app.main"
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
     envVars:
-      - key: PORT
-        value: 10000
       - key: ENVIRONMENT
         value: production

@@ -1,3 +1,7 @@
+from backend.app.models.disruption import (
+    DisruptionEvent,
+    DisruptionType,
+)
 from backend.app.models.edges import (
     BaseEdge,
     EdgeUnion,
@@ -7,6 +11,8 @@ from backend.app.models.edges import (
     create_edge,
 )
 from backend.app.models.graph import SupplyChainGraph
+from backend.app.models.impact import RippleImpactSummary
+from backend.app.models.intervention import InterventionWindowResult
 from backend.app.models.inventory import (
     HourlyStockPoint,
     InventoryDepletionTimeline,
@@ -19,6 +25,10 @@ from backend.app.models.nodes import (
     NodeUnion,
     SupplierNode,
     create_node,
+)
+from backend.app.models.stockout import (
+    BreachedOrder,
+    StockoutPredictionResult,
 )
 
 __all__ = [
@@ -39,7 +49,13 @@ __all__ = [
     "create_edge",
     # Graph
     "SupplyChainGraph",
-    # Inventory Simulation (Feature 3)
+    # Sprint 2 Disruption Models
+    "DisruptionType",
+    "DisruptionEvent",
+    "RippleImpactSummary",
     "HourlyStockPoint",
     "InventoryDepletionTimeline",
+    "BreachedOrder",
+    "StockoutPredictionResult",
+    "InterventionWindowResult",
 ]

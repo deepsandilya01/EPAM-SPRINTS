@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.27.0",
     "networkx>=3.2.1",
     "pydantic>=2.6.0",
+    "ortools>=9.10.4067,<10",
 ]
 
 [tool.pytest.ini_options]
@@ -32,3 +33,10 @@ exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP"]
 ignore = ["E501", "UP006", "UP007", "UP035", "UP042", "UP045", "W293"]
+
+[tool.pyrefly]
+search-path = [".", "backend"]
+project-excludes = ["**/__pycache__", "**/.venv", "**/node_modules"]
+
+[tool.pyrefly.errors]
+untyped-import = "ignore"
