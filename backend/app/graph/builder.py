@@ -64,5 +64,12 @@ def build_graph(raw: dict[str, Any]) -> nx.DiGraph:
     return G
 
 
+def build_graph_from_records(records: dict[str, Any]) -> nx.DiGraph:
+    """Build a directed graph from committed relational entity records."""
+    from backend.app.graph.db_loader import load_graph_from_committed_records
+
+    return load_graph_from_committed_records(records)
+
+
 # Alias for compatibility with original PHOTON source code
 _build_graph = build_graph
