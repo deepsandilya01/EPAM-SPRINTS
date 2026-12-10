@@ -146,7 +146,9 @@
         "quantity": 40,
         "deadline": "2026-11-05",
 
-        "delivery_deadline_hours":10.0
+        "delivery_deadline_hours":10.0,
+        
+        "priority": 5
       },
       {
         "id": "ORD-02",
@@ -158,7 +160,9 @@
         "quantity": 25,
         "deadline": "2026-11-07",
 
-        "delivery_deadline_hours":12.0
+        "delivery_deadline_hours":12.0,
+
+        "priority": 4
       },
       {
         "id": "ORD-03",
@@ -170,7 +174,9 @@
         "quantity": 60,
         "deadline": "2026-11-10",
 
-        "delivery_deadline_hours":36.0
+        "delivery_deadline_hours":36.0,
+
+        "priority": 3
       },
       {
         "id": "ORD-04",
@@ -182,7 +188,9 @@
         "quantity": 15,
         "deadline": "2026-11-12",
 
-        "delivery_deadline_hours":48.0
+        "delivery_deadline_hours":48.0,
+
+        "priority": 3
       },
       {
         "id": "ORD-05",
@@ -194,7 +202,9 @@
         "quantity": 30,
         "deadline": "2026-11-15",
 
-        "delivery_deadline_hours":72.0
+        "delivery_deadline_hours":72.0,
+
+        "priority": 2
       },
       {
         "id": "ORD-06",
@@ -206,7 +216,9 @@
         "quantity": 50,
         "deadline": "2026-11-20",
 
-        "delivery_deadline_hours":96.0
+        "delivery_deadline_hours":96.0,
+
+        "priority": 2
       },
       {
         "id": "ORD-07",
@@ -218,7 +230,9 @@
         "quantity": 20,
         "deadline": "2026-11-06",
 
-        "delivery_deadline_hours":14.0
+        "delivery_deadline_hours":14.0,
+
+        "priority": 4
       },
       {
         "id": "ORD-08",
@@ -230,7 +244,9 @@
         "quantity": 35,
         "deadline": "2026-11-09",
 
-        "delivery_deadline_hours":24.0
+        "delivery_deadline_hours":24.0,
+
+        "priority": 3
       },
       {
         "id": "ORD-09",
@@ -242,7 +258,9 @@
         "quantity": 10,
         "deadline": "2026-11-14",
 
-        "delivery_deadline_hours":50.0
+        "delivery_deadline_hours":50.0,
+
+        "priority": 2
       },
       {
         "id": "ORD-10",
@@ -254,7 +272,9 @@
         "quantity": 25,
         "deadline": "2026-11-18",
 
-        "delivery_deadline_hours":120.0
+        "delivery_deadline_hours":120.0,
+
+        "priority": 1
       }
     ]
   },
@@ -442,5 +462,42 @@
   "expected_stockout_hour": 8.0,
   "expected_failing_orders": ["ORD-01", "ORD-02"],
   "expected_intervention_window_hours": 3.0
-}
+},
+
+ "recovery_options": {
+    "PART-05": [
+      {
+         "supplier_id": "SUP-02",
+        "available_quantity": 150,
+        "capacity_units": 120,
+        "lead_time_hours": 10.0,
+        "unit_cost": 14.0,
+        "express_available": true,
+        "express_lead_time_hours": 5.0,
+        "express_unit_cost": 21.5
+      },
+      {
+           "supplier_id": "SUP-03",
+        "available_quantity": 200,
+        "capacity_units": 160,
+        "lead_time_hours": 6.5,
+        "unit_cost": 16.5,
+        "express_available": true,
+        "express_lead_time_hours": 4.0,
+        "express_unit_cost": 24.0
+      }
+    ],
+    "PART-01": [
+      {
+           "supplier_id": "SUP-02",
+        "available_quantity": 100,
+        "capacity_units": 90,
+        "lead_time_hours": 8.0,
+        "unit_cost": 28.0,
+        "express_available": true,
+        "express_lead_time_hours": 4.5,
+        "express_unit_cost": 38.0
+      }
+    ]
+  }
 }
