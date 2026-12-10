@@ -5,6 +5,8 @@ import logging
 import pathlib
 from typing import Any
 
+from backend.app.models.recovery import RecoveryOrder, SupplierOption
+
 logger = logging.getLogger(__name__)
 
 BASE_DIR = pathlib.Path(__file__).resolve().parent
@@ -49,12 +51,91 @@ def load_scenario_dataset(data_path: str | pathlib.Path | None = None) -> dict[s
                     "configuration block from dataset schema! Re-run oracle data integration."
                 )
 
+        data.setdefault("recovery_options", {})
+
         return data
 
     except json.JSONDecodeError as e:
         logger.error(f"Failed to decode JSON from {file_path}: {e}")
         raise
 
+def get_recovery_supplier_options(
+    part_id: str,
+    dataset: dict[str, Any] | None = None,
+) -> list[SupplierOption]:
+    """Return validated SupplierOption objects for a part with safe fallback defaults."""
+    data = dataset if dataset is not None else load_scenario_dataset()
+    recovery_map = data.get("recovery_options") or {}
+    raw_options = recovery_map.get(part_id, [])
+
+    supplier_options: list[SupplierOption] = []
+    for item in raw_options:
+        express_available = bool(item.get("express_available", False))
+        supplier_options.append(
+            SupplierOption(
+                supplier_id=item["supplier_id"],
+                available_quantity=int(item.get("available_quantity", 0)),
+                capacity_units=int(item.get("capacity_units", 0)),
+                lead_time_hours=float(item.get("lead_time_hours", 0.0)),
+                unit_cost=float(item.get("unit_cost", 0.0)),
+                express_available=express_available,
+                express_lead_time_hours=(
+                    float(item["express_lead_time_hours"])
+                    if express_available
+                    and item.get("express_lead_time_hours") is not None
+                    else None
+                ),
+                      express_unit_cost=(
+                    float(item["express_unit_cost"])
+                    if express_available
+                    and item.get("express_unit_cost") is not None
+                    else None
+                ),
+            )
+        )
+    return supplier_options
+
+def get_recovery_orders(
+    part_id: str,
+    affected_order_ids: list[str] | None = None,
+    dataset: dict[str, Any] | None = None,
+) -> list[RecoveryOrder]:
+    """Build RecoveryOrder objects for affected orders using BOM part multipliers and safe defaults."""
+    data = dataset if dataset is not None else load_scenario_dataset()
+    nodes = data.get("nodes", {})
+    edges = data.get("edges", {})
+
+    # [SPRINT 3 ADDITION - KANAK] Map product_id -> required part quantity from USED_IN edges
+    part_per_product: dict[str, int] = {
+        edge["target"]: int(edge.get("quantity_per_unit", 1))
+        for edge in edges.get("used_in", [])
+        if edge.get("source") == part_id
+    }
+
+    target_ids = set(affected_order_ids) if affected_order_ids is not None else None
+    recovery_orders: list[RecoveryOrder] = []
+
+    for order in nodes.get("orders", []):
+        order_id = order.get("order_id") or order.get("id")
+        if target_ids is not None and order_id not in target_ids:
+            continue
+
+        bom_multiplier = max(1, part_per_product[product_id])
+        raw_qty = int(order.get("quantity", 0))
+        scaled_qty = raw_qty * bom_multiplier
+        if scaled_qty <= 0:
+            continue
+
+        recovery_orders.append(
+            RecoveryOrder(
+                order_id=order_id,
+                required_quantity=scaled_qty,
+                deadline_hours=float(order.get("delivery_deadline_hours", 0.0)),
+                priority=int(order.get("priority", 3)),
+            )
+        )
+
+    return recovery_orders
 
 # Aliases for compatibility with original PHOTON source code
 _load_raw_data = load_scenario_dataset
