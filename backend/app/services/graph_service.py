@@ -345,6 +345,50 @@ class GraphService:
                 "data_source": self.data_source,
             }
 
+    def refresh_from_committed_data(self, committed_data: dict[str, Any]) -> dict[str, Any]:
+        """
+        Atomically refresh the active NetworkX graph from committed import/DB data.
+
+        Builds and validates the candidate DiGraph before swapping ``self.graph`` so
+        failed or invalid payloads never mutate or corrupt the live graph (IMP-11).
+        """
+        if not isinstance(committed_data, dict):
+            raise ValueError("Committed graph refresh payload must be a dictionary.")
+
+        from backend.app.graph.db_loader import load_graph_from_committed_records
+        from backend.app.validation import (
+            AcyclicityPolicy,
+            ValidationPolicy,
+            validate_networkx_graph,
+        )
+
+        candidate = load_graph_from_committed_records(committed_data)
+        report = validate_networkx_graph(
+            candidate,
+            policy=ValidationPolicy(
+                check_baseline_counts=False,
+                acyclicity_policy=AcyclicityPolicy.REQUIRE_DAG,
+            ),
+        )
+        if not report.valid:
+            error_summary = "; ".join(err.message for err in report.errors) or "Candidate graph failed validation."
+            raise ValueError(f"Refusing graph refresh from invalid data: {error_summary}")
+
+        with _STATE_LOCK:
+            self.graph.clear()
+            self.graph.add_nodes_from(candidate.nodes(data=True))
+            self.graph.add_edges_from(candidate.edges(data=True))
+            if "domain_model" in candidate.graph:
+                self.graph.graph["domain_model"] = candidate.graph["domain_model"]
+            self.undo_stack.clear()
+            self.history.clear()
+
+        return {
+            "refreshed": True,
+            "node_count": self.graph.number_of_nodes(),
+            "edge_count": self.graph.number_of_edges(),
+        }
+
     def rebuild_from_history(self, history: list[str]) -> None:
         """Replay deletion history onto a fresh baseline graph."""
         fresh = build_graph(self.raw_data)

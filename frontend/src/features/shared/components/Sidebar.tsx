@@ -9,6 +9,8 @@ import {
   LayoutDashboard,
   Network,
   Settings,
+  ShieldCheck,
+  Upload,
   X,
 } from "lucide-react";
 
@@ -26,6 +28,18 @@ const NAV_ITEMS = [
     href: "/simulation",
     matchPaths: ["/simulation"],
     icon: Activity,
+  },
+  {
+    label: "Recovery Engine",
+    href: "/recovery",
+    matchPaths: ["/recovery"],
+    icon: ShieldCheck,
+  },
+  {
+    label: "Data Import",
+    href: "/import",
+    matchPaths: ["/import"],
+    icon: Upload,
   },
   {
     label: "Supply Chain Overview",
