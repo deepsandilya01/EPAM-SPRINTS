@@ -261,3 +261,69 @@ def test_recovery_simulation_shortcut_and_static_routes(app_client, tmp_path, mo
     for route in ("import", "recovery"):
         assert app_client.get(f"/{route}").status_code == 200
         assert app_client.get(f"/{route}.txt").status_code == 200
+
+
+@pytest.mark.integration
+def test_recovery_service_to_ranking_weights_contract(app_client):
+    """POST /api/recovery/recommend delegates to rank_recovery_options with normalized weights dict."""
+    base_payload = {
+        "disruption_id": "EVENT-WEIGHTS-01",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 30.0,
+        "affected_orders": [
+            {"order_id": "ORD-01", "required_quantity": 10, "deadline_hours": 20.0, "priority": 5},
+        ],
+        "supplier_options": [
+            {
+                "supplier_id": "SUP-02",
+                "available_quantity": 20,
+                "capacity_units": 20,
+                "lead_time_hours": 8.0,
+                "unit_cost": 10.0,
+                "express_available": True,
+                "express_lead_time_hours": 2.0,
+                "express_unit_cost": 25.0,
+            },
+            {
+                "supplier_id": "SUP-03",
+                "available_quantity": 20,
+                "capacity_units": 20,
+                "lead_time_hours": 5.0,
+                "unit_cost": 16.0,
+            },
+        ],
+    }
+
+    # Cost-dominant normalized weights (0.6 / 0.2 -> 0.75 / 0.25) prefer lowest total_cost
+    cost_res = app_client.post(
+        "/api/recovery/recommend",
+        json={**base_payload, "cost_weight": 0.6, "delay_weight": 0.2},
+    )
+    assert cost_res.status_code == 200
+    cost_data = cost_res.get_json()
+    assert [opt["rank"] for opt in cost_data["options"]] == list(
+        range(1, len(cost_data["options"]) + 1)
+    )
+    assert cost_data["options"][0]["supplier_id"] == "SUP-02"
+    assert cost_data["options"][0]["transport_mode"] == "STANDARD"
+    assert "Feasible option." in (cost_data["options"][0]["ranking_rationale"] or "")
+
+    # Delay-dominant weights prefer fastest arrival (EXPRESS 2h)
+    delay_res = app_client.post(
+        "/api/recovery/recommend",
+        json={**base_payload, "cost_weight": 0.1, "delay_weight": 0.9},
+    )
+    assert delay_res.status_code == 200
+    delay_data = delay_res.get_json()
+    assert delay_data["options"][0]["supplier_id"] == "SUP-02"
+    assert delay_data["options"][0]["transport_mode"] == "EXPRESS"
+
+    # Zero-zero weights normalize cleanly to 0.5 / 0.5 default without ValueError
+    zero_res = app_client.post(
+        "/api/recovery/recommend",
+        json={**base_payload, "cost_weight": 0.0, "delay_weight": 0.0},
+    )
+    assert zero_res.status_code == 200
+    assert zero_res.get_json()["options"][0]["rank"] == 1

@@ -482,41 +482,74 @@ class RecoveryService:
         if not feasible:
             return []
 
+        total_w = cost_weight + delay_weight
+        if total_w > 0:
+            w_cost = cost_weight / total_w
+            w_delay = 1.0 - w_cost
+        else:
+            w_cost = 0.5
+            w_delay = 0.5
+
         # Delegate to Sonal's ranking module if available
         try:
             ranking_mod = importlib.import_module("backend.app.recovery.ranking")
             rank_fn = getattr(ranking_mod, "rank_recovery_options", None)
-            delegated = (
-                rank_fn(
-                    feasible,
-                    cost_weight=cost_weight,
-                    delay_weight=delay_weight,
+            if callable(rank_fn):
+                option_by_id = {opt.option_id: opt for opt in feasible}
+                ranking_inputs = [
+                    {
+                        "option_id": opt.option_id,
+                        "action_type": (
+                            opt.levers[0].value if opt.levers else opt.transport_mode
+                        ),
+                        "is_feasible": opt.feasible,
+                        "estimated_cost": opt.total_cost,
+                        "delivery_delay_hours": round(
+                            max(0.0, opt.expected_arrival_hour - current_hour), 2
+                        ),
+                        "reason_codes": list(opt.reason_codes),
+                    }
+                    for opt in feasible
+                ]
+                delegated = rank_fn(
+                    ranking_inputs,
+                    weights={"cost": w_cost, "delay": w_delay},
                 )
-                if callable(rank_fn)
-                else None
-            )
-            if isinstance(delegated, list) and delegated:
-                out: List[RankedRecoveryOptionSchema] = []
-                for idx, item in enumerate(delegated[:top_k], start=1):
-                    data = item.model_dump() if hasattr(item, "model_dump") else dict(item)
-                    delay = round(max(0.0, float(data["expected_arrival_hour"]) - current_hour), 2)
-                    req_units = max(1, int(data["units_requested"]))
-                    out.append(
-                        RankedRecoveryOptionSchema(
-                            **data,
-                            rank=data.get("rank", idx),
-                            score=round(float(data.get("score", idx * 0.1)), 4),
-                            delivery_delay_hours=delay,
-                            fulfillment_rate=round(min(1.0, float(data["units_fulfilled"]) / req_units), 4),
+                ranked_items = sorted(
+                    (
+                        item
+                        for item in (delegated or [])
+                        if isinstance(item, dict) and item.get("rank") is not None
+                    ),
+                    key=lambda item: int(item["rank"]),
+                )
+                if ranked_items:
+                    out: List[RankedRecoveryOptionSchema] = []
+                    for item in ranked_items[:top_k]:
+                        orig = option_by_id.get(str(item.get("option_id", "")))
+                        if orig is None:
+                            continue
+                        delay = round(
+                            max(0.0, float(item["delivery_delay_hours"])), 2
                         )
-                    )
-                return out
+                        req_units = max(1, int(orig.units_requested))
+                        out.append(
+                            RankedRecoveryOptionSchema(
+                                **orig.model_dump(),
+                                rank=int(item["rank"]),
+                                score=round(float(item.get("final_score") or 0.0), 4),
+                                delivery_delay_hours=delay,
+                                fulfillment_rate=round(
+                                    min(1.0, float(orig.units_fulfilled) / req_units),
+                                    4,
+                                ),
+                                ranking_rationale=item.get("ranking_rationale"),
+                            )
+                        )
+                    if out:
+                        return out
         except ImportError:
             pass
-
-        total_w = cost_weight + delay_weight
-        w_cost = cost_weight / total_w if total_w > 0 else 0.5
-        w_delay = delay_weight / total_w if total_w > 0 else 0.5
 
         min_cost = min(o.total_cost for o in feasible)
         max_cost = max(o.total_cost for o in feasible)
