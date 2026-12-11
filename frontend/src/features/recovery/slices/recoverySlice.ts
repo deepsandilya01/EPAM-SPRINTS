@@ -67,6 +67,13 @@ const recoverySlice = createSlice({
     },
     setRecoveryPreviewMode(state, action: PayloadAction<RecoveryPreviewMode>) {
       state.previewMode = action.payload;
+      state.status = "IDLE";
+      state.result = null;
+      state.options = [];
+      state.rejectedCandidates = [];
+      state.selectedOptionId = null;
+      state.dataSource = null;
+      state.error = null;
     },
     setRecoveryWeightPreset(state, action: PayloadAction<RecoveryWeightPreset>) {
       state.weightPreset = action.payload;
@@ -99,6 +106,12 @@ const recoverySlice = createSlice({
       })
       .addCase(generateRecoveryPlanThunk.rejected, (state, action) => {
         state.loading = false;
+        state.status = "IDLE";
+        state.result = null;
+        state.options = [];
+        state.rejectedCandidates = [];
+        state.selectedOptionId = null;
+        state.dataSource = null;
         state.error = action.payload ?? "Recovery plan generation failed.";
       });
   },
