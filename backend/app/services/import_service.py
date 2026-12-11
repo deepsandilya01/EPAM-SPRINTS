@@ -291,6 +291,10 @@ class ImportService:
         with _IMPORT_LOCK:
             self._initialized_store = False
             self._ensure_store_initialized()
+            if self._graph_service is service_instance:
+                from backend.app.services.simulation_service import simulation_service
+
+                simulation_service.reset_to_baseline()
 
     # ── Stage 1: Upload & Parse ──────────────────────────────────────
 
@@ -1017,12 +1021,16 @@ class ImportService:
             pass
 
     def _refresh_graph_after_commit(self) -> Tuple[bool, int, int]:
-        """Rebuild and swap the active NetworkX graph from committed data only."""
+        """Rebuild and swap the active NetworkX graph and simulation scenario from committed data only."""
         raw_payload = self._build_raw_graph_dict()
 
         if hasattr(self._graph_service, "refresh_from_committed_data"):
             self._graph_service.refresh_from_committed_data(raw_payload)  # type: ignore[attr-defined]
             g = self._graph_service.get_graph()
+            if self._graph_service is service_instance:
+                from backend.app.services.simulation_service import simulation_service
+
+                simulation_service.refresh_from_committed_data(raw_payload)
             return True, g.number_of_nodes(), g.number_of_edges()
 
         fresh = build_graph(raw_payload)
@@ -1030,6 +1038,10 @@ class ImportService:
         active.clear()
         active.add_nodes_from(fresh.nodes(data=True))
         active.add_edges_from(fresh.edges(data=True))
+        if self._graph_service is service_instance:
+            from backend.app.services.simulation_service import simulation_service
+
+            simulation_service.refresh_from_committed_data(raw_payload)
         return True, active.number_of_nodes(), active.number_of_edges()
 
     def _build_raw_graph_dict(self) -> Dict[str, Any]:

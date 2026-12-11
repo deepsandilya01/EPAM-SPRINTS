@@ -15,6 +15,7 @@ def _make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
     first = True
     for name, rows in sheets.items():
         ws = wb.active if first else wb.create_sheet(title=name)
+        assert ws is not None
         if first:
             ws.title = name
             first = False
@@ -211,6 +212,11 @@ def test_recovery_recommend_compare_and_fetch_endpoints(app_client):
     assert plan["status"] == "SUCCESS"
     assert plan["total_feasible_options"] >= 3
     assert plan["options"][0]["rank"] == 1
+    assert plan["options"][0]["recommended"] is True
+    assert plan["options"][0]["final_score"] is not None
+    assert plan["options"][0]["cost_score"] is not None
+    assert plan["options"][0]["delay_score"] is not None
+    assert [opt["rank"] for opt in plan["options"]] == sorted(opt["rank"] for opt in plan["options"])
     assert plan["recommended_option_id"] == plan["options"][0]["option_id"]
     assert all(opt["supplier_id"] != "SUP-01" for opt in plan["options"])
 
@@ -245,9 +251,13 @@ def test_recovery_simulation_shortcut_and_static_routes(app_client, tmp_path, mo
     )
     assert rec_res.status_code == 200
     rec_data = rec_res.get_json()
+    assert rec_data["status"] == "SUCCESS"
+    assert rec_data["total_feasible_options"] >= 3
     assert rec_data["part_id"] == "PART-05"
     assert rec_data["stockout_hour"] == 8.0
     assert rec_data["simulation_summary"]["critical_part_id"] == "PART-05"
+    assert rec_data["options"][0]["rank"] == 1
+    assert rec_data["options"][0]["final_score"] is not None
 
     out_dir = tmp_path / "out"
     out_dir.mkdir()
@@ -327,3 +337,48 @@ def test_recovery_service_to_ranking_weights_contract(app_client):
     )
     assert zero_res.status_code == 200
     assert zero_res.get_json()["options"][0]["rank"] == 1
+def test_committed_update_import_propagates_lead_time_to_simulation(app_client):
+    """DEF-S3-002: UPDATE import changing SUP-01 recovery_lead_time_hours=3.0 updates delta_t_hours to 5.0."""
+    # Baseline check before import
+    baseline_sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    ).get_json()
+    assert baseline_sim["intervention"]["delta_t_hours"] == 3.0
+
+    csv_update = (
+        b"supplier_id,name,location,recovery_lead_time_hours\n"
+        b"SUP-01,Apex Components,Pune,3.0\n"
+    )
+    up = app_client.post(
+        "/api/import/upload",
+        files={"file": ("suppliers.csv", csv_update, "text/csv")},
+    ).get_json()
+    import_id = up["import_id"]
+
+    val = app_client.post("/api/import/validate", json={"import_id": import_id}).get_json()
+    assert val["is_valid"] is True
+
+    exec_res = app_client.post(
+        f"/api/import/{import_id}/execute",
+        json={"mode": "UPDATE"},
+    )
+    assert exec_res.status_code == 200
+    assert exec_res.get_json()["committed"] is True
+
+    # Simulation must now use updated SUP-01 recovery_lead_time_hours = 3.0 -> delta_t = 8.0 - 3.0 = 5.0
+    updated_sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    ).get_json()
+    assert updated_sim["intervention"]["recovery_lead_time_hours"] == 3.0
+    assert updated_sim["intervention"]["delta_t_hours"] == 5.0
+
+    # Canonical reset restores baseline delta_t_hours = 3.0
+    app_client.post("/api/reset")
+    restored_sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    ).get_json()
+    assert restored_sim["intervention"]["recovery_lead_time_hours"] == 5.0
+    assert restored_sim["intervention"]["delta_t_hours"] == 3.0

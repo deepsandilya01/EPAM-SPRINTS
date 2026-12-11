@@ -61,6 +61,7 @@ class GraphService:
         self.graph: nx.DiGraph = build_graph(self.raw_data)
         self.undo_stack: list[dict[str, Any]] = []
         self.history: list[str] = []
+        self.version: int = 0
 
     def _load_baseline_data(
         self,
@@ -382,6 +383,7 @@ class GraphService:
                 self.graph.graph["domain_model"] = candidate.graph["domain_model"]
             self.undo_stack.clear()
             self.history.clear()
+            self.version += 1
 
         return {
             "refreshed": True,
@@ -395,6 +397,7 @@ class GraphService:
         self._replace_graph_in_place(fresh)
         self.undo_stack.clear()
         self.history.clear()
+        self.version += 1
 
         for node_id in history:
             if node_id in self.graph:

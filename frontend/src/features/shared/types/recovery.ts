@@ -70,6 +70,12 @@ export interface RankedRecoveryOption {
   delivery_delay_hours: number;
   fulfillment_rate: number;
   ranking_rationale: string | null;
+  // Optional fields from Sonal's recovery/ranking.py contract
+  cost_score?: number | null;
+  delay_score?: number | null;
+  final_score?: number | null;
+  ranking_status?: string;
+  recommended?: boolean;
 }
 
 export interface RejectedCandidate {
