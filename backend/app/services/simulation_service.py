@@ -41,9 +41,8 @@ from typing import Any, Dict
 
 import networkx as nx
 
-from backend.app.data.loader import load_scenario_dataset
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
-from backend.app.services.graph_service import service_instance
+from backend.app.services.graph_service import GraphService, service_instance
 from backend.app.simulation.engine import run_disruption_simulation
 from backend.app.simulation.events import create_disruption_event
 
@@ -70,10 +69,27 @@ class SimulationService:
         self,
         graph: nx.DiGraph | None = None,
         scenario: Dict[str, Any] | None = None,
+        graph_service: GraphService | None = None,
     ) -> None:
-        self._graph = graph or service_instance.get_graph()
-        self._scenario = scenario or load_scenario_dataset()
-        self._sim_config = self._scenario.get("simulation", {})
+        self._graph_service = graph_service or service_instance
+        self._custom_graph = graph
+        self._custom_scenario = scenario
+
+    @property
+    def _graph(self) -> nx.DiGraph:
+        if self._custom_graph is not None:
+            return self._custom_graph
+        return self._graph_service.get_graph()
+
+    @property
+    def _scenario(self) -> Dict[str, Any]:
+        if self._custom_scenario is not None:
+            return self._custom_scenario
+        return self._graph_service.get_scenario_data()
+
+    @property
+    def _sim_config(self) -> Dict[str, Any]:
+        return self._scenario.get("simulation", {})
 
     # ── Core simulation method ───────────────────────────────────────
 

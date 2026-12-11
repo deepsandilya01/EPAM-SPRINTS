@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.app.database.models import BOM, BOMItem, Product, ProductionUnit
 from backend.app.database.repositories.base import BaseRepository
@@ -91,6 +91,23 @@ class BOMRepository(BaseRepository[BOM]):
             .options(selectinload(BOM.items).joinedload(BOMItem.material))
         )
         return self.session.scalar(stmt)
+
+    def list_active_with_items(
+        self, *, offset: int = 0, limit: int = 500
+    ) -> list[BOM]:
+        """Return active BOMs with product, items, and materials eager-loaded."""
+        stmt = (
+            select(BOM)
+            .where(BOM.is_active.is_(True))
+            .options(
+                joinedload(BOM.product),
+                selectinload(BOM.items).joinedload(BOMItem.material),
+            )
+            .order_by(BOM.bom_code.asc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).unique().all())
 
     def list_for_product(
         self, product_id: uuid.UUID, *, offset: int = 0, limit: int = 50

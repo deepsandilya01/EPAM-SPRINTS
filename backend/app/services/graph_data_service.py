@@ -1,0 +1,276 @@
+"""PostgreSQL-backed graph data access service for NetworkX graph construction.
+
+Reads committed relational supply-chain entities through SQLAlchemy 2.x
+repositories (without N+1 queries) and projects them into the canonical
+dataset structure consumed by ``SupplyChainGraph`` and ``build_graph()``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from backend.app.core.exceptions import ReflowException
+from backend.app.database.models import Material, Product, Supplier
+from backend.app.database.repositories import (
+    BOMRepository,
+    ImportAuditRepository,
+    MaterialRepository,
+    OrderRepository,
+    ProductRepository,
+    SupplierMaterialRepository,
+    SupplierRepository,
+)
+from backend.app.database.session import session_scope
+
+T = TypeVar("T")
+
+
+class DatabaseEmptyError(ReflowException):
+    """Raised when PostgreSQL is reachable but contains no graph entities."""
+
+    def __init__(
+        self,
+        message: str = "PostgreSQL database contains no supply-chain graph records.",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code="DATABASE_EMPTY", details=details)
+
+
+def _fetch_all_pages(
+    fetcher: Callable[..., list[T]],
+    *,
+    page_size: int = 500,
+    **kwargs: Any,
+) -> list[T]:
+    """Retrieve all rows via bounded paginated repository calls."""
+    results: list[T] = []
+    offset = 0
+    while True:
+        batch = fetcher(offset=offset, limit=page_size, **kwargs)
+        results.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return results
+
+
+class GraphDataService:
+    """Projects committed PostgreSQL relational state into NetworkX-ready dictionaries."""
+
+    def load_scenario_from_session(self, session: Session) -> dict[str, Any]:
+        """Load canonical nodes, edges, metadata, and simulation config from ``session``."""
+        sup_repo = SupplierRepository(session)
+        mat_repo = MaterialRepository(session)
+        sm_repo = SupplierMaterialRepository(session)
+        prod_repo = ProductRepository(session)
+        bom_repo = BOMRepository(session)
+        ord_repo = OrderRepository(session)
+        audit_repo = ImportAuditRepository(session)
+
+        db_suppliers = _fetch_all_pages(
+            sup_repo.list_paginated,
+            order_by=Supplier.supplier_code.asc(),
+        )
+        db_materials = _fetch_all_pages(
+            mat_repo.list_paginated,
+            order_by=Material.material_code.asc(),
+        )
+        db_products = _fetch_all_pages(
+            prod_repo.list_paginated,
+            order_by=Product.product_code.asc(),
+        )
+        db_orders = _fetch_all_pages(ord_repo.list_with_details)
+        db_supplier_materials = _fetch_all_pages(sm_repo.list_with_relations)
+        db_boms = _fetch_all_pages(bom_repo.list_active_with_items)
+
+        if not (db_suppliers or db_materials or db_products or db_orders):
+            raise DatabaseEmptyError(
+                "No suppliers, materials, products, or orders found in PostgreSQL."
+            )
+
+        suppliers: list[dict[str, Any]] = []
+        for s in db_suppliers:
+            entry: dict[str, Any] = {
+                "id": s.supplier_code,
+                "supplier_id": s.supplier_code,
+                "kind": "supplier",
+                "name": s.name,
+                "label": s.label,
+                "location": s.location,
+            }
+            if s.note is not None:
+                entry["note"] = s.note
+            if s.recovery_lead_time_hours is not None:
+                entry["recovery_lead_time_hours"] = float(s.recovery_lead_time_hours)
+            suppliers.append(entry)
+
+        parts: list[dict[str, Any]] = []
+        for m in db_materials:
+            part_entry: dict[str, Any] = {
+                "id": m.material_code,
+                "part_id": m.material_code,
+                "kind": "part",
+                "name": m.name,
+                "label": m.label,
+                "stock_on_hand": int(m.stock_on_hand),
+                "daily_consumption": int(m.daily_consumption),
+                "days_of_supply": float(m.days_of_supply),
+                "initial_stock_units": float(m.initial_stock_units),
+                "hourly_consumption_units": float(m.hourly_consumption_units),
+            }
+            parts.append(part_entry)
+
+        products: list[dict[str, Any]] = []
+        for p in db_products:
+            products.append(
+                {
+                    "id": p.product_code,
+                    "product_id": p.product_code,
+                    "kind": "product",
+                    "name": p.name,
+                    "label": p.label,
+                    "parts_needed": p.parts_needed or "",
+                }
+            )
+
+        orders: list[dict[str, Any]] = []
+        fulfills_edges: list[dict[str, Any]] = []
+        seen_fulfills: set[tuple[str, str]] = set()
+        for order in db_orders:
+            ordered_lines = sorted(order.lines, key=lambda ln: ln.line_number)
+            first_line = ordered_lines[0] if ordered_lines else None
+            primary_product_code = (
+                first_line.product.product_code
+                if first_line and first_line.product
+                else ""
+            )
+            total_quantity = sum(line.quantity for line in ordered_lines)
+            effective_deadline_hours = order.delivery_deadline_hours
+            if effective_deadline_hours is None and first_line is not None:
+                effective_deadline_hours = first_line.effective_deadline_hours
+
+            order_entry: dict[str, Any] = {
+                "id": order.order_code,
+                "order_id": order.order_code,
+                "kind": "order",
+                "label": order.label or order.order_code,
+                "customer": order.customer.name if order.customer else "",
+                "product_id": primary_product_code,
+                "quantity": int(total_quantity) if total_quantity > 0 else 1,
+                "deadline": order.deadline_date.isoformat()
+                if order.deadline_date
+                else "",
+            }
+            if effective_deadline_hours is not None:
+                order_entry["delivery_deadline_hours"] = float(effective_deadline_hours)
+            if order.priority is not None:
+                order_entry["priority"] = order.priority
+            orders.append(order_entry)
+
+            for line in ordered_lines:
+                if line.product is None:
+                    continue
+                edge_key = (line.product.product_code, order.order_code)
+                if edge_key not in seen_fulfills:
+                    seen_fulfills.add(edge_key)
+                    fulfills_edges.append(
+                        {
+                            "relation": "FULFILLS",
+                            "source": line.product.product_code,
+                            "target": order.order_code,
+                        }
+                    )
+
+        supplies_edges: list[dict[str, Any]] = []
+        seen_supplies: set[tuple[str, str]] = set()
+        for sm in db_supplier_materials:
+            if sm.supplier is None or sm.material is None:
+                continue
+            edge_key = (sm.supplier.supplier_code, sm.material.material_code)
+            if edge_key in seen_supplies:
+                continue
+            seen_supplies.add(edge_key)
+            edge_data: dict[str, Any] = {
+                "relation": "SUPPLIES",
+                "source": sm.supplier.supplier_code,
+                "target": sm.material.material_code,
+            }
+            if sm.lead_time_hours is not None:
+                edge_data["lead_time_hours"] = int(sm.lead_time_hours)
+            if sm.max_capacity_units_per_day is not None:
+                edge_data["max_capacity_units_per_day"] = int(
+                    sm.max_capacity_units_per_day
+                )
+            supplies_edges.append(edge_data)
+
+        used_in_edges: list[dict[str, Any]] = []
+        seen_used_in: set[tuple[str, str]] = set()
+        for bom in db_boms:
+            if bom.product is None:
+                continue
+            for item in bom.items:
+                if item.material is None:
+                    continue
+                edge_key = (item.material.material_code, bom.product.product_code)
+                if edge_key in seen_used_in:
+                    continue
+                seen_used_in.add(edge_key)
+                used_in_edges.append(
+                    {
+                        "relation": "USED_IN",
+                        "source": item.material.material_code,
+                        "target": bom.product.product_code,
+                        "quantity_per_unit": int(item.quantity_per_unit),
+                    }
+                )
+
+        latest_job = audit_repo.get_latest_completed_job()
+        summary = (
+            latest_job.summary_json
+            if latest_job and isinstance(latest_job.summary_json, dict)
+            else {}
+        )
+        preserved_metadata = summary.get("preserved_metadata")
+        metadata: dict[str, Any] = (
+            dict(preserved_metadata)
+            if isinstance(preserved_metadata, dict)
+            else {"schema_version": "1.0.0"}
+        )
+        metadata["source_of_truth"] = "postgresql"
+
+        preserved_sim = summary.get("preserved_simulation")
+        simulation: dict[str, Any] = (
+            dict(preserved_sim)
+            if isinstance(preserved_sim, dict)
+            else {"simulation_horizon_hours": 72}
+        )
+
+        return {
+            "metadata": metadata,
+            "nodes": {
+                "suppliers": suppliers,
+                "parts": parts,
+                "products": products,
+                "orders": orders,
+            },
+            "edges": {
+                "supplies": supplies_edges,
+                "used_in": used_in_edges,
+                "fulfills": fulfills_edges,
+            },
+            "simulation": simulation,
+        }
+
+    def load_scenario(self, engine: Engine | None = None) -> dict[str, Any]:
+        """Execute ``load_scenario_from_session`` inside an explicit session scope."""
+        with session_scope(engine=engine) as session:
+            return self.load_scenario_from_session(session)
+
+
+graph_data_service = GraphDataService()
+
+__all__ = ["DatabaseEmptyError", "GraphDataService", "graph_data_service"]

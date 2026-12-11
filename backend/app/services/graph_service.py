@@ -8,11 +8,22 @@ import time
 from typing import Any
 
 import networkx as nx
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.app.data.loader import load_scenario_dataset
+from backend.app.database.connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+)
 from backend.app.graph.builder import build_graph
 from backend.app.graph.operations import graph_to_json, restore_graph, snapshot_graph
 from backend.app.graph.traversal import get_downstream
+from backend.app.services.graph_data_service import (
+    DatabaseEmptyError,
+    GraphDataService,
+    graph_data_service,
+)
 from backend.app.validation import validate_raw_graph_data
 
 logger = logging.getLogger(__name__)
@@ -25,9 +36,22 @@ _STATE_LOCK = threading.RLock()
 class GraphService:
     """Service managing in-memory graph state, undo stack, mutations, and traversals."""
 
-    def __init__(self, data_path: str | pathlib.Path | None = None) -> None:
+    def __init__(
+        self,
+        data_path: str | pathlib.Path | None = None,
+        *,
+        use_database: bool = True,
+        engine: Engine | None = None,
+        data_service: GraphDataService | None = None,
+    ) -> None:
         self.data_path = data_path
-        self.raw_data = load_scenario_dataset(self.data_path)
+        self.use_database = use_database and (data_path is None)
+        self._engine = engine
+        self._data_service = data_service or graph_data_service
+        self.data_source: str = "json_file"
+        self.last_db_error: str | None = None
+
+        self.raw_data, self.data_source, self.last_db_error = self._load_baseline_data()
         self.startup_report = validate_raw_graph_data(self.raw_data)
         if not self.startup_report.valid:
             logger.warning(
@@ -37,6 +61,86 @@ class GraphService:
         self.graph: nx.DiGraph = build_graph(self.raw_data)
         self.undo_stack: list[dict[str, Any]] = []
         self.history: list[str] = []
+
+    def _load_baseline_data(
+        self,
+        *,
+        engine: Engine | None = None,
+    ) -> tuple[dict[str, Any], str, str | None]:
+        """Load baseline scenario dict from PostgreSQL first, falling back to JSON only when allowed."""
+        if self.use_database:
+            try:
+                raw = self._data_service.load_scenario(engine=engine or self._engine)
+                return raw, "postgresql", None
+            except (
+                DatabaseConfigError,
+                DatabaseConnectionError,
+                DatabaseEmptyError,
+                SQLAlchemyError,
+            ) as exc:
+                logger.warning(
+                    "Falling back to canonical JSON dataset because PostgreSQL graph load failed (%s): %s",
+                    type(exc).__name__,
+                    exc,
+                )
+                return load_scenario_dataset(None), "json_fallback", str(exc)
+
+        return load_scenario_dataset(self.data_path), "json_file", None
+
+    def get_scenario_data(self) -> dict[str, Any]:
+        """Return the active baseline scenario dictionary backing this graph."""
+        return self.raw_data
+
+    def get_source_status(self) -> dict[str, Any]:
+        """Return current persistence source and graph readiness metadata."""
+        return {
+            "data_source": self.data_source,
+            "database_backed": self.data_source == "postgresql",
+            "node_count": self.graph.number_of_nodes(),
+            "edge_count": self.graph.number_of_edges(),
+            "last_db_error": self.last_db_error,
+        }
+
+    def refresh_from_database(self, engine: Engine | None = None) -> dict[str, Any]:
+        """Reload the NetworkX graph strictly from PostgreSQL.
+
+        If database loading or graph construction fails, preserves the active
+        in-memory graph, scenario data, and undo history untouched.
+        """
+        with _STATE_LOCK:
+            try:
+                fresh_raw = self._data_service.load_scenario(
+                    engine=engine or self._engine
+                )
+                fresh_report = validate_raw_graph_data(fresh_raw)
+                fresh_graph = build_graph(fresh_raw)
+            except Exception as exc:
+                self.last_db_error = str(exc)
+                logger.warning("PostgreSQL graph refresh failed cleanly: %s", exc)
+                raise
+
+            self.raw_data = fresh_raw
+            self.startup_report = fresh_report
+            self.data_source = "postgresql"
+            self.last_db_error = None
+            self._replace_graph_in_place(fresh_graph)
+            self.undo_stack.clear()
+            self.history.clear()
+
+            return {
+                "status": "refreshed",
+                "data_source": self.data_source,
+                "node_count": self.graph.number_of_nodes(),
+                "edge_count": self.graph.number_of_edges(),
+                "graph": graph_to_json(self.graph),
+            }
+
+    def _replace_graph_in_place(self, fresh: nx.DiGraph) -> None:
+        """Replace graph contents in-place so shared ``GRAPH`` references stay valid."""
+        self.graph.clear()
+        self.graph.graph.update(fresh.graph)
+        self.graph.add_nodes_from(fresh.nodes(data=True))
+        self.graph.add_edges_from(fresh.edges(data=True))
 
     def get_graph(self) -> nx.DiGraph:
         """Return the active NetworkX graph instance."""
@@ -222,19 +326,29 @@ class GraphService:
         }
 
     def reset(self) -> dict[str, Any]:
-        """Reset graph to canonical baseline dataset."""
-        self.rebuild_from_history([])
-        return {
-            "graph": graph_to_json(self.graph),
-            "node_count": self.graph.number_of_nodes(),
-        }
+        """Reset graph to the canonical baseline dataset (reloading from PostgreSQL when configured)."""
+        with _STATE_LOCK:
+            if self.use_database:
+                try:
+                    return self.refresh_from_database()
+                except (
+                    DatabaseConfigError,
+                    DatabaseConnectionError,
+                    DatabaseEmptyError,
+                    SQLAlchemyError,
+                ) as exc:
+                    self.last_db_error = str(exc)
+            self.rebuild_from_history([])
+            return {
+                "graph": graph_to_json(self.graph),
+                "node_count": self.graph.number_of_nodes(),
+                "data_source": self.data_source,
+            }
 
     def rebuild_from_history(self, history: list[str]) -> None:
         """Replay deletion history onto a fresh baseline graph."""
         fresh = build_graph(self.raw_data)
-        self.graph.clear()
-        self.graph.add_nodes_from(fresh.nodes(data=True))
-        self.graph.add_edges_from(fresh.edges(data=True))
+        self._replace_graph_in_place(fresh)
         self.undo_stack.clear()
         self.history.clear()
 
