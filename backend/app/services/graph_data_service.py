@@ -249,6 +249,22 @@ class GraphDataService:
             else {"simulation_horizon_hours": 72}
         )
 
+        preserved_recovery = summary.get("preserved_recovery_options")
+        if isinstance(preserved_recovery, dict):
+            recovery_options: dict[str, Any] = dict(preserved_recovery)
+        else:
+            recovery_options = {}
+            if any(p["id"] == "PART-05" for p in parts):
+                try:
+                    from backend.app.data.loader import load_scenario_dataset
+
+                    canonical = load_scenario_dataset()
+                    raw_rec = canonical.get("recovery_options")
+                    if isinstance(raw_rec, dict):
+                        recovery_options = dict(raw_rec)
+                except Exception:
+                    recovery_options = {}
+
         return {
             "metadata": metadata,
             "nodes": {
@@ -263,6 +279,7 @@ class GraphDataService:
                 "fulfills": fulfills_edges,
             },
             "simulation": simulation,
+            "recovery_options": recovery_options,
         }
 
     def load_scenario(self, engine: Engine | None = None) -> dict[str, Any]:

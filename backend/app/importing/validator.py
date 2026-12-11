@@ -26,18 +26,46 @@ from backend.app.models.importing import (
 )
 
 ENTITY_KEY_FIELDS: Dict[str, Tuple[str, ...]] = {
-    "suppliers": ("supplier_id", "id"),
-    "parts": ("part_id", "material_id", "id"),
-    "products": ("product_id", "id"),
-    "bom": ("bom_id", "id"),
-    "inventory": ("inventory_id", "part_id", "material_id", "id"),
-    "customers": ("customer_id", "id"),
-    "orders": ("order_id", "id"),
-    "order_lines": ("order_line_id", "id"),
-    "warehouses": ("warehouse_id", "id"),
-    "production_units": ("unit_id", "production_unit_id", "id"),
+    "suppliers": ("supplier_code", "supplier_id", "id"),
+    "parts": ("material_code", "part_id", "material_id", "id"),
+    "products": ("product_code", "product_id", "id"),
+    "bom": ("bom_code", "bom_id", "id"),
+    "inventory": ("inventory_id", "material_code", "part_id", "material_id", "id"),
+    "customers": ("customer_code", "customer_id", "id"),
+    "orders": ("order_code", "order_id", "id"),
+    "order_lines": ("order_line_code", "order_line_id", "id"),
+    "warehouses": ("warehouse_code", "warehouse_id", "id"),
+    "production_units": ("unit_code", "unit_id", "production_unit_id", "id"),
     "supplies": ("id",),
 }
+
+SHEET_NAME_ALIASES: Dict[str, str] = {
+    "materials": "parts",
+    "supplier_materials": "supplies",
+    "boms": "bom",
+    "bom_items": "bom",
+    "used_in": "bom",
+}
+
+
+def _pick_field(row: Dict[str, Any], *candidates: str) -> Optional[str]:
+    """Return the first non-empty string value among candidate column names."""
+    for field_name in candidates:
+        val = row.get(field_name)
+        if val is not None and str(val).strip() != "":
+            return str(val).strip()
+    return None
+
+
+def _normalize_sheet_aliases(
+    parsed_sheets: Dict[str, List[Dict[str, Any]]],
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Map PostgreSQL table names onto canonical validator entity keys cleanly."""
+    normalized: Dict[str, List[Dict[str, Any]]] = {}
+    for sheet_name, rows in parsed_sheets.items():
+        canonical = SHEET_NAME_ALIASES.get(sheet_name.strip().lower(), sheet_name)
+        normalized.setdefault(canonical, []).extend(rows)
+    return normalized
 
 NUMERIC_NON_NEGATIVE_FIELDS: Set[str] = {
     "recovery_lead_time_hours",
@@ -62,29 +90,29 @@ BusinessRuleHook = Callable[
 
 def extract_record_key(entity_type: str, row: Dict[str, Any]) -> Optional[str]:
     """Extract the stable business identifier for a normalized import row."""
-    if entity_type == "bom":
-        prod = row.get("product_id") or row.get("to_product")
-        part = row.get("part_id") or row.get("from_part")
+    canonical_entity = SHEET_NAME_ALIASES.get(entity_type.strip().lower(), entity_type)
+    if canonical_entity == "bom":
+        prod = _pick_field(row, "product_code", "product_id", "to_product")
+        part = _pick_field(row, "material_code", "part_id", "material_id", "from_part")
         if prod and part:
-            return f"{str(part).strip()}->{str(prod).strip()}"
+            return f"{part}->{prod}"
 
-    if entity_type == "order_lines":
-        oid = row.get("order_id")
-        prod = row.get("product_id")
-        if oid and prod and not row.get("order_line_id") and not row.get("id"):
-            return f"{str(oid).strip()}:{str(prod).strip()}"
+    if canonical_entity == "order_lines":
+        explicit_line_id = _pick_field(row, "order_line_code", "order_line_id", "id")
+        if explicit_line_id:
+            return explicit_line_id
+        oid = _pick_field(row, "order_code", "order_id")
+        prod = _pick_field(row, "product_code", "product_id")
+        if oid and prod:
+            return f"{oid}:{prod}"
 
-    if entity_type == "supplies":
-        sup = row.get("supplier_id") or row.get("from_supplier") or row.get("source")
-        part = row.get("part_id") or row.get("to_part") or row.get("target")
+    if canonical_entity == "supplies":
+        sup = _pick_field(row, "supplier_code", "supplier_id", "from_supplier", "source")
+        part = _pick_field(row, "material_code", "part_id", "material_id", "to_part", "target")
         if sup and part:
-            return f"{str(sup).strip()}->{str(part).strip()}"
+            return f"{sup}->{part}"
 
-    for key_field in ENTITY_KEY_FIELDS.get(entity_type, ("id",)):
-        val = row.get(key_field)
-        if val is not None and str(val).strip() != "":
-            return str(val).strip()
-    return None
+    return _pick_field(row, *ENTITY_KEY_FIELDS.get(canonical_entity, ("id",)))
 
 
 def _row_number(row: Dict[str, Any]) -> Optional[int]:
@@ -220,8 +248,8 @@ def _validate_relationships(
     if "orders" in parsed_sheets and known_products:
         for row in parsed_sheets["orders"]:
             row_num = _row_number(row)
-            prod_id = row.get("product_id")
-            if prod_id and str(prod_id).strip() not in known_products:
+            prod_id = _pick_field(row, "product_code", "product_id")
+            if prod_id and prod_id not in known_products:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -235,8 +263,8 @@ def _validate_relationships(
                         message=f"Order references unknown product '{prod_id}' at row {row_num or '?'}.",
                     )
                 )
-            cust_id = row.get("customer_id")
-            if cust_id and known_customers and str(cust_id).strip() not in known_customers:
+            cust_id = _pick_field(row, "customer_code", "customer_id")
+            if cust_id and known_customers and cust_id not in known_customers:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -254,9 +282,9 @@ def _validate_relationships(
     if "order_lines" in parsed_sheets:
         for row in parsed_sheets["order_lines"]:
             row_num = _row_number(row)
-            oid = row.get("order_id")
-            pid = row.get("product_id")
-            if oid and known_orders and str(oid).strip() not in known_orders:
+            oid = _pick_field(row, "order_code", "order_id")
+            pid = _pick_field(row, "product_code", "product_id")
+            if oid and known_orders and oid not in known_orders:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -270,7 +298,7 @@ def _validate_relationships(
                         message=f"Order line references unknown order '{oid}' at row {row_num or '?'}.",
                     )
                 )
-            if pid and known_products and str(pid).strip() not in known_products:
+            if pid and known_products and pid not in known_products:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -288,9 +316,9 @@ def _validate_relationships(
     if "bom" in parsed_sheets:
         for row in parsed_sheets["bom"]:
             row_num = _row_number(row)
-            prod_id = row.get("product_id") or row.get("to_product")
-            part_id = row.get("part_id") or row.get("from_part")
-            if prod_id and known_products and str(prod_id).strip() not in known_products:
+            prod_id = _pick_field(row, "product_code", "product_id", "to_product")
+            part_id = _pick_field(row, "material_code", "part_id", "material_id", "from_part")
+            if prod_id and known_products and prod_id not in known_products:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -303,7 +331,7 @@ def _validate_relationships(
                         message=f"BOM row {row_num or '?'} references unknown product '{prod_id}'.",
                     )
                 )
-            if part_id and known_parts and str(part_id).strip() not in known_parts:
+            if part_id and known_parts and part_id not in known_parts:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -320,9 +348,9 @@ def _validate_relationships(
     if "supplies" in parsed_sheets:
         for row in parsed_sheets["supplies"]:
             row_num = _row_number(row)
-            sup_id = row.get("supplier_id") or row.get("from_supplier") or row.get("source")
-            part_id = row.get("part_id") or row.get("to_part") or row.get("target")
-            if sup_id and known_suppliers and str(sup_id).strip() not in known_suppliers:
+            sup_id = _pick_field(row, "supplier_code", "supplier_id", "from_supplier", "source")
+            part_id = _pick_field(row, "material_code", "part_id", "material_id", "to_part", "target")
+            if sup_id and known_suppliers and sup_id not in known_suppliers:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -335,7 +363,7 @@ def _validate_relationships(
                         message=f"Supplies row {row_num or '?'} references unknown supplier '{sup_id}'.",
                     )
                 )
-            if part_id and known_parts and str(part_id).strip() not in known_parts:
+            if part_id and known_parts and part_id not in known_parts:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -352,9 +380,10 @@ def _validate_relationships(
     if "inventory" in parsed_sheets:
         for row in parsed_sheets["inventory"]:
             row_num = _row_number(row)
-            part_id = row.get("part_id") or row.get("material_id")
-            wh_id = row.get("warehouse_id")
-            if part_id and known_parts and str(part_id).strip() not in known_parts:
+            part_id = _pick_field(row, "material_code", "part_id", "material_id")
+            prod_id = _pick_field(row, "product_code", "product_id")
+            wh_id = _pick_field(row, "warehouse_code", "warehouse_id")
+            if part_id and known_parts and part_id not in known_parts:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -367,7 +396,20 @@ def _validate_relationships(
                         message=f"Inventory row {row_num or '?'} references unknown part '{part_id}'.",
                     )
                 )
-            if wh_id and known_warehouses and str(wh_id).strip() not in known_warehouses:
+            if prod_id and known_products and prod_id not in known_products:
+                errors.append(
+                    ImportValidationError(
+                        row_number=row_num,
+                        sheet_name="inventory",
+                        entity_type="inventory",
+                        field="product_id",
+                        code="FOREIGN_KEY_VIOLATION",
+                        category="cross_file",
+                        severity=ImportErrorSeverity.BLOCKING,
+                        message=f"Inventory row {row_num or '?'} references unknown product '{prod_id}'.",
+                    )
+                )
+            if wh_id and known_warehouses and wh_id not in known_warehouses:
                 errors.append(
                     ImportValidationError(
                         row_number=row_num,
@@ -390,22 +432,22 @@ def _validate_dag_acyclicity(
     edge_pairs: List[Tuple[str, str, str, Optional[int]]] = []
 
     for row in parsed_sheets.get("supplies", []):
-        src = row.get("supplier_id") or row.get("from_supplier") or row.get("source")
-        tgt = row.get("part_id") or row.get("to_part") or row.get("target")
+        src = _pick_field(row, "supplier_code", "supplier_id", "from_supplier", "source")
+        tgt = _pick_field(row, "material_code", "part_id", "material_id", "to_part", "target")
         if src and tgt:
-            edge_pairs.append((str(src).strip(), str(tgt).strip(), "supplies", _row_number(row)))
+            edge_pairs.append((src, tgt, "supplies", _row_number(row)))
 
     for row in parsed_sheets.get("bom", []):
-        src = row.get("part_id") or row.get("from_part")
-        tgt = row.get("product_id") or row.get("to_product")
+        src = _pick_field(row, "material_code", "part_id", "material_id", "from_part")
+        tgt = _pick_field(row, "product_code", "product_id", "to_product")
         if src and tgt:
-            edge_pairs.append((str(src).strip(), str(tgt).strip(), "bom", _row_number(row)))
+            edge_pairs.append((src, tgt, "bom", _row_number(row)))
 
     for row in parsed_sheets.get("orders", []):
-        src = row.get("product_id")
-        tgt = row.get("order_id") or row.get("id")
+        src = _pick_field(row, "product_code", "product_id")
+        tgt = _pick_field(row, "order_code", "order_id", "id")
         if src and tgt:
-            edge_pairs.append((str(src).strip(), str(tgt).strip(), "orders", _row_number(row)))
+            edge_pairs.append((src, tgt, "orders", _row_number(row)))
 
     if not edge_pairs:
         return
@@ -455,9 +497,10 @@ def validate_import_sheets(
     errors: List[ImportValidationError] = []
     warnings: List[ImportValidationError] = []
     committed = committed_store or {}
+    normalized_sheets = _normalize_sheet_aliases(parsed_sheets)
 
     incoming_ids: Dict[str, Set[str]] = {}
-    for entity_type, rows in parsed_sheets.items():
+    for entity_type, rows in normalized_sheets.items():
         incoming_ids[entity_type] = _validate_single_sheet(
             entity_type=entity_type,
             rows=rows,
@@ -466,16 +509,16 @@ def validate_import_sheets(
         )
 
     _validate_relationships(
-        parsed_sheets=parsed_sheets,
+        parsed_sheets=normalized_sheets,
         incoming_ids=incoming_ids,
         committed=committed,
         errors=errors,
     )
-    _validate_dag_acyclicity(parsed_sheets=parsed_sheets, errors=errors)
+    _validate_dag_acyclicity(parsed_sheets=normalized_sheets, errors=errors)
 
     if business_rule_hooks:
         for hook in business_rule_hooks:
-            hook_errors, hook_warnings = hook(parsed_sheets, committed)
+            hook_errors, hook_warnings = hook(normalized_sheets, committed)
             errors.extend(hook_errors)
             warnings.extend(hook_warnings)
 
@@ -494,10 +537,11 @@ def build_preview_summary(
 ) -> ImportPreviewSummary:
     """Build a structured preview summary with per-entity insert/update/replace counts."""
     committed = committed_store or {}
+    normalized_sheets = _normalize_sheet_aliases(parsed_sheets)
     summaries: List[ImportEntitySummarySchema] = []
     total_rows = 0
 
-    for entity_type, rows in parsed_sheets.items():
+    for entity_type, rows in normalized_sheets.items():
         total_rows += len(rows)
         existing = committed.get(entity_type, {})
         inserts = 0
