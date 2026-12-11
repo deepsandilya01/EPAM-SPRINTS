@@ -37,6 +37,7 @@ class GraphService:
         self.graph: nx.DiGraph = build_graph(self.raw_data)
         self.undo_stack: list[dict[str, Any]] = []
         self.history: list[str] = []
+        self.version: int = 0
 
     def get_graph(self) -> nx.DiGraph:
         """Return the active NetworkX graph instance."""
@@ -240,7 +241,11 @@ class GraphService:
             raise ValueError("Committed graph refresh payload must be a dictionary.")
 
         from backend.app.graph.db_loader import load_graph_from_committed_records
-        from backend.app.validation import AcyclicityPolicy, ValidationPolicy, validate_networkx_graph
+        from backend.app.validation import (
+            AcyclicityPolicy,
+            ValidationPolicy,
+            validate_networkx_graph,
+        )
 
         candidate = load_graph_from_committed_records(committed_data)
         report = validate_networkx_graph(
@@ -262,6 +267,7 @@ class GraphService:
                 self.graph.graph["domain_model"] = candidate.graph["domain_model"]
             self.undo_stack.clear()
             self.history.clear()
+            self.version += 1
 
         return {
             "refreshed": True,
@@ -277,6 +283,7 @@ class GraphService:
         self.graph.add_edges_from(fresh.edges(data=True))
         self.undo_stack.clear()
         self.history.clear()
+        self.version += 1
 
         for node_id in history:
             if node_id in self.graph:
