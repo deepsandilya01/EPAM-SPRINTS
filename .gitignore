@@ -45,3 +45,6 @@ build/
 # Temporary directories
 scratch/
 .system_generated/
+
+# Sprint 3 Phase 1 documentation folder
+soumya/
