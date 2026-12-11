@@ -122,5 +122,18 @@ class ImportAuditRepository(BaseRepository[ImportJob]):
         stmt = stmt.offset(max(0, offset)).limit(max(1, min(limit, 200)))
         return list(self.session.scalars(stmt).all())
 
+    def get_latest_completed_job(
+        self, *, dataset_scope: str | None = None
+    ) -> ImportJob | None:
+        """Return the most recently completed import/seed job for metadata lookup."""
+        stmt = select(ImportJob).where(ImportJob.status == "completed")
+        if dataset_scope is not None:
+            stmt = stmt.where(ImportJob.dataset_scope == dataset_scope)
+        stmt = stmt.order_by(
+            ImportJob.completed_at.desc(),
+            ImportJob.created_at.desc(),
+        ).limit(1)
+        return self.session.scalar(stmt)
+
 
 __all__ = ["ImportAuditRepository"]

@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.app.database.models import Material, Supplier, SupplierMaterial
 from backend.app.database.repositories.base import BaseRepository
@@ -184,6 +184,22 @@ class SupplierMaterialRepository(BaseRepository[SupplierMaterial]):
         )
         _ = joinedload_material
         return list(self.session.scalars(stmt).all())
+
+    def list_with_relations(
+        self, *, offset: int = 0, limit: int = 500
+    ) -> list[SupplierMaterial]:
+        """Return supplier-material edges with supplier and material eager-loaded."""
+        stmt = (
+            select(SupplierMaterial)
+            .options(
+                joinedload(SupplierMaterial.supplier),
+                joinedload(SupplierMaterial.material),
+            )
+            .order_by(SupplierMaterial.created_at.asc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).unique().all())
 
     def create_or_update_link(
         self,

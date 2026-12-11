@@ -21,7 +21,13 @@ dependencies = [
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
-pythonpath = ["backend"]
+pythonpath = [".", "backend"]
+markers = [
+    "unit: Fast unit tests for graph validation and data integrity",
+    "integration: Integration tests with backend app and live graph endpoints",
+    "performance: Traversal performance and benchmark assertions",
+    "regression: Regression tests ensuring previous bugfixes and behavior",
+]
 
 [tool.ruff]
 target-version = "py39"

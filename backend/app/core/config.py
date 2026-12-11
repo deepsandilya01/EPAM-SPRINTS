@@ -68,3 +68,17 @@ def get_database_url() -> str:
     if load_dotenv is not None and "DATABASE_URL" not in os.environ:
         load_dotenv(REPO_ROOT / ".env", override=False)
     return os.getenv("DATABASE_URL", "").strip()
+
+
+def get_test_database_url() -> str:
+    """Read TEST_DATABASE_URL from the active environment (supports .env and runtime overrides)."""
+    if load_dotenv is not None and "TEST_DATABASE_URL" not in os.environ:
+        load_dotenv(REPO_ROOT / ".env", override=False)
+    return os.getenv("TEST_DATABASE_URL", "").strip()
+
+
+def get_supabase_database_url() -> str:
+    """Read SUPABASE_DATABASE_URL from the active environment (supports .env and runtime overrides)."""
+    if load_dotenv is not None and "SUPABASE_DATABASE_URL" not in os.environ:
+        load_dotenv(REPO_ROOT / ".env", override=False)
+    return os.getenv("SUPABASE_DATABASE_URL", "").strip()

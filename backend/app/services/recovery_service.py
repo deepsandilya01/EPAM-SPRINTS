@@ -492,10 +492,14 @@ class RecoveryService:
             return []
 
         total_w = cost_weight + delay_weight
-        w_cost = round(cost_weight / total_w, 8) if total_w > 0 else 0.5
-        w_delay = round(1.0 - w_cost, 8)
+        if total_w > 0:
+            w_cost = cost_weight / total_w
+            w_delay = 1.0 - w_cost
+        else:
+            w_cost = 0.5
+            w_delay = 0.5
 
-        # Delegate to Sonal's ranking module (backend/app/recovery/ranking.py) if available
+        # Delegate to Sonal's ranking module if available
         try:
             ranking_mod = importlib.import_module("backend.app.recovery.ranking")
             rank_fn = getattr(ranking_mod, "rank_recovery_options", None)
@@ -522,23 +526,29 @@ class RecoveryService:
                 )
                 if isinstance(delegated, list) and delegated:
                     ranked_items = sorted(
-                        (item for item in delegated if item.get("rank") is not None),
+                        (
+                            item
+                            for item in delegated
+                            if isinstance(item, dict) and item.get("rank") is not None
+                        ),
                         key=lambda item: int(item["rank"]),
                     )
                     if ranked_items:
                         out: List[RankedRecoveryOptionSchema] = []
                         for item in ranked_items[:top_k]:
                             opt_id = str(item.get("option_id") or "")
-                            source_opt = opts_by_id.get(opt_id)
+                            source_opt = option_by_id.get(opt_id)
                             if source_opt is None:
                                 continue
-                            base = source_opt.model_dump()
                             delay = round(
-                                float(
-                                    item.get(
-                                        "delivery_delay_hours",
-                                        max(0.0, source_opt.expected_arrival_hour - current_hour),
-                                    )
+                                max(
+                                    0.0,
+                                    float(
+                                        item.get(
+                                            "delivery_delay_hours",
+                                            source_opt.expected_arrival_hour - current_hour,
+                                        )
+                                    ),
                                 ),
                                 2,
                             )
@@ -553,7 +563,6 @@ class RecoveryService:
                                 if final_score_raw is not None
                                 else None
                             )
-                            # Keep composite penalty score monotonic with Sonal's final_score (100=best)
                             penalty_score = (
                                 round(max(0.0, 1.0 - (final_score / 100.0)), 4)
                                 if final_score is not None
@@ -561,7 +570,7 @@ class RecoveryService:
                             )
                             out.append(
                                 RankedRecoveryOptionSchema(
-                                    **base,
+                                    **source_opt.model_dump(),
                                     rank=int(item["rank"]),
                                     score=penalty_score,
                                     delivery_delay_hours=delay,
@@ -571,7 +580,9 @@ class RecoveryService:
                                     delay_score=item.get("delay_score"),
                                     final_score=final_score,
                                     ranking_status=item.get("ranking_status"),
-                                    recommended=bool(item.get("recommended", int(item["rank"]) == 1)),
+                                    recommended=bool(
+                                        item.get("recommended", int(item["rank"]) == 1)
+                                    ),
                                 )
                             )
                         if out:

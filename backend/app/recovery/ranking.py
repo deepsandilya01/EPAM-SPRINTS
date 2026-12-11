@@ -10,9 +10,9 @@ with Mishti, Kanak and Ansh before production integration.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from math import isfinite
-from typing import Any, Iterable, Mapping
-
+from typing import Any
 
 DEFAULT_WEIGHTS = {"cost": 0.5, "delay": 0.5}
 
@@ -183,8 +183,6 @@ def rank_recovery_options(
         item["recommended"] = position == 1
 
     # Remove private sort fields and preserve original candidate order in output.
-    by_id = {item["option_id"]: item for item in prepared}
-    ranked_order = {item["option_id"]: item for item in rankable}
     result = []
     for item in prepared:
         item.pop("_cost", None)

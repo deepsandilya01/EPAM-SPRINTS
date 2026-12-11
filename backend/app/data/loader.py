@@ -120,7 +120,8 @@ def get_recovery_orders(
         if target_ids is not None and order_id not in target_ids:
             continue
 
-        bom_multiplier = max(1, part_per_product[product_id])
+        product_id = order.get("product_id", "")
+        bom_multiplier = max(1, part_per_product.get(product_id, 1))
         raw_qty = int(order.get("quantity", 0))
         scaled_qty = raw_qty * bom_multiplier
         if scaled_qty <= 0:

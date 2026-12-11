@@ -16,14 +16,17 @@ health_bp = router
 
 @router.get("/health")
 def api_health():
-    """Return service health status and active graph counts."""
+    """Return service health status, active graph counts, and persistence source."""
     graph = service_instance.get_graph()
+    source_status = service_instance.get_source_status()
     return {
         "status": "healthy",
         "service": "RE:Flow — Supply Chain Graph",
         "version": "1.0.0",
         "node_count": graph.number_of_nodes(),
         "edge_count": graph.number_of_edges(),
+        "data_source": source_status["data_source"],
+        "database_backed": source_status["database_backed"],
     }
 
 
