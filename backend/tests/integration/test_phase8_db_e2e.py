@@ -500,6 +500,7 @@ def test_fastapi_get_db_dependency_and_sprint2_endpoints_integration(phase8_engi
     @test_app.get("/db-orders/{order_code}")
     def _read_order(order_code: str, db: Session = Depends(get_db)):
         order = OrderRepository(db).get_with_lines(order_code)
+        assert order is not None
         return {
             "order_code": order.order_code,
             "customer": order.customer.name,
@@ -571,7 +572,8 @@ def test_local_postgresql_full_lifecycle_when_configured():
             assert s.scalar(select(func.count()).select_from(Order)) == 10
             assert s.scalar(select(func.count()).select_from(OrderLine)) == 10
             assert s.scalar(select(func.count()).select_from(Material)) == 5
-            assert s.scalar(select(func.count()).select_from(ImportJob)) >= 1
+            import_job_count = s.scalar(select(func.count()).select_from(ImportJob))
+            assert import_job_count is not None and import_job_count >= 1
             _ = uuid.UUID(ok_res.import_job_id)
     finally:
         pg_engine.dispose()
