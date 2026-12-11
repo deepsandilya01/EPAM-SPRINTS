@@ -90,7 +90,12 @@ export function RecoveryOptionsTable({
                       )}
                     >
                       <td className="px-4 py-3 font-mono font-semibold text-ink">
-                        #{option.rank}
+                        <div className="flex items-center gap-1.5">
+                          <span>#{option.rank}</span>
+                          {option.recommended || option.rank === 1 ? (
+                            <Badge tone="feasible">Best</Badge>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-mono font-semibold text-ink">
@@ -123,7 +128,10 @@ export function RecoveryOptionsTable({
                         {formatCurrency(option.total_cost)}
                       </td>
                       <td className="px-4 py-3 font-mono text-ink-muted">
-                        {option.score.toFixed(2)}
+                        {option.final_score !== undefined &&
+                        option.final_score !== null
+                          ? `${option.final_score.toFixed(1)}/100`
+                          : option.score.toFixed(2)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
@@ -170,9 +178,26 @@ export function RecoveryOptionsTable({
           title={`Ranking Rationale — ${selectedOption.option_id}`}
           subtitle={`Solver: ${selectedOption.solver_status} · Transport: ${selectedOption.transport_mode} · Delay: ${formatNumber(selectedOption.delivery_delay_hours)}h`}
           action={
-            <Badge tone="neutral">
-              Penalty Score {selectedOption.score.toFixed(2)}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {selectedOption.cost_score !== undefined &&
+              selectedOption.cost_score !== null ? (
+                <Badge tone="neutral">
+                  Cost {selectedOption.cost_score.toFixed(1)}/100
+                </Badge>
+              ) : null}
+              {selectedOption.delay_score !== undefined &&
+              selectedOption.delay_score !== null ? (
+                <Badge tone="neutral">
+                  Delay {selectedOption.delay_score.toFixed(1)}/100
+                </Badge>
+              ) : null}
+              <Badge tone="dark">
+                {selectedOption.final_score !== undefined &&
+                selectedOption.final_score !== null
+                  ? `Weighted ${selectedOption.final_score.toFixed(2)}/100`
+                  : `Penalty Score ${selectedOption.score.toFixed(2)}`}
+              </Badge>
+            </div>
           }
         />
         <CardBody className="space-y-3">

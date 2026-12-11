@@ -26,8 +26,13 @@ function buildMockFeasibleResult(
   const currentSupplier =
     request.current_supplier_id ?? request.supplier_id ?? "SUP-01";
   const stockoutHour = request.stockout_hour ?? 8.0;
+  const costW = request.cost_weight ?? 0.5;
+  const delayW = request.delay_weight ?? 0.5;
+  const totalW = costW + delayW || 1;
+  const wCost = costW / totalW;
+  const wDelay = delayW / totalW;
 
-  const options: RankedRecoveryOption[] = [
+  const rawOptions: RankedRecoveryOption[] = [
     {
       option_id: "SUP-02-EXPRESS",
       supplier_id: "SUP-02",
@@ -52,8 +57,12 @@ function buildMockFeasibleResult(
       score: 0.25,
       delivery_delay_hours: 4.5,
       fulfillment_rate: 1.0,
-      ranking_rationale:
-        "Rank #1: SUP-02 (EXPRESS) fulfills 40/40 units in 4.5h at cost 3450.00.",
+      cost_score: 0.0,
+      delay_score: 100.0,
+      final_score: Math.round((0 * wCost + 100 * wDelay) * 100) / 100,
+      ranking_status: "ranked",
+      recommended: false,
+      ranking_rationale: null,
     },
     {
       option_id: "SUP-02-STANDARD",
@@ -78,8 +87,12 @@ function buildMockFeasibleResult(
       score: 0.5,
       delivery_delay_hours: 7.0,
       fulfillment_rate: 1.0,
-      ranking_rationale:
-        "Rank #2: SUP-02 (STANDARD) fulfills 40/40 units in 7.0h at cost 2180.00.",
+      cost_score: 83.01,
+      delay_score: 0.0,
+      final_score: Math.round((83.01 * wCost + 0 * wDelay) * 100) / 100,
+      ranking_status: "ranked",
+      recommended: false,
+      ranking_rationale: null,
     },
     {
       option_id: "SUP-03-EXPRESS",
@@ -104,10 +117,35 @@ function buildMockFeasibleResult(
       score: 1.12,
       delivery_delay_hours: 6.0,
       fulfillment_rate: 0.65,
-      ranking_rationale:
-        "Rank #3: SUP-03 (EXPRESS) fulfills 26/40 units in 6.0h at cost 1920.00.",
+      cost_score: 100.0,
+      delay_score: 40.0,
+      final_score: Math.round((100 * wCost + 40 * wDelay) * 100) / 100,
+      ranking_status: "ranked",
+      recommended: false,
+      ranking_rationale: null,
     },
   ];
+
+  // Deterministic ranking mirroring Sonal's final_score desc -> cost asc -> delay asc
+  const options = [...rawOptions]
+    .sort((a, b) => {
+      const scoreDiff = (b.final_score ?? 0) - (a.final_score ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      if (a.total_cost !== b.total_cost) return a.total_cost - b.total_cost;
+      return a.delivery_delay_hours - b.delivery_delay_hours;
+    })
+    .map((opt, idx) => ({
+      ...opt,
+      rank: idx + 1,
+      recommended: idx === 0,
+      ranking_rationale:
+        `Feasible option. Cost score ${(opt.cost_score ?? 0).toFixed(2)}/100 ` +
+        `(weight ${Math.round(wCost * 100)}%); delivery-impact score ` +
+        `${(opt.delay_score ?? 0).toFixed(2)}/100 (weight ${Math.round(wDelay * 100)}%). ` +
+        `Final weighted score: ${(opt.final_score ?? 0).toFixed(2)}/100.`,
+    }));
+
+  const recommendedId = options[0]?.option_id ?? null;
 
   return {
     plan_id: "REC-PREVIEW-01",
@@ -116,7 +154,7 @@ function buildMockFeasibleResult(
     current_supplier_id: currentSupplier,
     stockout_hour: stockoutHour,
     status: "SUCCESS",
-    recommended_option_id: "SUP-02-EXPRESS",
+    recommended_option_id: recommendedId,
     total_feasible_options: options.length,
     options,
     rejected_candidates: [
