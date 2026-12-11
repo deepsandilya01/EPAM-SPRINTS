@@ -142,3 +142,63 @@ def test_graph_service_refresh_is_atomic_on_invalid_or_cyclic_data():
     assert res == {"refreshed": True, "node_count": 4, "edge_count": 3}
     assert svc.get_graph().number_of_nodes() == 4
     assert svc.get_graph().number_of_edges() == 3
+
+
+def test_validator_and_db_loader_support_postgres_entity_names_and_code_keys():
+    """Validator, db_loader, and ImportService map DB table/column names cleanly."""
+    import uuid
+
+    from backend.app.services.import_service import ImportService
+
+    db_sheets = {
+        "suppliers": [
+            {"__row_number__": 2, "supplier_code": "SUP-20", "name": "Deccan Metals"},
+        ],
+        "materials": [
+            {"__row_number__": 2, "material_code": "PART-20", "name": "Alloy Plate", "stock_on_hand": 25},
+        ],
+        "products": [
+            {"__row_number__": 2, "product_code": "PROD-20", "name": "Housing Assembly"},
+        ],
+        "supplier_materials": [
+            {"__row_number__": 2, "supplier_code": "SUP-20", "material_code": "PART-20", "lead_time_hours": 12},
+        ],
+        "bom_items": [
+            {"__row_number__": 2, "material_code": "PART-20", "product_code": "PROD-20", "quantity_per_unit": 2},
+        ],
+        "orders": [
+            {"__row_number__": 2, "order_code": "ORD-200", "product_code": "PROD-20", "quantity": 4, "delivery_deadline_hours": 24},
+        ],
+    }
+
+    errors, warnings = validate_import_sheets(db_sheets)
+    assert errors == []
+    assert warnings == []
+
+    # Simulate ORM objects carrying UUID primary keys alongside *_code business keys
+    class OrmWithUuid:
+        def __init__(self, **kwargs):
+            self._sa_instance_state = object()
+            self.id = uuid.uuid4()
+            for k, v in kwargs.items():
+                setattr(self, k, v)
+
+    orm_records = {
+        "suppliers": [OrmWithUuid(supplier_code="SUP-20", name="Deccan Metals")],
+        "materials": [OrmWithUuid(material_code="PART-20", name="Alloy Plate", stock_on_hand=25)],
+        "products": [OrmWithUuid(product_code="PROD-20", name="Housing Assembly")],
+        "orders": [OrmWithUuid(order_code="ORD-200", product_code="PROD-20", quantity=4)],
+        "supplier_materials": [OrmWithUuid(supplier_code="SUP-20", material_code="PART-20")],
+        "bom_items": [OrmWithUuid(material_code="PART-20", product_code="PROD-20")],
+    }
+    graph = load_graph_from_committed_records(orm_records)
+    assert set(graph.nodes) == {"SUP-20", "PART-20", "PROD-20", "ORD-200"}
+    assert graph.number_of_edges() == 3
+
+    svc = ImportService()
+    payload = svc.build_database_import_payload(db_sheets)
+    assert len(payload.suppliers) == 1 and payload.suppliers[0]["supplier_code"] == "SUP-20"
+    assert len(payload.materials) == 1 and payload.materials[0]["material_code"] == "PART-20"
+    assert len(payload.supplier_materials) == 1 and payload.supplier_materials[0]["material_code"] == "PART-20"
+    assert len(payload.boms) == 1 and payload.boms[0]["product_code"] == "PROD-20"
+    assert len(payload.bom_items) == 1 and payload.bom_items[0]["material_code"] == "PART-20"

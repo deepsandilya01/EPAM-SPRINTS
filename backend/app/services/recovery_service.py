@@ -537,7 +537,7 @@ class RecoveryService:
                         out: List[RankedRecoveryOptionSchema] = []
                         for item in ranked_items[:top_k]:
                             opt_id = str(item.get("option_id") or "")
-                            source_opt = option_by_id.get(opt_id)
+                            source_opt = opts_by_id.get(opt_id)
                             if source_opt is None:
                                 continue
                             delay = round(
