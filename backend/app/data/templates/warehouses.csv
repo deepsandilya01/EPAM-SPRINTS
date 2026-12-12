@@ -1,0 +1,3 @@
+warehouse_id,name,location,is_active
+WH-01,Pune Central Hub,"Pune, MH",True
+WH-02,Indore Buffer Depot,"Indore, MP",True

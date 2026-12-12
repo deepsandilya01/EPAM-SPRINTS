@@ -1,0 +1,11 @@
+order_id,customer_id,label,deadline_date,delivery_deadline_hours,priority,status
+ORD-01,CUST-01,Order ORD-01 (Meridian Retail),2026-11-05,10.0,5,PENDING
+ORD-02,CUST-02,Order ORD-02 (Zenith Electronics),2026-11-07,12.0,4,PENDING
+ORD-03,CUST-03,Order ORD-03 (Northwind Traders),2026-11-10,36.0,3,PENDING
+ORD-04,CUST-04,Order ORD-04 (Orbit Logistics),2026-11-12,48.0,3,PENDING
+ORD-05,CUST-01,Order ORD-05 (Meridian Retail),2026-11-15,72.0,2,PENDING
+ORD-06,CUST-05,Order ORD-06 (Lumen Systems),2026-11-20,96.0,2,PENDING
+ORD-07,CUST-06,Order ORD-07 (Atlas Industries),2026-11-06,14.0,4,PENDING
+ORD-08,CUST-07,Order ORD-08 (Kestrel Automation),2026-11-09,24.0,3,PENDING
+ORD-09,CUST-03,Order ORD-09 (Northwind Traders),2026-11-14,50.0,2,PENDING
+ORD-10,CUST-04,Order ORD-10 (Orbit Logistics),2026-11-18,120.0,1,PENDING
