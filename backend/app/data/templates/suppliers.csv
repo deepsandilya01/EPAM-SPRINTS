@@ -1,0 +1,3 @@
+supplier_id,name,label,location,note,recovery_lead_time_hours,is_active
+SUP-01,Apex Components,Apex Components,Pune,"Primary supplier, electronics",5.0,True
+SUP-02,Bharat Precision Parts,Bharat Precision Parts,Indore,"Primary supplier, mechanical",6.0,True

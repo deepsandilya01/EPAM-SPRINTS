@@ -1,0 +1,6 @@
+product_id,material_id,required_quantity,version,bom_id,is_active
+PROD-01,PART-01,1,v1,BOM-PROD-01-V1,True
+PROD-01,PART-02,1,v1,BOM-PROD-01-V1,True
+PROD-01,PART-05,2,v1,BOM-PROD-01-V1,True
+PROD-02,PART-03,1,v1,BOM-PROD-02-V1,True
+PROD-02,PART-04,1,v1,BOM-PROD-02-V1,True
