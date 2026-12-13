@@ -8,12 +8,6 @@ export type RecoveryStatus =
   | "NO_FEASIBLE_SOLUTION"
   | "INSUFFICIENT_DATA";
 
-export type RecoveryPreviewMode =
-  | "auto"
-  | "mock_feasible"
-  | "mock_no_feasible"
-  | "mock_insufficient";
-
 export interface RecoveryOrder {
   order_id: string;
   required_quantity: number;
