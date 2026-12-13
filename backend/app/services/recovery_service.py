@@ -10,8 +10,8 @@ Purpose:
 Service orchestration layer connecting:
   - SimulationService (Sprint 2 stockout & breached orders context)
   - GraphService (active NetworkX supply chain topology)
-  - recovery.engine.RecoveryEngine (Mishti's OR-Tools candidate generator)
-  - Optional recovery.feasibility (Kanak) & recovery.ranking (Sonal) modules
+  - domain.recovery.engine.RecoveryEngine (OR-Tools candidate generator)
+  - Optional domain.recovery.feasibility & domain.recovery.ranking modules
 Supports plan storage & comparison retrieval for /api/recovery/* endpoints.
 """
 
@@ -82,7 +82,7 @@ def _fallback_allocate_orders(
 def _generate_with_fallback(engine_req: RecoveryRequest) -> RecoveryResult:
     """Invoke Mishti's RecoveryEngine, falling back only if ortools is missing in runtime."""
     try:
-        from backend.app.recovery.engine import RecoveryEngine
+        from backend.app.domain.recovery.engine import RecoveryEngine
 
         return RecoveryEngine().generate_options(engine_req)
     except ModuleNotFoundError as exc:
@@ -294,7 +294,10 @@ class RecoveryService:
                 "stockout_hour": stockout_hour,
                 "breached_order_ids": breached_ids,
                 "affected_orders": impact_block.get("affected_orders", []),
-                "intervention_window_hours": (sim_result.get("intervention") or {}).get("delta_t"),
+                "intervention_window_hours": (sim_result.get("intervention") or {}).get(
+                    "delta_t_hours",
+                    (sim_result.get("intervention") or {}).get("delta_t"),
+                ),
             }
 
             if not affected_orders:
@@ -321,7 +324,6 @@ class RecoveryService:
 
         raw_result = _generate_with_fallback(engine_request)
 
-        # Rank feasible options (delegates to Sonal's module if present)
         ranked_options = self._rank_options(
             options=raw_result.options,
             current_hour=payload.current_hour,
@@ -388,8 +390,6 @@ class RecoveryService:
             rejected_candidates=plan.rejected_candidates,
         )
 
-    # ── Helpers ──────────────────────────────────────────────────────
-
     def _extract_orders_from_scenario(self, order_ids: List[str]) -> List[RecoveryOrder]:
         scenario = self._sim_service.get_scenario()
         orders_by_id: Dict[str, Dict[str, Any]] = {}
@@ -424,10 +424,17 @@ class RecoveryService:
     ) -> List[SupplierOption]:
         scenario = self._sim_service.get_scenario()
 
-        # Check if Kanak added structured Sprint 3 recovery_options to scenario_dataset.json
         configured_options = scenario.get("recovery_options") or []
+        candidate_dicts: List[Dict[str, Any]] = []
+        if isinstance(configured_options, dict):
+            raw_list = configured_options.get(part_id, [])
+            if isinstance(raw_list, list):
+                candidate_dicts = [item for item in raw_list if isinstance(item, dict)]
+        elif isinstance(configured_options, list):
+            candidate_dicts = [item for item in configured_options if isinstance(item, dict)]
+
         results: List[SupplierOption] = []
-        for opt in configured_options:
+        for opt in candidate_dicts:
             if opt.get("part_id") and opt.get("part_id") != part_id:
                 continue
             sid = str(opt.get("supplier_id") or "")
@@ -482,41 +489,59 @@ class RecoveryService:
         if not feasible:
             return []
 
-        # Delegate to Sonal's ranking module if available
-        try:
-            ranking_mod = importlib.import_module("backend.app.recovery.ranking")
-            rank_fn = getattr(ranking_mod, "rank_recovery_options", None)
-            delegated = (
-                rank_fn(
-                    feasible,
-                    cost_weight=cost_weight,
-                    delay_weight=delay_weight,
-                )
-                if callable(rank_fn)
-                else None
-            )
-            if isinstance(delegated, list) and delegated:
-                out: List[RankedRecoveryOptionSchema] = []
-                for idx, item in enumerate(delegated[:top_k], start=1):
-                    data = item.model_dump() if hasattr(item, "model_dump") else dict(item)
-                    delay = round(max(0.0, float(data["expected_arrival_hour"]) - current_hour), 2)
-                    req_units = max(1, int(data["units_requested"]))
-                    out.append(
-                        RankedRecoveryOptionSchema(
-                            **data,
-                            rank=data.get("rank", idx),
-                            score=round(float(data.get("score", idx * 0.1)), 4),
-                            delivery_delay_hours=delay,
-                            fulfillment_rate=round(min(1.0, float(data["units_fulfilled"]) / req_units), 4),
-                        )
-                    )
-                return out
-        except ImportError:
-            pass
-
         total_w = cost_weight + delay_weight
         w_cost = cost_weight / total_w if total_w > 0 else 0.5
         w_delay = delay_weight / total_w if total_w > 0 else 0.5
+
+        # Delegate scoring & rationale generation to authoritative domain ranker when usable
+        try:
+            ranking_mod = importlib.import_module("backend.app.domain.recovery.ranking")
+            rank_fn = getattr(ranking_mod, "rank_recovery_options", None)
+            if callable(rank_fn):
+                by_id = {opt.option_id: opt for opt in feasible}
+                rank_payload = [
+                    {
+                        "option_id": opt.option_id,
+                        "action_type": "+".join(lever.value for lever in opt.levers),
+                        "feasibility_status": "FEASIBLE",
+                        "estimated_cost": opt.total_cost,
+                        "delivery_delay_hours": round(
+                            max(0.0, opt.expected_arrival_hour - current_hour), 2
+                        ),
+                        "reason_codes": opt.reason_codes,
+                    }
+                    for opt in feasible
+                ]
+                delegated = rank_fn(
+                    rank_payload,
+                    weights={"cost": w_cost, "delay": w_delay},
+                )
+                ranked_items = sorted(
+                    (item for item in delegated if item.get("rank") is not None),
+                    key=lambda item: item["rank"],
+                )
+                if ranked_items:
+                    out: List[RankedRecoveryOptionSchema] = []
+                    for item in ranked_items[:top_k]:
+                        opt = by_id[str(item["option_id"])]
+                        req_units = max(1, int(opt.units_requested))
+                        out.append(
+                            RankedRecoveryOptionSchema(
+                                **opt.model_dump(),
+                                rank=int(item["rank"]),
+                                score=round(float(item["final_score"]), 4),
+                                delivery_delay_hours=round(
+                                    float(item["delivery_delay_hours"]), 2
+                                ),
+                                fulfillment_rate=round(
+                                    min(1.0, float(opt.units_fulfilled) / req_units), 4
+                                ),
+                                ranking_rationale=item.get("ranking_rationale"),
+                            )
+                        )
+                    return out
+        except ImportError:
+            pass
 
         min_cost = min(o.total_cost for o in feasible)
         max_cost = max(o.total_cost for o in feasible)

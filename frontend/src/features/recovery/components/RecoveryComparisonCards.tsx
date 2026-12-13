@@ -10,15 +10,15 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { Badge, type BadgeTone } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
+import { Badge, type BadgeTone } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
 import type {
   RankedRecoveryOption,
   RecoveryPlanResponse,
   RecoveryStatus,
-} from "@/features/shared/types/recovery";
-import { formatNumber } from "@/features/shared/utils/format";
+} from "@/shared/types/recovery";
+import { formatNumber } from "@/shared/utils/format";
 
 interface RecoveryComparisonCardsProps {
   status: RecoveryStatus | "IDLE";

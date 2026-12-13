@@ -23,8 +23,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 from backend.app.benchmarks.benchmark_results import _percentile  # noqa: E402
 from backend.app.data.loader import load_scenario_dataset  # noqa: E402
-from backend.app.graph.builder import build_graph  # noqa: E402
-from backend.app.graph.traversal import trace_downstream_with_metrics  # noqa: E402
+from backend.app.domain.graph.builder import build_graph  # noqa: E402
+from backend.app.domain.graph.traversal import trace_downstream_with_metrics  # noqa: E402
 
 
 def load_canonical_graph(json_path: pathlib.Path | None = None) -> nx.DiGraph:

@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Network } from "lucide-react";
 
 import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { useAppSelector } from "@/store";
 
@@ -69,7 +69,7 @@ export function OverviewPage() {
       <Card>
         <CardHeader
           title="Supply Chain Network Entities"
-          subtitle="Live topology from GET /api/graph"
+          subtitle="Live topology from GET /api/v1/graph"
           action={<Badge tone="neutral">{edges.length} Directed Edges</Badge>}
         />
         <CardBody className="space-y-4">

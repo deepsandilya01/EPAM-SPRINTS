@@ -43,10 +43,10 @@ if str(_REPO_ROOT) not in sys.path:
 
 from backend.app.benchmarks.benchmark_results import _percentile  # noqa: E402
 from backend.app.data.loader import load_scenario_dataset  # noqa: E402
+from backend.app.domain.simulation.engine import run_disruption_simulation  # noqa: E402
+from backend.app.domain.simulation.events import create_disruption_event  # noqa: E402
 from backend.app.models.disruption import DisruptionType  # noqa: E402
 from backend.app.services.graph_service import service_instance  # noqa: E402
-from backend.app.simulation.engine import run_disruption_simulation  # noqa: E402
-from backend.app.simulation.events import create_disruption_event  # noqa: E402
 
 
 def _compute_stats(values_ms: list[float]) -> dict[str, float]:

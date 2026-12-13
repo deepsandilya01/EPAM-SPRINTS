@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
 import { LineChart } from "lucide-react";
 
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
-import type { HourlyStockPoint } from "@/features/shared/types/simulation";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
+import type { HourlyStockPoint } from "@/shared/types/simulation";
 
 interface InventoryDepletionChartProps {
   timeline: HourlyStockPoint[];

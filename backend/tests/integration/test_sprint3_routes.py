@@ -261,3 +261,39 @@ def test_recovery_simulation_shortcut_and_static_routes(app_client, tmp_path, mo
     for route in ("import", "recovery"):
         assert app_client.get(f"/{route}").status_code == 200
         assert app_client.get(f"/{route}.txt").status_code == 200
+
+
+@pytest.mark.integration
+def test_v1_versioned_endpoints_and_recovery_loader(app_client):
+    """Verify /api/v1/* routes and fixed data.loader.get_recovery_orders work end-to-end."""
+    from backend.app.data.loader import get_recovery_orders, get_recovery_supplier_options
+
+    assert app_client.get("/api/v1/health").status_code == 200
+    graph_data = app_client.get("/api/v1/graph").get_json()
+    assert len(graph_data["nodes"]) == 19
+    assert len(graph_data["edges"]) == 21
+    assert len(app_client.get("/api/v1/downstream/SUP-01").get_json()["downstream"]) == 10
+    assert app_client.get("/api/v1/validation").get_json()["valid"] is True
+    assert app_client.get("/api/v1/benchmark/tracing").get_json()["under_threshold"] is True
+
+    sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    ).get_json()
+    assert sim["stockout"]["stockout_hour"] == 8.0
+    assert sim["intervention"]["delta_t_hours"] == 3.0
+
+    rec = app_client.post(
+        "/api/v1/recovery/recommend",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    )
+    assert rec.status_code == 200
+    assert rec.get_json()["total_feasible_options"] >= 3
+
+    hist = app_client.get("/api/v1/import/history")
+    assert hist.status_code == 200
+
+    orders = get_recovery_orders("PART-05", affected_order_ids=["ORD-01", "ORD-02"])
+    assert len(orders) == 2
+    assert orders[0].required_quantity == 80  # quantity 40 * PART-05 BOM qty_per_unit 2
+    assert len(get_recovery_supplier_options("PART-05")) >= 2

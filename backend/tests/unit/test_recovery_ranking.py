@@ -1,6 +1,6 @@
 import pytest
 
-from backend.app.recovery.ranking import (
+from backend.app.domain.recovery.ranking import (
     compare_recovery_options,
     rank_recovery_options,
 )

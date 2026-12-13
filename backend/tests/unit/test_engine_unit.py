@@ -6,11 +6,11 @@ Acceptance Criteria Verification: AC-01 to AC-10
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.domain.simulation.events import create_disruption_event
+from backend.app.domain.simulation.inventory import simulate_inventory_depletion
+from backend.app.domain.simulation.ripple import propagate_ripple_effect
 from backend.app.main import app
 from backend.app.services.simulation_service import simulation_service
-from backend.app.simulation.events import create_disruption_event
-from backend.app.simulation.inventory import simulate_inventory_depletion
-from backend.app.simulation.ripple import propagate_ripple_effect
 
 
 @pytest.fixture

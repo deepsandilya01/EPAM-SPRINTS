@@ -2,9 +2,9 @@
 
 import { Clock, Minus, Plus, RotateCcw } from "lucide-react";
 
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { TIMELINE_MAX_HOUR, TIMELINE_MIN_HOUR } from "@/features/shared/utils/constants";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { TIMELINE_MAX_HOUR, TIMELINE_MIN_HOUR } from "@/shared/utils/constants";
 import {
   selectDepletionTimeline,
   selectSelectedTimelineHour,

@@ -2,7 +2,7 @@
 
 import pytest
 
-from backend.app.simulation.inventory import simulate_inventory_depletion
+from backend.app.domain.simulation.inventory import simulate_inventory_depletion
 
 
 def test_official_benchmark_stockout_and_timeline():

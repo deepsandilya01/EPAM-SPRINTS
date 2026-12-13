@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, X } from "lucide-react";
 
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import type {
   ImportExecuteRequest,
   ImportMode,
   ImportPreviewResponse,
-} from "@/features/shared/types/importing";
+} from "@/shared/types/importing";
 
 interface ImportModeModalProps {
   preview: ImportPreviewResponse | null;

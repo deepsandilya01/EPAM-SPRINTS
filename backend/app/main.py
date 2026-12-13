@@ -41,7 +41,6 @@ def _init_database_if_available() -> None:
 
 _init_database_if_available()
 
-# Initialize FastAPI application
 app = FastAPI(
     title="RE:Flow — Team PHOTON Decision Intelligence",
     description="Multi-Tier Supply Chain Graph & Disruption Simulation Engine",
@@ -84,20 +83,24 @@ async def cookie_state_middleware(request: Request, call_next):
     if (
         cookie_val
         and path.startswith("/api/")
-        and path not in ("/api/reset", "/api/health")
+        and path not in ("/api/reset", "/api/health", "/api/v1/reset", "/api/v1/health")
     ):
         service_instance.sync_state_from_cookie(cookie_val)
 
     response = await call_next(request)
-    if path.startswith("/api/node") or path in ("/api/undo", "/api/reset"):
+    if path.startswith(("/api/node", "/api/v1/node")) or path in (
+        "/api/undo",
+        "/api/reset",
+        "/api/v1/undo",
+        "/api/v1/reset",
+    ):
         service_instance.persist_state_cookie(response)
     return response
 
 
-# Include unified API router (endpoints prefixed with /api)
 app.include_router(api_router)
 
-# Serve exported Next.js frontend when built into frontend/out/ (via ./build.sh on Render)
+# Serve exported Next.js frontend when built into frontend/out/
 FRONTEND_OUT_DIR = REPO_ROOT / "frontend" / "out"
 FRONTEND_INDEX = FRONTEND_OUT_DIR / "index.html"
 _next_assets_dir = FRONTEND_OUT_DIR / "_next"
@@ -169,9 +172,6 @@ def root_health():
         "node_count": graph.number_of_nodes(),
         "edge_count": graph.number_of_edges(),
     }
-
-
-# --- Production JSON Exception Handlers ---
 
 
 @app.exception_handler(StarletteHTTPException)

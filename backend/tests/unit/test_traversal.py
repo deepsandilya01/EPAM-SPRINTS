@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.graph.traversal import trace_downstream_with_metrics
+from backend.app.domain.graph.traversal import trace_downstream_with_metrics
 
 # Ground-truth sets derived from canonical photon_sprint1_graph_data.json:
 # SUP-01 supplies: PART-01, PART-02, PART-05

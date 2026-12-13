@@ -18,8 +18,8 @@ Responsibilities:
 - Validate input parameters before delegating to the engine.
 
 Dependencies:
-- Ansh: simulation engine (backend/app/simulation/engine.py)
-- Divyanshu: create_disruption_event (backend/app/simulation/events.py)
+- Ansh: simulation engine (backend/app/domain/simulation/engine.py)
+- Divyanshu: create_disruption_event (backend/app/domain/simulation/events.py)
 - GraphService: Sprint 1 graph (backend/app/services/graph_service.py)
 - Kanak: scenario_dataset.json (backend/app/data/datasets/)
 
@@ -28,7 +28,7 @@ Deliverables:
 - Thread-safe graph access.
 
 Output Goes To:
-- Preetam: SimulationService → disruptions route (backend/app/api/routes/disruptions.py)
+- Preetam: SimulationService → disruptions route (backend/app/api/v1/endpoints/disruptions.py)
 - Soumya: functions to test (backend/tests/)
 - Shanu: function to benchmark (backend/benchmarks/)
 """
@@ -42,10 +42,10 @@ from typing import Any, Dict
 import networkx as nx
 
 from backend.app.data.loader import load_scenario_dataset
+from backend.app.domain.simulation.engine import run_disruption_simulation
+from backend.app.domain.simulation.events import create_disruption_event
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
 from backend.app.services.graph_service import service_instance
-from backend.app.simulation.engine import run_disruption_simulation
-from backend.app.simulation.events import create_disruption_event
 
 logger = logging.getLogger(__name__)
 
@@ -74,8 +74,6 @@ class SimulationService:
         self._graph = graph or service_instance.get_graph()
         self._scenario = scenario or load_scenario_dataset()
         self._sim_config = self._scenario.get("simulation", {})
-
-    # ── Core simulation method ───────────────────────────────────────
 
     def simulate(
         self,
@@ -117,8 +115,6 @@ class SimulationService:
                 simulation_horizon_hours=simulation_horizon_hours,
             )
 
-    # ── Convenience factories ────────────────────────────────────────
-
     def simulate_from_params(
         self,
         supplier_id: str,
@@ -134,14 +130,21 @@ class SimulationService:
         when receiving a POST payload.
         """
         dtype = DisruptionType(disruption_type)
+        valid_suppliers = {
+            str(n)
+            for n, attrs in self._graph.nodes(data=True)
+            if attrs.get("kind") == "supplier"
+        }
         event = create_disruption_event(
             supplier_id=supplier_id,
             disruption_type=dtype,
             delay_duration_hours=delay_duration_hours,
             description=description,
+            valid_supplier_ids=valid_suppliers or None,
         )
         return self.simulate(
-            event, simulation_horizon_hours=simulation_horizon_hours,
+            event,
+            simulation_horizon_hours=simulation_horizon_hours,
         )
 
     def simulate_benchmark(self) -> Dict[str, Any]:
@@ -168,8 +171,6 @@ class SimulationService:
         )
         return self.simulate(event)
 
-    # ── Accessors ────────────────────────────────────────────────────
-
     def get_scenario(self) -> Dict[str, Any]:
         """Return the loaded scenario dataset."""
         return self._scenario
@@ -182,10 +183,28 @@ class SimulationService:
         """Return the simulation config block from the dataset."""
         return dict(self._sim_config)
 
+    def refresh_from_committed_data(self, raw_payload: Dict[str, Any]) -> None:
+        """Synchronize graph and scenario nodes/edges after a committed dataset import."""
+        with _SIM_LOCK:
+            self._graph = service_instance.get_graph()
+            refreshed_scenario = dict(self._scenario)
+            refreshed_scenario["nodes"] = raw_payload.get("nodes", refreshed_scenario.get("nodes", {}))
+            refreshed_scenario["edges"] = raw_payload.get("edges", refreshed_scenario.get("edges", {}))
+            if "simulation" in raw_payload:
+                refreshed_scenario["simulation"] = raw_payload["simulation"]
+            if "recovery_options" in raw_payload:
+                refreshed_scenario["recovery_options"] = raw_payload["recovery_options"]
+            self._scenario = refreshed_scenario
+            self._sim_config = self._scenario.get("simulation", {})
 
-# ---------------------------------------------------------------------------
-# Module-level singleton (mirrors GraphService pattern)
-# ---------------------------------------------------------------------------
+    def reset_to_baseline(self) -> None:
+        """Restore scenario and graph reference back to the canonical Sprint 2 baseline."""
+        with _SIM_LOCK:
+            self._graph = service_instance.get_graph()
+            self._scenario = load_scenario_dataset()
+            self._sim_config = self._scenario.get("simulation", {})
+
+
 simulation_service = SimulationService()
 
 __all__ = ["SimulationService", "simulation_service"]

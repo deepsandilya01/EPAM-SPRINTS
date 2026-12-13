@@ -10,10 +10,10 @@ from typing import Any
 import networkx as nx
 
 from backend.app.data.loader import load_scenario_dataset
-from backend.app.graph.builder import build_graph
-from backend.app.graph.operations import graph_to_json, restore_graph, snapshot_graph
-from backend.app.graph.traversal import get_downstream
-from backend.app.validation import validate_raw_graph_data
+from backend.app.domain.graph.builder import build_graph
+from backend.app.domain.graph.operations import graph_to_json, restore_graph, snapshot_graph
+from backend.app.domain.graph.traversal import get_downstream
+from backend.app.domain.validation import validate_raw_graph_data
 
 logger = logging.getLogger(__name__)
 
@@ -239,8 +239,12 @@ class GraphService:
         if not isinstance(committed_data, dict):
             raise ValueError("Committed graph refresh payload must be a dictionary.")
 
-        from backend.app.graph.db_loader import load_graph_from_committed_records
-        from backend.app.validation import AcyclicityPolicy, ValidationPolicy, validate_networkx_graph
+        from backend.app.domain.graph.db_loader import load_graph_from_committed_records
+        from backend.app.domain.validation import (
+            AcyclicityPolicy,
+            ValidationPolicy,
+            validate_networkx_graph,
+        )
 
         candidate = load_graph_from_committed_records(committed_data)
         report = validate_networkx_graph(
@@ -312,7 +316,6 @@ class GraphService:
         return response
 
 
-# Module-level singletons for direct imports across routes and tests
 service_instance = GraphService()
 GRAPH = service_instance.graph
 UNDO_STACK = service_instance.undo_stack

@@ -1,13 +1,13 @@
 
 """Tests for recovery candidate generation."""
 
+from backend.app.domain.recovery.engine import RecoveryEngine
 from backend.app.models.recovery import (
     RecoveryOrder,
     RecoveryRequest,
     RecoveryStatus,
     SupplierOption,
 )
-from backend.app.recovery.engine import RecoveryEngine
 
 
 def sample_request():

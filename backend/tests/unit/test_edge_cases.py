@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from backend.app.validation import (
+from backend.app.domain.validation import (
     AcyclicityPolicy,
     ValidationPolicy,
     trace_downstream_with_metrics,
@@ -237,20 +237,17 @@ def test_graph_consistency_after_rejected_operations(app_client):
     """Failed operations (404, 400, 405) must leave the graph intact (19 nodes, 21 edges)."""
     app_client.post("/api/reset")
 
-    # Fire sequence of invalid requests
     app_client.delete("/api/node/NON_EXISTENT")
     app_client.get("/api/downstream/NON_EXISTENT")
     app_client.post("/api/graph")
     app_client.post("/api/undo")
     app_client.get("/api/validation?mode=illegal")
 
-    # Verify baseline graph is completely intact
     res = app_client.get("/api/graph")
     graph_data = res.get_json()
     assert len(graph_data["nodes"]) == 19
     assert len(graph_data["edges"]) == 21
 
-    # Verify baseline validation still passes 100%
     val_res = app_client.get("/api/validation?mode=baseline")
     assert val_res.status_code == 200
     assert val_res.get_json()["valid"] is True
@@ -273,22 +270,18 @@ def test_repeated_undo_operations(app_client):
     del2 = app_client.delete("/api/node/PART-02")
     assert del2.status_code == 200
 
-    # Undo 1
     undo1 = app_client.post("/api/undo")
     assert undo1.status_code == 200
     assert undo1.get_json()["restored_node_id"] == "PART-02"
 
-    # Undo 2
     undo2 = app_client.post("/api/undo")
     assert undo2.status_code == 200
     assert undo2.get_json()["restored_node_id"] == "PART-01"
 
-    # Undo 3 (stack is now empty)
     undo3 = app_client.post("/api/undo")
     assert undo3.status_code == 400
     assert "nothing to undo" in undo3.get_json()["error"].lower()
 
-    # Graph is back to 19 nodes
     graph_res = app_client.get("/api/graph")
     assert len(graph_res.get_json()["nodes"]) == 19
 

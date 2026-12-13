@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { PackageCheck } from "lucide-react";
 
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
-import type { GraphNode } from "@/features/shared/types/graph";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
+import type { GraphNode } from "@/shared/types/graph";
 import type {
   OrderImpactCategory,
   SimulationResponse,
-} from "@/features/shared/types/simulation";
+} from "@/shared/types/simulation";
 import { simulationApi } from "@/features/simulation/services/simulationApi";
 
 interface AffectedOrdersTableProps {

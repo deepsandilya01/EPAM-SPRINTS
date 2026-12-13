@@ -3,14 +3,14 @@
 import { useState, type FormEvent } from "react";
 import { Check, RotateCcw, Server } from "lucide-react";
 
-import { useBackendSync } from "@/features/dashboard/hooks/useBackendSync";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { useBackendSync } from "@/shared/hooks/useBackendSync";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import {
   getApiBaseUrl,
   setApiBaseUrl,
-} from "@/features/shared/services/axiosInstance";
-import { API_BASE_URL } from "@/features/shared/utils/constants";
+} from "@/shared/services/api/axiosInstance";
+import { API_BASE_URL } from "@/shared/utils/constants";
 import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { useAppDispatch } from "@/store";
 
@@ -95,7 +95,7 @@ export function SettingsPage() {
             <div className="rounded-sm border border-hairline bg-canvas p-3">
               <span className="text-[11px] text-ink-muted">Graph Endpoint</span>
               <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                GET /api/graph
+                GET /api/v1/graph
               </p>
             </div>
             <div className="rounded-sm border border-hairline bg-canvas p-3">

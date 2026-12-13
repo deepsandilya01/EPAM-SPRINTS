@@ -1,7 +1,7 @@
 import {
   axiosInstance,
   extractErrorMessage,
-} from "@/features/shared/services/axiosInstance";
+} from "@/shared/services/api/axiosInstance";
 import type {
   ImportErrorsResponse,
   ImportExecuteRequest,
@@ -10,7 +10,7 @@ import type {
   ImportPreviewResponse,
   ImportUploadResponse,
   ImportValidateResponse,
-} from "@/features/shared/types/importing";
+} from "@/shared/types/importing";
 
 export interface ImportTemplateDefinition {
   entityType: string;
@@ -78,7 +78,7 @@ export const importApi = {
         formData.append("entity_type", entityType.trim());
       }
       const response = await axiosInstance.post<ImportUploadResponse>(
-        "/api/import/upload",
+        "/api/v1/import/upload",
         formData
       );
       return response.data;
@@ -93,7 +93,7 @@ export const importApi = {
   ): Promise<ImportValidateResponse> {
     try {
       const response = await axiosInstance.post<ImportValidateResponse>(
-        "/api/import/validate",
+        "/api/v1/import/validate",
         {
           import_id: importId,
           strict_warnings: strictWarnings,
@@ -108,7 +108,7 @@ export const importApi = {
   async getPreview(importId: string): Promise<ImportPreviewResponse> {
     try {
       const response = await axiosInstance.get<ImportPreviewResponse>(
-        `/api/import/${encodeURIComponent(importId)}/preview`
+        `/api/v1/import/${encodeURIComponent(importId)}/preview`
       );
       return response.data;
     } catch (err) {
@@ -122,7 +122,7 @@ export const importApi = {
   ): Promise<ImportExecuteResponse> {
     try {
       const response = await axiosInstance.post<ImportExecuteResponse>(
-        `/api/import/${encodeURIComponent(importId)}/execute`,
+        `/api/v1/import/${encodeURIComponent(importId)}/execute`,
         payload
       );
       return response.data;
@@ -134,7 +134,7 @@ export const importApi = {
   async getHistory(): Promise<ImportHistoryResponse> {
     try {
       const response = await axiosInstance.get<ImportHistoryResponse>(
-        "/api/import/history"
+        "/api/v1/import/history"
       );
       return response.data;
     } catch (err) {
@@ -145,7 +145,7 @@ export const importApi = {
   async getErrors(importId: string): Promise<ImportErrorsResponse> {
     try {
       const response = await axiosInstance.get<ImportErrorsResponse>(
-        `/api/import/${encodeURIComponent(importId)}/errors`
+        `/api/v1/import/${encodeURIComponent(importId)}/errors`
       );
       return response.data;
     } catch (err) {

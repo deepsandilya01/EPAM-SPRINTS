@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { ArrowRight, GitBranch, Layers, ShieldCheck } from "lucide-react";
 
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody } from "@/features/shared/components/Card";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody } from "@/shared/components/Card";
 import { AffectedOrdersTable } from "@/features/simulation/components/AffectedOrdersTable";
 import { DisruptionForm } from "@/features/simulation/components/DisruptionForm";
 import { InterventionGauge } from "@/features/simulation/components/InterventionGauge";

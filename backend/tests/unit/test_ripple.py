@@ -1,9 +1,9 @@
 import pytest
 
+from backend.app.domain.simulation.events import create_disruption_event
+from backend.app.domain.simulation.ripple import propagate_ripple_effect
 from backend.app.models.disruption import DisruptionType
 from backend.app.models.impact import RippleImpactSummary
-from backend.app.simulation.events import create_disruption_event
-from backend.app.simulation.ripple import propagate_ripple_effect
 
 
 def test_propagate_ripple_canonical_sup01(canonical_graph):

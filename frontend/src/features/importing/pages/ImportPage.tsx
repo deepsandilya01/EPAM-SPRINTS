@@ -25,9 +25,9 @@ import {
   setStrictWarnings,
   uploadAndPreviewImportThunk,
 } from "@/features/importing/slices/importSlice";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody } from "@/features/shared/components/Card";
-import type { ImportExecuteRequest } from "@/features/shared/types/importing";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody } from "@/shared/components/Card";
+import type { ImportExecuteRequest } from "@/shared/types/importing";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 export function ImportPage() {

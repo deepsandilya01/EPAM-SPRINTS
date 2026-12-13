@@ -30,8 +30,8 @@ except ModuleNotFoundError:
     stockout_module.StockoutPredictionResult = StockoutPredictionResult
     sys.modules["backend.app.models.stockout"] = stockout_module
 
+from backend.app.domain.simulation.intervention import calculate_intervention_window
 from backend.app.models.stockout import BreachedOrder, StockoutPredictionResult
-from backend.app.simulation.intervention import calculate_intervention_window
 
 
 def benchmark_result() -> StockoutPredictionResult:

@@ -19,9 +19,7 @@ Orchestrates the end-to-end Sprint 3 CSV / XLSX import pipeline:
 from __future__ import annotations
 
 import copy
-import csv
 import importlib
-import io
 import logging
 import threading
 import uuid
@@ -29,15 +27,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from backend.app.core.config import get_database_url
 from backend.app.data.loader import load_scenario_dataset
-from backend.app.database.import_persistence import (
-    ImportDatasetPayload,
-    ImportFindingInput,
-    execute_transactional_import,
+from backend.app.domain.graph.builder import build_graph
+from backend.app.domain.importing.parser import (
+    MAX_UPLOAD_BYTES,
+    NUMERIC_NON_NEGATIVE_FIELDS,
+    REQUIRED_COLUMNS,
+    canonicalize_sheet_name,
+    parse_import_bytes,
+    to_float,
 )
-from backend.app.graph.builder import build_graph
-from backend.app.importing.validator import (
+from backend.app.domain.importing.validator import (
     ENTITY_KEY_FIELDS,
     extract_record_key,
 )
@@ -60,138 +60,11 @@ from backend.app.services.graph_service import GraphService, service_instance
 
 logger = logging.getLogger(__name__)
 
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
-
-# Canonical entity mapping supporting both Sprint 1-2 dataset keys and Sprint 3 XLSX sheets
-SHEET_ALIASES: Dict[str, str] = {
-    "suppliers": "suppliers",
-    "supplier": "suppliers",
-    "parts": "parts",
-    "part": "parts",
-    "materials": "parts",
-    "material": "parts",
-    "products": "products",
-    "product": "products",
-    "bom": "bom",
-    "boms": "bom",
-    "bom_items": "bom",
-    "bom_item": "bom",
-    "used_in": "bom",
-    "inventory": "inventory",
-    "stock": "inventory",
-    "customers": "customers",
-    "customer": "customers",
-    "orders": "orders",
-    "order": "orders",
-    "order_lines": "order_lines",
-    "orderlines": "order_lines",
-    "warehouses": "warehouses",
-    "warehouse": "warehouses",
-    "production_units": "production_units",
-    "productionunits": "production_units",
-    "supplies": "supplies",
-    "supplier_materials": "supplies",
-    "supplier_material": "supplies",
-}
-
-REQUIRED_COLUMNS: Dict[str, Tuple[str, ...]] = {
-    "suppliers": ("supplier_code|supplier_id|id", "name"),
-    "parts": ("material_code|part_id|material_id|id", "name"),
-    "products": ("product_code|product_id|id", "name"),
-    "bom": ("product_code|product_id|to_product", "material_code|part_id|material_id|from_part"),
-    "inventory": ("material_code|part_id|material_id|product_code|product_id|id",),
-    "customers": ("customer_code|customer_id|id", "name"),
-    "orders": ("order_code|order_id|id", "product_code|product_id"),
-    "order_lines": ("order_code|order_id", "product_code|product_id"),
-    "warehouses": ("warehouse_code|warehouse_id|id", "name"),
-    "production_units": ("unit_code|unit_id|production_unit_id|id", "name"),
-    "supplies": ("supplier_code|supplier_id|from_supplier|source", "material_code|part_id|material_id|to_part|target"),
-}
-
-NUMERIC_NON_NEGATIVE_FIELDS = {
-    "recovery_lead_time_hours",
-    "lead_time_hours",
-    "stock_on_hand",
-    "initial_stock_units",
-    "daily_consumption",
-    "hourly_consumption_units",
-    "quantity",
-    "quantity_per_unit",
-    "delivery_deadline_hours",
-    "unit_cost",
-    "capacity_units",
-    "max_capacity_units_per_day",
-}
-
 _IMPORT_LOCK = threading.RLock()
 
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _normalize_cell(val: Any) -> Any:
-    if isinstance(val, str):
-        stripped = val.strip()
-        return stripped if stripped != "" else None
-    return val
-
-
-def _normalize_header(header: Any) -> str:
-    return str(header or "").strip().lower().replace(" ", "_")
-
-
-def _to_float(val: Any) -> Optional[float]:
-    if val is None or val == "":
-        return None
-    if isinstance(val, (int, float)):
-        return float(val)
-    return float(str(val).strip())
-
-
-def _canonicalize_sheet_name(raw_name: str) -> Optional[str]:
-    cleaned = str(raw_name or "").strip().lower().replace(" ", "_").replace("-", "_")
-    return SHEET_ALIASES.get(cleaned)
-
-
-def _infer_entity_from_csv(filename: str, headers: List[str]) -> Optional[str]:
-    stem = filename.rsplit(".", 1)[0].lower()
-    for token in stem.replace("-", "_").split("_"):
-        mapped = _canonicalize_sheet_name(token)
-        if mapped:
-            return mapped
-
-    header_set = set(headers)
-    has_order = bool({"order_code", "order_id"} & header_set)
-    has_product = bool({"product_code", "product_id", "to_product"} & header_set)
-    has_part = bool({"material_code", "part_id", "material_id", "from_part", "to_part"} & header_set)
-    has_supplier = bool({"supplier_code", "supplier_id", "from_supplier"} & header_set)
-
-    if {"order_line_code", "order_line_id"} & header_set:
-        return "order_lines"
-    if has_order and has_product and "quantity" in header_set:
-        return (
-            "orders"
-            if {"customer", "customer_code", "customer_id", "deadline", "deadline_date", "delivery_deadline_hours"} & header_set
-            else "order_lines"
-        )
-    if has_part and has_product:
-        return "bom"
-    if has_supplier and has_part:
-        return "supplies"
-    if {"supplier_code", "supplier_id"} & header_set:
-        return "suppliers"
-    if {"material_code", "part_id", "material_id"} & header_set:
-        return "parts"
-    if {"product_code", "product_id"} & header_set:
-        return "products"
-    if {"customer_code", "customer_id"} & header_set:
-        return "customers"
-    if {"warehouse_code", "warehouse_id"} & header_set:
-        return "warehouses"
-    if {"unit_code", "unit_id", "production_unit_id"} & header_set:
-        return "production_units"
-    return None
 
 
 def _extract_record_key(entity_type: str, row: Dict[str, Any]) -> Optional[str]:
@@ -289,8 +162,6 @@ class ImportService:
 
                 simulation_service.reset_to_baseline()
 
-    # ── Stage 1: Upload & Parse ──────────────────────────────────────
-
     def upload_file(
         self,
         filename: str,
@@ -311,11 +182,9 @@ class ImportService:
         if len(raw_bytes) > MAX_UPLOAD_BYTES:
             raise ValueError(f"File exceeds maximum allowed size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
 
-        # Delegate to Divyanshu's parser module if merged, otherwise use built-in strict parser
-        parsed_sheets, sheet_headers, display_names = self._parse_payload(
+        parsed_sheets, sheet_headers, display_names = parse_import_bytes(
             filename=filename,
-            ext=ext,
-            raw_bytes=raw_bytes,
+            content=raw_bytes,
             entity_type=entity_type,
         )
 
@@ -352,143 +221,6 @@ class ImportService:
             message=record.message,
         )
 
-    def _parse_payload(
-        self,
-        *,
-        filename: str,
-        ext: str,
-        raw_bytes: bytes,
-        entity_type: Optional[str],
-    ) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, List[str]], Dict[str, str]]:
-        # Check optional Team 1 parser if present
-        try:
-            parser_mod = importlib.import_module("backend.app.importing.parser")
-            parse_fn = getattr(parser_mod, "parse_import_bytes", None)
-            if callable(parse_fn):
-                delegated = parse_fn(filename=filename, content=raw_bytes, entity_type=entity_type)
-                if isinstance(delegated, tuple) and len(delegated) == 3:
-                    return delegated
-        except ImportError:
-            pass
-
-        if ext == "csv":
-            return self._parse_csv_bytes(filename=filename, raw_bytes=raw_bytes, entity_type=entity_type)
-        return self._parse_xlsx_bytes(raw_bytes=raw_bytes, entity_type=entity_type)
-
-    def _parse_csv_bytes(
-        self,
-        *,
-        filename: str,
-        raw_bytes: bytes,
-        entity_type: Optional[str],
-    ) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, List[str]], Dict[str, str]]:
-        try:
-            decoded = raw_bytes.decode("utf-8-sig")
-        except UnicodeDecodeError as exc:
-            raise ValueError(f"CSV file must be UTF-8 encoded: {exc}") from exc
-
-        try:
-            reader = csv.reader(io.StringIO(decoded))
-            raw_rows = list(reader)
-        except csv.Error as exc:
-            raise ValueError(f"Malformed or oversized CSV file: {exc}") from exc
-        if not raw_rows:
-            raise ValueError("CSV file contains no header row.")
-
-        headers = [_normalize_header(h) for h in raw_rows[0]]
-        if not any(headers):
-            raise ValueError("CSV header row is empty.")
-
-        resolved_entity = _canonicalize_sheet_name(entity_type) if entity_type else _infer_entity_from_csv(filename, headers)
-        if not resolved_entity:
-            raise ValueError(
-                "Could not determine entity type from CSV filename or headers. "
-                "Specify entity_type (e.g. 'suppliers', 'parts', 'orders') or use an official template header."
-            )
-
-        rows: List[Dict[str, Any]] = []
-        for idx, values in enumerate(raw_rows[1:], start=2):
-            if not any(str(v).strip() for v in values):
-                continue
-            row_dict: Dict[str, Any] = {"__row_number__": idx}
-            for col_idx, col_name in enumerate(headers):
-                if col_name:
-                    val = values[col_idx] if col_idx < len(values) else None
-                    row_dict[col_name] = _normalize_cell(val)
-            rows.append(row_dict)
-
-        return (
-            {resolved_entity: rows},
-            {resolved_entity: [h for h in headers if h]},
-            {resolved_entity: filename},
-        )
-
-    def _parse_xlsx_bytes(
-        self,
-        *,
-        raw_bytes: bytes,
-        entity_type: Optional[str],
-    ) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, List[str]], Dict[str, str]]:
-        try:
-            openpyxl = importlib.import_module("openpyxl")
-        except ImportError as exc:
-            raise ValueError("openpyxl is required to parse .xlsx workbooks.") from exc
-
-        try:
-            wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True)
-        except Exception as exc:
-            raise ValueError(f"Corrupt or unreadable .xlsx workbook: {exc}") from exc
-
-        parsed: Dict[str, List[Dict[str, Any]]] = {}
-        headers_by_sheet: Dict[str, List[str]] = {}
-        display_names: Dict[str, str] = {}
-
-        try:
-            for sheet_name in wb.sheetnames:
-                canonical = _canonicalize_sheet_name(sheet_name)
-                if canonical is None:
-                    if len(wb.sheetnames) == 1 and entity_type:
-                        canonical = _canonicalize_sheet_name(entity_type)
-                    if canonical is None:
-                        continue
-
-                ws = wb[sheet_name]
-                rows_iter = ws.iter_rows(values_only=True)
-                header_row = next(rows_iter, None)
-                if not header_row:
-                    continue
-
-                headers = [_normalize_header(h) for h in header_row]
-                if not any(headers):
-                    continue
-
-                sheet_rows: List[Dict[str, Any]] = []
-                for idx, values in enumerate(rows_iter, start=2):
-                    if not any(v is not None and str(v).strip() != "" for v in values):
-                        continue
-                    row_dict: Dict[str, Any] = {"__row_number__": idx}
-                    for col_idx, col_name in enumerate(headers):
-                        if col_name:
-                            val = values[col_idx] if col_idx < len(values) else None
-                            row_dict[col_name] = _normalize_cell(val)
-                    sheet_rows.append(row_dict)
-
-                parsed[canonical] = sheet_rows
-                headers_by_sheet[canonical] = [h for h in headers if h]
-                display_names[canonical] = sheet_name
-        finally:
-            wb.close()
-
-        if not parsed:
-            raise ValueError(
-                "XLSX workbook contained no recognized template sheets "
-                "(expected sheets such as Suppliers, Materials/Parts, Products, BOM, Orders)."
-            )
-
-        return parsed, headers_by_sheet, display_names
-
-    # ── Stage 2: Validation ──────────────────────────────────────────
-
     def validate_import(
         self,
         import_id: str,
@@ -504,7 +236,6 @@ class ImportService:
                 )
             self._ensure_store_initialized()
 
-            # Check optional Team 1 validator hook first, while preserving required header checks
             delegated_issues = self._try_delegated_validator(record)
             if delegated_issues is not None:
                 delegated_errors, warnings = delegated_issues
@@ -558,7 +289,7 @@ class ImportService:
         record: _StagedImportRecord,
     ) -> Optional[Tuple[List[ImportIssueSchema], List[ImportIssueSchema]]]:
         try:
-            validator_mod = importlib.import_module("backend.app.importing.validator")
+            validator_mod = importlib.import_module("backend.app.domain.importing.validator")
             validate_fn = getattr(validator_mod, "validate_import_sheets", None)
             if callable(validate_fn):
                 res = validate_fn(record.parsed_sheets, committed_store=self._committed_store)
@@ -644,11 +375,10 @@ class ImportService:
                     seen_keys.add(key)
                     id_set.add(key)
 
-                # Check numeric non-negative fields
                 for field_name in NUMERIC_NON_NEGATIVE_FIELDS:
                     if field_name in row and row[field_name] is not None:
                         try:
-                            num = _to_float(row[field_name])
+                            num = to_float(row[field_name])
                             if num is not None and num < 0:
                                 errors.append(
                                     ImportIssueSchema(
@@ -678,7 +408,6 @@ class ImportService:
                                 )
                             )
 
-                # Non-blocking operational warnings
                 if entity_type == "parts":
                     stock = row.get("stock_on_hand")
                     if stock is None:
@@ -827,8 +556,6 @@ class ImportService:
             )
         return summaries
 
-    # ── Stage 3: Preview & Errors ────────────────────────────────────
-
     def get_preview(self, import_id: str) -> ImportPreviewResponse:
         """Return row counts, blocking/warning issues, and sample rows prior to commit."""
         with _IMPORT_LOCK:
@@ -883,8 +610,6 @@ class ImportService:
                 warnings=record.warnings,
             )
 
-    # ── Stage 4: Transactional Execute & Post-Commit Graph Refresh ──
-
     def execute_import(
         self,
         import_id: str,
@@ -925,7 +650,7 @@ class ImportService:
             try:
                 if payload.mode == ImportMode.REPLACE:
                     normalized_scopes = {
-                        "ALL" if s.strip().upper() == "ALL" else (_canonicalize_sheet_name(s) or s.strip().lower())
+                        "ALL" if s.strip().upper() == "ALL" else (canonicalize_sheet_name(s) or s.strip().lower())
                         for s in payload.replace_scope
                     }
                     target_entities = (
@@ -952,7 +677,6 @@ class ImportService:
                             bucket[key] = clean_row
                             rows_inserted += 1
 
-                # Optional Soumya PostgreSQL persistence hook inside same atomic boundary
                 self._persist_to_db_if_configured(record, payload, self._committed_store)
 
                 # Refresh NetworkX graph ONLY after transaction commits cleanly (IMP-11)
@@ -1037,156 +761,8 @@ class ImportService:
                 rec["product_id"] = rec["product_code"]
         for field_name in NUMERIC_NON_NEGATIVE_FIELDS:
             if field_name in rec and rec[field_name] is not None:
-                rec[field_name] = _to_float(rec[field_name])
+                rec[field_name] = to_float(rec[field_name])
         return rec
-
-    def build_database_import_payload(
-        self,
-        sheets: Optional[Dict[str, List[Dict[str, Any]]]] = None,
-    ) -> ImportDatasetPayload:
-        """Map canonical import sheets onto PostgreSQL ``ImportDatasetPayload`` table keys."""
-        source = sheets or {
-            entity: list(bucket.values())
-            for entity, bucket in self._committed_store.items()
-        }
-        suppliers = [
-            {**row, "supplier_code": row.get("supplier_code") or row.get("supplier_id") or row.get("id")}
-            for row in source.get("suppliers", [])
-        ]
-        materials_src = source.get("parts") or source.get("materials") or []
-        materials = [
-            {**row, "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("id")}
-            for row in materials_src
-        ]
-        supplies_src = source.get("supplies") or source.get("supplier_materials") or []
-        supplier_materials = [
-            {
-                **row,
-                "supplier_code": row.get("supplier_code") or row.get("supplier_id") or row.get("from_supplier") or row.get("source"),
-                "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("to_part") or row.get("target"),
-            }
-            for row in supplies_src
-        ]
-        products = [
-            {**row, "product_code": row.get("product_code") or row.get("product_id") or row.get("id")}
-            for row in source.get("products", [])
-        ]
-        bom_rows = (
-            source.get("bom")
-            or source.get("bom_items")
-            or source.get("used_in")
-            or []
-        )
-        explicit_boms = source.get("boms") or []
-        bom_by_product: Dict[str, str] = {}
-        boms: List[Dict[str, Any]] = []
-        for row in explicit_boms:
-            prod_code = str(row.get("product_code") or row.get("product_id") or "").strip()
-            bom_code = str(row.get("bom_code") or (f"BOM-{prod_code}-V1" if prod_code else "")).strip()
-            if prod_code and bom_code:
-                bom_by_product[prod_code] = bom_code
-                boms.append({**row, "bom_code": bom_code, "product_code": prod_code})
-
-        bom_items: List[Dict[str, Any]] = []
-        for row in bom_rows:
-            prod_code = str(row.get("product_code") or row.get("product_id") or row.get("to_product") or "").strip()
-            mat_code = str(row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("from_part") or "").strip()
-            if not (prod_code and mat_code):
-                continue
-            bom_code = str(row.get("bom_code") or bom_by_product.get(prod_code) or f"BOM-{prod_code}-V1").strip()
-            if prod_code not in bom_by_product:
-                bom_by_product[prod_code] = bom_code
-                boms.append({"bom_code": bom_code, "product_code": prod_code, "version": str(row.get("version") or "v1"), "is_active": True})
-            bom_items.append({"bom_code": bom_code, "material_code": mat_code, "quantity_per_unit": int(row.get("quantity_per_unit") or 1)})
-
-        customers = [
-            {**row, "customer_code": row.get("customer_code") or row.get("customer_id") or row.get("id")}
-            for row in source.get("customers", [])
-        ]
-        warehouses = [
-            {**row, "warehouse_code": row.get("warehouse_code") or row.get("warehouse_id") or row.get("id")}
-            for row in source.get("warehouses", [])
-        ]
-        production_units = [
-            {**row, "unit_code": row.get("unit_code") or row.get("unit_id") or row.get("production_unit_id") or row.get("id")}
-            for row in source.get("production_units", [])
-        ]
-        orders = [
-            {**row, "order_code": row.get("order_code") or row.get("order_id") or row.get("id")}
-            for row in source.get("orders", [])
-        ]
-        order_lines = [
-            {
-                **row,
-                "order_line_code": row.get("order_line_code") or row.get("order_line_id") or row.get("id"),
-                "order_code": row.get("order_code") or row.get("order_id"),
-                "product_code": row.get("product_code") or row.get("product_id"),
-            }
-            for row in source.get("order_lines", [])
-        ]
-        inventory = [
-            {
-                **row,
-                "warehouse_code": row.get("warehouse_code") or row.get("warehouse_id"),
-                "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id"),
-                "product_code": row.get("product_code") or row.get("product_id"),
-            }
-            for row in source.get("inventory", [])
-        ]
-        return ImportDatasetPayload(
-            suppliers=suppliers,
-            materials=materials,
-            supplier_materials=supplier_materials,
-            products=products,
-            boms=boms,
-            bom_items=bom_items,
-            warehouses=warehouses,
-            inventory=inventory,
-            customers=customers,
-            orders=orders,
-            order_lines=order_lines,
-            production_units=production_units,
-        )
-
-    def _resolve_database_scope(self, payload: ImportExecuteRequest) -> str:
-        """Map API replace_scope entries onto supported PostgreSQL dataset_scope names."""
-        if payload.mode == ImportMode.UPDATE or not payload.replace_scope:
-            return "full_dataset"
-
-        scope_aliases = {
-            "all": "full_dataset",
-            "full_dataset": "full_dataset",
-            "parts": "materials",
-            "materials": "materials",
-            "bom": "boms",
-            "boms": "boms",
-            "bom_items": "boms",
-            "used_in": "boms",
-            "supplies": "supplier_materials",
-            "supplier_materials": "supplier_materials",
-        }
-        mapped = {
-            scope_aliases.get(s.strip().lower(), s.strip().lower())
-            for s in payload.replace_scope
-            if s.strip()
-        }
-        if "full_dataset" in mapped or len(mapped) != 1:
-            return "full_dataset"
-        candidate = next(iter(mapped))
-        valid_scopes = {
-            "suppliers",
-            "materials",
-            "supplier_materials",
-            "products",
-            "boms",
-            "warehouses",
-            "inventory",
-            "customers",
-            "orders",
-            "order_lines",
-            "production_units",
-        }
-        return candidate if candidate in valid_scopes else "full_dataset"
 
     def _persist_to_db_if_configured(
         self,
@@ -1194,32 +770,8 @@ class ImportService:
         payload: ImportExecuteRequest,
         store: Dict[str, Dict[str, Dict[str, Any]]],
     ) -> None:
-        """Persist committed import records to PostgreSQL when database is configured."""
-        if self._db_engine is None and not get_database_url():
-            return
-
-        db_payload = self.build_database_import_payload(record.parsed_sheets)
-        db_payload.warnings = [
-            ImportFindingInput(
-                entity_type=w.entity_type or w.sheet_name or "import",
-                error_code=w.code,
-                message=w.message,
-                severity="warning",
-                row_number=w.row_number,
-                business_key=w.entity_id,
-                field_name=w.field,
-            )
-            for w in record.warnings
-        ]
-        execute_transactional_import(
-            payload=db_payload,
-            dataset_scope=self._resolve_database_scope(payload),
-            import_mode=payload.mode.value.lower(),
-            confirm_replace=payload.confirm_replace,
-            source_filename=record.filename,
-            file_format=record.file_type,
-            engine=self._db_engine,
-        )
+        """Hook preserved for optional external engine injection; no external DB is configured on this branch."""
+        return
 
     def _refresh_graph_after_commit(self) -> Tuple[bool, int, int]:
         """Rebuild and swap the active NetworkX graph and simulation scenario from committed data only."""
@@ -1275,8 +827,6 @@ class ImportService:
                 "fulfills": fulfills,
             },
         }
-
-    # ── Stage 5: Audit History ───────────────────────────────────────
 
     def get_history(self) -> ImportHistoryResponse:
         """Return import execution & validation audit trail ordered newest-first."""

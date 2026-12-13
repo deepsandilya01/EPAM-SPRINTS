@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { recoveryApi } from "@/features/recovery/services/recoveryApi";
-import { ApiClientError } from "@/features/shared/services/axiosInstance";
+import { ApiClientError } from "@/shared/services/api/axiosInstance";
 import type {
   RankedRecoveryOption,
   RecoveryPlanResponse,
@@ -9,7 +9,7 @@ import type {
   RecoveryRecommendRequest,
   RecoveryStatus,
   RejectedCandidate,
-} from "@/features/shared/types/recovery";
+} from "@/shared/types/recovery";
 
 export type RecoveryWeightPreset = "balanced" | "cost_first" | "speed_first";
 

@@ -7,10 +7,10 @@ Verifies Sprint 2 Acceptance Criteria:
 
 import pytest
 
+from backend.app.domain.simulation.inventory import simulate_inventory_depletion
+from backend.app.domain.simulation.stockout import predict_stockout_and_orders
 from backend.app.models.impact import RippleImpactSummary
 from backend.app.models.inventory import HourlyStockPoint, InventoryDepletionTimeline
-from backend.app.simulation.inventory import simulate_inventory_depletion
-from backend.app.simulation.stockout import predict_stockout_and_orders
 
 
 @pytest.fixture

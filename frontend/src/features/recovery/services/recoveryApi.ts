@@ -1,17 +1,15 @@
-import axios from "axios";
-
 import {
   ApiClientError,
   axiosInstance,
   extractErrorMessage,
-} from "@/features/shared/services/axiosInstance";
+} from "@/shared/services/api/axiosInstance";
 import type {
   RankedRecoveryOption,
   RecoveryCompareResponse,
   RecoveryPlanResponse,
   RecoveryPreviewMode,
   RecoveryRecommendRequest,
-} from "@/features/shared/types/recovery";
+} from "@/shared/types/recovery";
 
 export interface RecoveryFetchResponse {
   result: RecoveryPlanResponse;
@@ -267,7 +265,7 @@ export const recoveryApi = {
 
     try {
       const response = await axiosInstance.post<RecoveryPlanResponse>(
-        "/api/recovery/recommend",
+        "/api/v1/recovery/recommend",
         request
       );
       return {
@@ -275,16 +273,6 @@ export const recoveryApi = {
         source: "live",
       };
     } catch (err) {
-      // Only fall back to preview mock if backend is unreachable (offline dev) or 404.
-      if (axios.isAxiosError(err)) {
-        const status = err.response?.status;
-        if (status === 404 || !err.response) {
-          return {
-            result: buildMockFeasibleResult(request),
-            source: "mock",
-          };
-        }
-      }
       throw extractErrorMessage(err);
     }
   },
@@ -292,7 +280,7 @@ export const recoveryApi = {
   async compareRecoveryPlan(planId: string): Promise<RecoveryCompareResponse> {
     try {
       const response = await axiosInstance.get<RecoveryCompareResponse>(
-        `/api/recovery/${encodeURIComponent(planId)}/compare`
+        `/api/v1/recovery/${encodeURIComponent(planId)}/compare`
       );
       return response.data;
     } catch (err) {

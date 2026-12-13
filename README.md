@@ -31,23 +31,28 @@ When a Tier-1 supplier experiences a disruption (canonical benchmark: `SUP-01`, 
 | `POST` | `/api/v1/simulation/disrupt` | `/api/disruptions` | Executes the 5-stage disruption simulation pipeline and returns event, ripple impact, 73-hour depletion timeline, stockout prediction, intervention window, and execution latency. |
 | `GET` | `/api/v1/simulation/benchmark` | `/api/disruptions/benchmark` | Runs the canonical 8-hour `SUP-01` benchmark scenario and returns the oracle response. |
 
-### Graph, Traversal, Validation & Telemetry Endpoints
+### Graph, Traversal, Validation, Telemetry & Sprint 3 Endpoints (`/api/v1`)
 
-| Method | Endpoint | Description |
+All API endpoints are served under `/api/v1/*` with backward-compatible `/api/*` aliases:
+
+| Method | Endpoint (`/api/v1`) | Description |
 |---|---|---|
 | `GET` | `/` | Serves the unified Next.js UI when `frontend/out/` is built, or API service metadata JSON otherwise. |
 | `GET` | `/health` | Root health check probe for cloud deployments (`node_count`, `edge_count`). |
 | `GET` | `/docs` | Interactive OpenAPI (Swagger UI) documentation. |
-| `GET` | `/api/health` | Detailed API health status and live graph entity counts. |
-| `GET` | `/api/graph` | Active NetworkX graph (`nodes`, `edges`, `links`) for visualization. |
-| `GET` | `/api/downstream/{node_id}` | Downstream reachable node IDs via BFS traversal. |
-| `GET` | `/api/impact/{node_id}` | Blast-radius summary for a target node. |
-| `POST` | `/api/traversal` | JSON payload-driven downstream traversal. |
-| `DELETE` | `/api/node/{node_id}` | Cascading node deletion from active graph state. |
-| `POST` | `/api/undo` | Restores previous graph snapshot from undo stack. |
-| `POST` | `/api/reset` | Resets graph back to canonical 19-node baseline. |
-| `GET` | `/api/validation` | Runs baseline or integrity DAG validation (`mode=baseline` or `mode=integrity`). |
-| `GET` | `/api/benchmark/tracing` | Benchmarks downstream BFS traversal latency against 10 ms SLA (`/api/benchmarks` alias). |
+| `GET` | `/api/v1/health` | Detailed API health status and live graph entity counts. |
+| `GET` | `/api/v1/graph` | Active NetworkX graph (`nodes`, `edges`, `links`) for visualization. |
+| `GET` | `/api/v1/downstream/{node_id}` | Downstream reachable node IDs via BFS traversal. |
+| `GET` | `/api/v1/impact/{node_id}` | Blast-radius summary for a target node. |
+| `POST` | `/api/v1/traversal` | JSON payload-driven downstream traversal. |
+| `DELETE` | `/api/v1/node/{node_id}` | Cascading node deletion from active graph state. |
+| `POST` | `/api/v1/undo` | Restores previous graph snapshot from undo stack. |
+| `POST` | `/api/v1/reset` | Resets graph back to canonical 19-node baseline. |
+| `GET` | `/api/v1/validation` | Runs baseline or integrity DAG validation (`mode=baseline` or `mode=integrity`). |
+| `GET` | `/api/v1/benchmark/tracing` | Benchmarks downstream BFS traversal latency against 10 ms SLA (`/api/v1/benchmarks` alias). |
+| `POST` | `/api/v1/recovery/recommend` | Generates & ranks OR-Tools recovery options (`/api/v1/recovery/generate` alias). |
+| `GET` | `/api/v1/recovery/{plan_id}` | Retrieves stored recovery plan (`/compare` for side-by-side comparison). |
+| `POST` | `/api/v1/import/upload` | Stages CSV/XLSX upload (`validate`, `preview`, `execute`, `history`, `errors` under `/api/v1/import/*`). |
 
 ---
 
@@ -58,36 +63,34 @@ EPAM-SPRINTS/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                         # FastAPI entrypoint, CORS middleware & unified static export serving
-│   │   ├── api/                            # /api router aggregation & endpoint modules
+│   │   ├── api/v1/                         # Versioned /api/v1 router & endpoints/ modules (+ legacy /api aliases)
+│   │   ├── domain/                         # Domain packages: graph/, validation/, simulation/, recovery/, importing/
 │   │   ├── benchmarks/                     # Graph & traversal benchmark helpers
 │   │   ├── core/                           # Config, constants, domain exceptions
-│   │   ├── data/                           # Loader & calibrated scenario_dataset.json
-│   │   ├── graph/                          # NetworkX builder, operations, BFS traversal
-│   │   ├── models/                         # Domain dataclasses & Pydantic v2 simulation models
+│   │   ├── data/                           # Loader, schema & calibrated scenario_dataset.json
+│   │   ├── models/                         # Domain dataclasses & Pydantic v2 domain models
 │   │   ├── schemas/                        # Request/response Pydantic schemas
-│   │   ├── services/                       # GraphService, SimulationService, ValidationService, BenchmarkService
-│   │   ├── simulation/                     # events, ripple, inventory, stockout, intervention, engine
-│   │   └── validation/                     # DAG acyclicity, node/edge validation & reporting
+│   │   └── services/                       # Graph, Simulation, Recovery, Import, Validation & Benchmark services
 │   ├── reports/                            # Benchmark & validation report outputs
 │   └── tests/
 │       ├── conftest.py                     # Pytest fixtures
-│       ├── test.py                         # Sprint 1 audit script
 │       ├── test_benchmark_8hr.py           # Canonical 8-hour SLA benchmark tests
-│       ├── test_engine.py                  # Standalone Sprint 2 engine verification script
 │       ├── test_simulation_engine.py       # Sprint 2 AC-01..AC-10 engine verification suite
-│       ├── integration/test_api.py         # End-to-end FastAPI integration tests
-│       └── unit/                           # Unit tests (intervention, engine, inventory, stockout, ripple)
+│       ├── fixtures/                       # Canonical JSON test & recovery fixtures
+│       ├── integration/                    # End-to-end FastAPI Sprint 1–3 integration tests
+│       └── unit/                           # Unit tests (graph, simulation, recovery, importing, schemas)
 ├── frontend/
 │   ├── src/
-│   │   ├── AppRoutes.tsx                   # Central route mapping (/, /dashboard, /simulation, /overview, /settings)
-│   │   ├── store.ts                        # Redux Toolkit store & typed hooks
-│   │   ├── app/                            # Next.js App Router shell (layout, globals, providers, page.tsx)
-│   │   └── features/                       # Feature-based modules (dashboard, simulation, settings, shared)
+│   │   ├── AppRoutes.tsx                   # Central route mapping (/, /dashboard, /simulation, /recovery, /import, /overview, /settings)
+│   │   ├── store/index.ts                  # Redux Toolkit store & typed hooks
+│   │   ├── app/                            # Next.js App Router pages
+│   │   ├── features/                       # Feature modules (dashboard, simulation, recovery, importing, settings)
+│   │   └── shared/                         # Shared components/, hooks/, services/api/, types/, utils/
 │   ├── .env.local.example
 │   ├── next.config.ts
 │   └── package.json
-├── docs/                                   # Sprint planning and responsibility docs
-├── scripts/                                # CLI helpers (run_local.py, validate_graph.py, run_benchmarks.py)
+├── docs/                                   # architecture/, sprints/{sprint-2,sprint-3}/, workflows/, reports/, images/, archive/
+├── scripts/                                # CLI helpers (run_local.py, validate_graph.py, run_benchmarks.py, demo_simulation.py)
 ├── Dockerfile                              # Multi-stage build (Node 20 Next.js export + Python 3.11 FastAPI)
 ├── .dockerignore                           # Docker build context exclusions
 ├── render.yaml                             # Single-service Render Docker deployment configuration
@@ -106,7 +109,8 @@ EPAM-SPRINTS/
 ### 1. Start the FastAPI Backend
 
 ```bash
-pip install -r requirements.txt
+# Runtime + dev/test tools
+pip install -e ".[dev]"
 python3 backend/app/main.py
 ```
 
@@ -147,7 +151,8 @@ NEXT_EXPORT=true npm run build
 
 The root [Dockerfile](Dockerfile) and [render.yaml](render.yaml) build and serve both the Next.js frontend and FastAPI backend from **one Render Web Service**:
 
-- **Stage 1 (`node:20-alpine`):** Installs frontend dependencies and exports static UI into `frontend/out/`.
-- **Stage 2 (`python:3.11-slim`):** Installs `requirements.txt`, copies `backend/` and `frontend/out/`, and starts `uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-10000}`.
+- **Stage 1 (`node:20-alpine`):** Exports static UI into `frontend/out/` (`frontend-export` target).
+- **Stage 2/3 (`backend` & `frontend` targets):** Dedicated FastAPI (`5001`) + Next.js (`3000`) images for multi-container Docker Compose (`docker compose up --build`).
+- **Stage 4 (`unified` default target):** Installs runtime `requirements.txt`, copies `backend/` and `frontend/out/`, and starts `uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-10000}` for Render (`render.yaml`).
 - **Health Check Path:** `/health`
 - **Environment Variables:** `ENVIRONMENT=production`

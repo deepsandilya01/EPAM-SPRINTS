@@ -13,28 +13,25 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from backend.app.data.loader import load_scenario_dataset  # noqa: E402
-from backend.app.graph.builder import build_graph  # noqa: E402
+from backend.app.domain.graph.builder import build_graph  # noqa: E402
+from backend.app.domain.simulation.engine import run_disruption_simulation  # noqa: E402
 from backend.app.models.disruption import (  # noqa: E402
     DisruptionEvent,
     DisruptionType,
 )
-from backend.app.simulation.engine import run_disruption_simulation  # noqa: E402
 
 
 def main() -> None:
     print("\n========== RE:FLOW SPRINT 2 ==========")
 
-    # 1. Load actual scenario dataset
     scenario = load_scenario_dataset()
     print("\n[1] Scenario dataset loaded successfully")
 
-    # 2. Construct NetworkX graph using canonical builder
     graph = build_graph(scenario)
     print("[2] Supply chain graph constructed")
     print(f"    Nodes: {graph.number_of_nodes()}")
     print(f"    Edges: {graph.number_of_edges()}")
 
-    # 3. Create 8-hour supplier disruption
     event = DisruptionEvent(
         event_id=str(uuid4()),
         supplier_id="SUP-01",
@@ -48,14 +45,12 @@ def main() -> None:
     print("    Supplier: SUP-01")
     print("    Delay: 8 hours")
 
-    # 4. Execute complete simulation pipeline
     result = run_disruption_simulation(
         event=event,
         graph=graph,
         scenario=scenario,
     )
 
-    # 5. Display results
     print("\n========== SIMULATION RESULTS ==========")
     print("\nStatus:", result["status"])
     print("\nAffected parts:")

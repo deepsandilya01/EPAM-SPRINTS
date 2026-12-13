@@ -19,10 +19,10 @@ import {
   fetchBackendHealthThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
-import { formatDeltaT, formatNumber } from "@/features/shared/utils/format";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
+import { formatDeltaT, formatNumber } from "@/shared/utils/format";
 import { InterventionGauge } from "@/features/simulation/components/InterventionGauge";
 import {
   selectDeltaT,

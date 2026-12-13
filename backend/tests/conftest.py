@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.data.loader import get_data_file_path, load_scenario_dataset
-from backend.app.graph.builder import build_graph
+from backend.app.domain.graph.builder import build_graph
+from backend.app.domain.validation import ValidationPolicy
 from backend.app.main import app
 from backend.app.services.graph_service import GRAPH, UNDO_STACK
-from backend.app.validation import ValidationPolicy
 
 
 class FastAPITestResponseWrapper:

@@ -10,11 +10,11 @@ import {
   resetGraphThunk,
   undoGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
-import type { GraphEdge, GraphNode } from "@/features/shared/types/graph";
-import type { SimulationResponse } from "@/features/shared/types/simulation";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
+import type { GraphEdge, GraphNode } from "@/shared/types/graph";
+import type { SimulationResponse } from "@/shared/types/simulation";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 interface SupplyChainGraphProps {

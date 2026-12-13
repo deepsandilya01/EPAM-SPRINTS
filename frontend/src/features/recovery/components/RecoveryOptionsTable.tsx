@@ -3,13 +3,13 @@
 import { CheckCircle2, ChevronDown, ChevronUp, Info } from "lucide-react";
 import { useState } from "react";
 
-import { Badge, type BadgeTone } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { Badge, type BadgeTone } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import type {
   RankedRecoveryOption,
   RejectedCandidate,
-} from "@/features/shared/types/recovery";
-import { cn, formatNumber } from "@/features/shared/utils/format";
+} from "@/shared/types/recovery";
+import { cn, formatNumber } from "@/shared/utils/format";
 
 interface RecoveryOptionsTableProps {
   options: RankedRecoveryOption[];

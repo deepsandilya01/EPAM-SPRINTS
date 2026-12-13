@@ -1,7 +1,10 @@
 
 """Pydantic contracts for Sprint 3 recovery planning."""
 
+from __future__ import annotations
+
 from enum import Enum
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -37,8 +40,8 @@ class SupplierOption(BaseModel):
     unit_cost: float = Field(ge=0)
 
     express_available: bool = False
-    express_lead_time_hours: float | None = Field(default=None, ge=0)
-    express_unit_cost: float | None = Field(default=None, ge=0)
+    express_lead_time_hours: Optional[float] = Field(default=None, ge=0)
+    express_unit_cost: Optional[float] = Field(default=None, ge=0)
 
 
 class RecoveryRequest(BaseModel):
@@ -46,13 +49,13 @@ class RecoveryRequest(BaseModel):
 
     disruption_id: str
     part_id: str
-    current_supplier_id: str | None = None
+    current_supplier_id: Optional[str] = None
 
     current_hour: float = Field(default=0.0, ge=0)
-    stockout_hour: float | None = Field(default=None, ge=0)
+    stockout_hour: Optional[float] = Field(default=None, ge=0)
 
-    affected_orders: list[RecoveryOrder] = Field(default_factory=list)
-    supplier_options: list[SupplierOption] = Field(default_factory=list)
+    affected_orders: List[RecoveryOrder] = Field(default_factory=list)
+    supplier_options: List[SupplierOption] = Field(default_factory=list)
 
 
 class RecoveryOption(BaseModel):
@@ -61,7 +64,7 @@ class RecoveryOption(BaseModel):
     option_id: str
     supplier_id: str
     transport_mode: str
-    levers: list[RecoveryLever]
+    levers: List[RecoveryLever]
 
     feasible: bool
     status: str
@@ -72,10 +75,10 @@ class RecoveryOption(BaseModel):
     units_fulfilled: int
     total_cost: float
 
-    fulfilled_order_ids: list[str]
-    at_risk_order_ids: list[str]
-    reason_codes: list[str] = Field(default_factory=list)
-    rationale: list[str] = Field(default_factory=list)
+    fulfilled_order_ids: List[str]
+    at_risk_order_ids: List[str]
+    reason_codes: List[str] = Field(default_factory=list)
+    rationale: List[str] = Field(default_factory=list)
 
 
 class RejectedCandidate(BaseModel):
@@ -83,7 +86,7 @@ class RejectedCandidate(BaseModel):
 
     supplier_id: str
     transport_mode: str
-    reason_codes: list[str]
+    reason_codes: List[str]
     message: str
 
 
@@ -93,6 +96,6 @@ class RecoveryResult(BaseModel):
     disruption_id: str
     part_id: str
     status: RecoveryStatus
-    options: list[RecoveryOption] = Field(default_factory=list)
-    rejected_candidates: list[RejectedCandidate] = Field(default_factory=list)
+    options: List[RecoveryOption] = Field(default_factory=list)
+    rejected_candidates: List[RejectedCandidate] = Field(default_factory=list)
     message: str
