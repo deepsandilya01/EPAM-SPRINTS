@@ -32,7 +32,7 @@ class SimulationService:
         self,
         graph: nx.DiGraph | None = None,
         scenario: Dict[str, Any] | None = None,
-        graph_service: Optional["GraphService"] = None,
+        graph_service: Optional[GraphService] = None,
     ) -> None:
         target_gs = graph_service or service_instance
         self._graph = graph or target_gs.get_graph()
