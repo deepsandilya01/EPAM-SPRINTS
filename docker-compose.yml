@@ -69,7 +69,7 @@ services:
       - local-db
     restart: "no"
     environment:
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL before running migrations}
+      DATABASE_URL: ${DATABASE_URL:-}
       ALEMBIC_TARGET: ${ALEMBIC_TARGET:-local}
     command: ["alembic", "upgrade", "head"]
     networks:

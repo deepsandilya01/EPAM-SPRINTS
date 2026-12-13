@@ -1,0 +1,195 @@
+name: PHOTON Production CD
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+concurrency:
+  group: cd-${{ github.event.inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release-gates:
+    name: Pre-Release Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install backend and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "pytest>=8.0.0" "ruff>=0.3.0" "httpx>=0.27.0"
+      - name: Verify lint, migrations, and pytest before release
+        run: |
+          ruff check backend/ scripts/ alembic/
+          alembic heads
+          DATABASE_URL="" pytest -q
+
+  publish-images:
+    name: Build & Push Images to GHCR
+    runs-on: ubuntu-latest
+    needs: [release-gates]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Lowercase repository owner for GHCR tags
+        id: meta
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "owner=${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+      - name: Build and push unified image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: unified
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/reflow-unified:latest
+            ghcr.io/${{ steps.meta.outputs.owner }}/reflow-unified:${{ steps.meta.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: backend
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/reflow-backend:latest
+            ghcr.io/${{ steps.meta.outputs.owner }}/reflow-backend:${{ steps.meta.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: frontend
+          build-args: |
+            BACKEND_INTERNAL_URL=http://backend:5001
+            NEXT_PUBLIC_API_BASE_URL=
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner }}/reflow-frontend:latest
+            ghcr.io/${{ steps.meta.outputs.owner }}/reflow-frontend:${{ steps.meta.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  db-migrate:
+    name: Run Alembic Release Migrations
+    runs-on: ubuntu-latest
+    needs: [release-gates]
+    environment: ${{ github.event.inputs.environment || 'production' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Execute online migration when database secret is configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+          ALEMBIC_TARGET: ${{ vars.ALEMBIC_TARGET || 'local' }}
+        run: |
+          if [ -z "$DATABASE_URL" ] && [ -z "$SUPABASE_DATABASE_URL" ]; then
+            echo "::notice::Neither DATABASE_URL nor SUPABASE_DATABASE_URL secret is configured for this environment; skipping remote Alembic upgrade."
+            exit 0
+          fi
+          pip install -r requirements.txt
+          if [ "$ALEMBIC_TARGET" = "supabase" ]; then
+            alembic -x target=supabase upgrade head
+          else
+            alembic upgrade head
+          fi
+
+  deploy:
+    name: Deploy Application & Verify Health
+    runs-on: ubuntu-latest
+    needs: [publish-images, db-migrate]
+    environment: ${{ github.event.inputs.environment || 'production' }}
+    steps:
+      - name: Trigger Render unified service deploy hook (if configured)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL secret is not set; skipping Render trigger."
+            exit 0
+          fi
+          curl -fsSL -X POST "$RENDER_DEPLOY_HOOK_URL"
+          echo "Triggered Render deployment hook."
+
+      - name: Deploy to VPS over SSH with Docker Compose (if configured)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_DEPLOY_PATH: ${{ vars.VPS_DEPLOY_PATH || '/opt/reflow' }}
+          IMAGE_OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::notice::VPS SSH secrets are not set; skipping VPS rollout."
+            exit 0
+          fi
+          OWNER_LOWER=$(echo "$IMAGE_OWNER" | tr '[:upper:]' '[:lower:]')
+          install -m 700 -d ~/.ssh
+          printf "%s\n" "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" "
+            set -e
+            cd ${VPS_DEPLOY_PATH}
+            git pull --ff-only origin main
+            docker pull ghcr.io/${OWNER_LOWER}/reflow-backend:latest || true
+            docker pull ghcr.io/${OWNER_LOWER}/reflow-frontend:latest || true
+            docker compose up -d --build --remove-orphans
+          "
+          rm -f ~/.ssh/deploy_key
+
+      - name: Verify production health probe (if PRODUCTION_HEALTH_URL is configured)
+        env:
+          PRODUCTION_HEALTH_URL: ${{ vars.PRODUCTION_HEALTH_URL }}
+        run: |
+          if [ -z "$PRODUCTION_HEALTH_URL" ]; then
+            echo "::notice::PRODUCTION_HEALTH_URL variable is not set; skipping remote HTTP verification."
+            exit 0
+          fi
+          for i in $(seq 1 24); do
+            if curl -fsS "${PRODUCTION_HEALTH_URL%/}/api/v1/health/ready"; then
+              echo ""
+              echo "POST_DEPLOY_HEALTH_OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Post-deploy health check failed after 120s."
+          exit 1
