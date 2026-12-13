@@ -188,3 +188,23 @@ def test_build_engine_configures_connect_timeout():
         assert engine.pool._timeout == 30
     finally:
         engine.dispose()
+
+
+def test_import_execute_error_does_not_leak_internal_exceptions(monkeypatch):
+    """HTTP 500 from POST /api/v1/import/{id}/execute must sanitize RuntimeError details."""
+    from backend.app.services.import_service import import_service as global_import_service
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("sensitive internal connection string postgresql://user:pass@host/db")
+
+    monkeypatch.setattr(global_import_service, "execute_import", _boom)
+
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/v1/import/IMP-TEST-500/execute",
+            json={"mode": "UPDATE"},
+        )
+        assert res.status_code == 500
+        body = res.json()
+        assert body.get("error") == "Import execution failed and was rolled back."
+        assert "postgresql://" not in str(body)
