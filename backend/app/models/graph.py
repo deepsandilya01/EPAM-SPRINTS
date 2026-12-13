@@ -31,18 +31,11 @@ class SupplyChainGraph:
 
     def __init__(self, metadata: Optional[Dict[str, Any]] = None) -> None:
         self.metadata: Dict[str, Any] = metadata or {}
-        # Node storage: dictionary mapping node_id -> BaseNode instance
         self._nodes: Dict[str, BaseNode] = {}
-        # Edge storage: list and set of BaseEdge instances
         self._edges: List[BaseEdge] = []
         self._edge_set: Set[BaseEdge] = set()
-        # Adjacency maps for fast O(1) neighbor lookups
         self._adjacency_out: Dict[str, List[BaseEdge]] = {}
         self._adjacency_in: Dict[str, List[BaseEdge]] = {}
-
-    # -------------------------------------------------------------------------
-    # Node Management
-    # -------------------------------------------------------------------------
 
     def add_node(self, node: BaseNode) -> None:
         """
@@ -105,10 +98,6 @@ class SupplyChainGraph:
         """Total number of nodes."""
         return len(self._nodes)
 
-    # -------------------------------------------------------------------------
-    # Edge Management
-    # -------------------------------------------------------------------------
-
     def add_edge(self, edge: BaseEdge, validate_nodes: bool = False) -> None:
         """
         Add a directed edge to the graph.
@@ -169,10 +158,6 @@ class SupplyChainGraph:
         """Total number of directed edges."""
         return len(self._edges)
 
-    # -------------------------------------------------------------------------
-    # Graph Traversal Helpers
-    # -------------------------------------------------------------------------
-
     def get_out_edges(self, node_id: str) -> List[BaseEdge]:
         """Return all outgoing directed edges starting from node_id."""
         return self._adjacency_out.get(node_id, [])
@@ -188,10 +173,6 @@ class SupplyChainGraph:
     def get_predecessors(self, node_id: str) -> List[str]:
         """Return direct upstream source node IDs."""
         return [edge.source for edge in self.get_in_edges(node_id)]
-
-    # -------------------------------------------------------------------------
-    # Serialization and Statistics
-    # -------------------------------------------------------------------------
 
     def summary(self) -> Dict[str, Any]:
         """Generate high-level counts and topological statistics."""

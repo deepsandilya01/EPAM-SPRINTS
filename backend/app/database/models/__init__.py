@@ -1,4 +1,4 @@
-"""Central registry exporting all 14 RE:Flow Sprint 3 SQLAlchemy ORM models."""
+"""Central registry exporting all 14 SQLAlchemy ORM models."""
 
 from __future__ import annotations
 

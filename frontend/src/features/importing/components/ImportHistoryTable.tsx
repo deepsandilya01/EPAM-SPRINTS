@@ -2,14 +2,14 @@
 
 import { Eye, History, RefreshCw, X } from "lucide-react";
 
-import { Badge, type BadgeTone } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
+import { Badge, type BadgeTone } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
 import type {
   ImportErrorsResponse,
   ImportHistoryItem,
   ImportJobStatus,
-} from "@/features/shared/types/importing";
+} from "@/shared/types/importing";
 
 interface ImportHistoryTableProps {
   history: ImportHistoryItem[];
@@ -52,7 +52,7 @@ export function ImportHistoryTable({
     <Card>
       <CardHeader
         title="Step 4 · Import Audit History"
-        subtitle="Execution log from GET /api/import/history (mode, status, row counts, and graph sync)"
+        subtitle="Execution log from GET /api/v1/import/history (mode, status, row counts, and graph sync)"
         action={
           <button
             type="button"

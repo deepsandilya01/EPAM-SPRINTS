@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.validation import (
+from backend.app.domain.validation import (
     BaselineCounts,
     ValidationPolicy,
     validate_networkx_graph,
@@ -108,7 +108,7 @@ def test_post_deletion_graph_passes_integrity_mode(canonical_graph):
     After deleting a node, live graph fails baseline counts (as expected),
     but must pass structural integrity validation.
     """
-    from backend.app.graph.traversal import trace_downstream_with_metrics
+    from backend.app.domain.graph.traversal import trace_downstream_with_metrics
     descendants = trace_downstream_with_metrics(canonical_graph, "PART-05")["downstream_node_ids"]
     to_remove = set(descendants) | {"PART-05"}
     canonical_graph.remove_nodes_from(list(to_remove))

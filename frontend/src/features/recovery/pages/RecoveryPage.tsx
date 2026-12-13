@@ -9,14 +9,18 @@ import { RecoveryOptionsTable } from "@/features/recovery/components/RecoveryOpt
 import {
   clearRecoveryError,
   generateRecoveryPlanThunk,
+  setRecoveryPreviewMode,
   setRecoveryWeightPreset,
   setSelectedRecoveryOption,
   type RecoveryWeightPreset,
 } from "@/features/recovery/slices/recoverySlice";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import type { RecoveryRecommendRequest } from "@/features/shared/types/recovery";
-import type { SimulationResponse } from "@/features/shared/types/simulation";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import type {
+  RecoveryPreviewMode,
+  RecoveryRecommendRequest,
+} from "@/shared/types/recovery";
+import type { SimulationResponse } from "@/shared/types/simulation";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { useAppDispatch, useAppSelector } from "@/store";
 
@@ -36,6 +40,7 @@ function buildRecoveryRequestFromSimulation(
   const weights = WEIGHT_PRESETS[weightPreset];
 
   if (!simulation) {
+    // Supplying supplier_id allows RecoveryService to resolve stockout and alternate supplier context automatically.
     return {
       disruption_id: "BENCHMARK-SUP01-8H",
       supplier_id: "SUP-01",
@@ -71,7 +76,9 @@ export function RecoveryPage() {
     options,
     rejectedCandidates,
     selectedOptionId,
+    previewMode,
     weightPreset,
+    dataSource,
     error,
   } = useAppSelector((state) => state.recovery);
 
@@ -81,20 +88,40 @@ export function RecoveryPage() {
   );
 
   const handleGenerate = useCallback(
-    (presetOverride?: RecoveryWeightPreset) => {
+    (modeOverride?: RecoveryPreviewMode, presetOverride?: RecoveryWeightPreset) => {
+      const targetMode = modeOverride ?? previewMode;
       const targetPreset = presetOverride ?? weightPreset;
-      const req = buildRecoveryRequestFromSimulation(latestSimulation, targetPreset);
-      dispatch(generateRecoveryPlanThunk(req));
+      const baseReq = buildRecoveryRequestFromSimulation(latestSimulation, targetPreset);
+
+      // Omit supplier_id so insufficient-data mode returns INSUFFICIENT_DATA cleanly
+      const req: RecoveryRecommendRequest =
+        targetMode === "mock_insufficient"
+          ? {
+              disruption_id: baseReq.disruption_id,
+              affected_orders: [],
+              supplier_options: [],
+            }
+          : baseReq;
+
+      dispatch(generateRecoveryPlanThunk({ request: req, mode: targetMode }));
     },
-    [dispatch, latestSimulation, weightPreset]
+    [dispatch, latestSimulation, previewMode, weightPreset]
+  );
+
+  const handleModeChange = useCallback(
+    (mode: RecoveryPreviewMode) => {
+      dispatch(setRecoveryPreviewMode(mode));
+      handleGenerate(mode, weightPreset);
+    },
+    [dispatch, handleGenerate, weightPreset]
   );
 
   const handleWeightChange = useCallback(
     (preset: RecoveryWeightPreset) => {
       dispatch(setRecoveryWeightPreset(preset));
-      handleGenerate(preset);
+      handleGenerate(previewMode, preset);
     },
-    [dispatch, handleGenerate]
+    [dispatch, handleGenerate, previewMode]
   );
 
   const displaySupplier =
@@ -114,6 +141,11 @@ export function RecoveryPage() {
           subtitle="Evaluate alternate sourcing, express freight, and order prioritization against hard stockout and deadline constraints."
           action={
             <div className="flex flex-wrap items-center gap-2">
+              {dataSource ? (
+                <Badge tone={dataSource === "live" ? "feasible" : "neutral"}>
+                  {dataSource === "live" ? "Live FastAPI" : "Mock Contract Preview"}
+                </Badge>
+              ) : null}
               {result ? (
                 <Badge tone="neutral">
                   {result.plan_id} · {result.execution_time_ms.toFixed(2)} ms
@@ -155,27 +187,51 @@ export function RecoveryPage() {
             </Badge>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="recovery-weight-preset"
-              className="text-[11px] font-medium text-ink-muted"
-            >
-              Ranking Priority:
-            </label>
-            <select
-              id="recovery-weight-preset"
-              value={weightPreset}
-              onChange={(e) =>
-                handleWeightChange(e.target.value as RecoveryWeightPreset)
-              }
-              className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-            >
-              {Object.entries(WEIGHT_PRESETS).map(([key, cfg]) => (
-                <option key={key} value={key}>
-                  {cfg.label}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="recovery-weight-preset"
+                className="text-[11px] font-medium text-ink-muted"
+              >
+                Ranking Priority:
+              </label>
+              <select
+                id="recovery-weight-preset"
+                value={weightPreset}
+                onChange={(e) =>
+                  handleWeightChange(e.target.value as RecoveryWeightPreset)
+                }
+                className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+              >
+                {Object.entries(WEIGHT_PRESETS).map(([key, cfg]) => (
+                  <option key={key} value={key}>
+                    {cfg.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="recovery-preview-mode"
+                className="text-[11px] font-medium text-ink-muted"
+              >
+                Source:
+              </label>
+              <select
+                id="recovery-preview-mode"
+                value={previewMode}
+                onChange={(e) =>
+                  handleModeChange(e.target.value as RecoveryPreviewMode)
+                }
+                className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+              >
+                <option value="auto">Live FastAPI</option>
+                <option value="mock_feasible">Preview: Feasible (3 Options)</option>
+                <option value="mock_no_feasible">Preview: No Feasible Solution</option>
+                <option value="mock_insufficient">Preview: Insufficient Data</option>
+              </select>
+            </div>
           </div>
         </CardBody>
       </Card>
@@ -183,42 +239,31 @@ export function RecoveryPage() {
       {error ? (
         <div className="flex items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached">
           <span>{error}</span>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => handleGenerate()}
-              className="font-medium underline"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={() => dispatch(clearRecoveryError())}
-              className="font-medium underline"
-            >
-              Dismiss
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => dispatch(clearRecoveryError())}
+            className="font-medium underline"
+          >
+            Dismiss
+          </button>
         </div>
-      ) : (
-        <>
-          <RecoveryComparisonCards
-            status={status}
-            result={result}
-            options={options}
-            selectedOptionId={selectedOptionId}
-            stockoutHour={displayStockout}
-            onRunDefault={() => handleGenerate()}
-          />
+      ) : null}
 
-          <RecoveryOptionsTable
-            options={options}
-            rejectedCandidates={rejectedCandidates}
-            selectedOptionId={selectedOptionId}
-            onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
-          />
-        </>
-      )}
+      <RecoveryComparisonCards
+        status={status}
+        result={result}
+        options={options}
+        selectedOptionId={selectedOptionId}
+        stockoutHour={displayStockout}
+        onRunDefault={() => handleGenerate()}
+      />
+
+      <RecoveryOptionsTable
+        options={options}
+        rejectedCandidates={rejectedCandidates}
+        selectedOptionId={selectedOptionId}
+        onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
+      />
     </div>
   );
 }

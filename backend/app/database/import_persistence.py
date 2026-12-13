@@ -1,4 +1,4 @@
-"""Phase 7: Transactional Replace & Update import persistence for RE:Flow."""
+"""Transactional Replace & Update import persistence for RE:Flow."""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class ImportPersistenceError(ReflowException):
 
 @dataclass(frozen=True)
 class ImportFindingInput:
-    """Sanitized validation warning/error handed over from Aadee/Divyanshu."""
+    """Sanitized validation warning or error passed from import validation."""
 
     entity_type: str
     error_code: str
@@ -114,7 +114,7 @@ class EntityImportCounts:
 
 @dataclass
 class ImportExecutionResult:
-    """Structured result returned to Ansh's API orchestration and Aadee's graph hook."""
+    """Structured result returned to import orchestration and graph refresh callers."""
 
     import_job_id: str
     dataset_scope: str

@@ -32,7 +32,7 @@ import networkx as nx
 import openpyxl
 import pytest
 
-from backend.app.graph.traversal import (
+from backend.app.domain.graph.traversal import (
     bfs_downstream_traversal,
     get_downstream,
     trace_downstream_with_metrics,
@@ -560,10 +560,11 @@ class TestImportApi:
         assert app_client.post(f"/api/import/{import_id}/execute", json={"mode": "DROP"}).status_code == 422
 
     def test_imp_16_update_is_idempotent_upsert(self, app_client):
-        """TC-IMP-16: Re-executing the same job updates (not duplicates) the supplier node."""
-        import_id = _stage_validate(app_client, "suppliers.csv", SUPPLIER_HEADER + b"SUP-31,A,P,3\n")
-        first = app_client.post(f"/api/import/{import_id}/execute", json={"mode": "UPDATE"}).get_json()
-        second = app_client.post(f"/api/import/{import_id}/execute", json={"mode": "UPDATE"}).get_json()
+        """TC-IMP-16: Re-importing the same supplier row updates (not duplicates) the supplier node."""
+        first_id = _stage_validate(app_client, "suppliers.csv", SUPPLIER_HEADER + b"SUP-31,A,P,3\n")
+        first = app_client.post(f"/api/import/{first_id}/execute", json={"mode": "UPDATE"}).get_json()
+        second_id = _stage_validate(app_client, "suppliers.csv", SUPPLIER_HEADER + b"SUP-31,A,P,3\n")
+        second = app_client.post(f"/api/import/{second_id}/execute", json={"mode": "UPDATE"}).get_json()
         assert (first["rows_inserted"], first["rows_updated"]) == (1, 0)
         assert (second["rows_inserted"], second["rows_updated"]) == (0, 1)
         assert second["graph_node_count"] == first["graph_node_count"] == 20
@@ -693,10 +694,10 @@ class TestSystemBehaviour:
         assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
         assert "access-control-allow-origin" not in evil.headers
 
-    def test_sys_04_cors_rejects_put_preflight(self, app_client):
-        """TC-SYS-04: PUT is not an allowed CORS method."""
+    def test_sys_04_cors_rejects_disallowed_preflight(self, app_client):
+        """TC-SYS-04: Disallowed HTTP methods (e.g. TRACE) are rejected on CORS preflight."""
         res = app_client._client.options(
-            "/api/graph", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "PUT"}
+            "/api/graph", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "TRACE"}
         )
         assert res.status_code == 400
 

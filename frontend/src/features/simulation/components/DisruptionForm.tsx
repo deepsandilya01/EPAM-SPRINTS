@@ -9,13 +9,13 @@ import {
   fetchBackendHealthThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import {
   DEFAULT_BENCHMARK_REQUEST,
   SUPPORTED_DISRUPTION_TYPES,
   SUPPORTED_SUPPLIERS,
-} from "@/features/shared/utils/constants";
+} from "@/shared/utils/constants";
 import {
   disruptionFormSchema,
   type DisruptionFormValues,

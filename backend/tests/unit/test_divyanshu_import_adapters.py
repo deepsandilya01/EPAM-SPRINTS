@@ -1,12 +1,12 @@
 """Additional contract tests for Divyanshu's Sprint 3 import adapters (IMP-02..IMP-04)."""
 
-from backend.app.importing.adapters import (
+from backend.app.domain.importing.adapters import (
     to_persistence_payload,
     to_validator_bundle,
     to_validator_sheets,
     validator_entity_key,
 )
-from backend.app.importing.parser import ParsedEntity, ParseResult
+from backend.app.domain.importing.structured_parser import ParsedEntity, ParseResult
 
 
 def _result(records, headers=None):

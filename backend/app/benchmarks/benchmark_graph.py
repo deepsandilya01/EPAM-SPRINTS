@@ -8,7 +8,7 @@ from typing import Any
 
 from backend.app.benchmarks.benchmark_results import BenchmarkResultAggregator
 from backend.app.data.loader import load_scenario_dataset
-from backend.app.graph.builder import build_graph
+from backend.app.domain.graph.builder import build_graph
 
 
 def run_graph_construction_benchmark(

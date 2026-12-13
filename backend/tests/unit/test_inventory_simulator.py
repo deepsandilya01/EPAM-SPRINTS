@@ -1,8 +1,8 @@
-"""Acceptance tests for Sonal's Sprint 2 inventory simulator."""
+"""Acceptance tests for the hourly inventory depletion simulator."""
 
 import pytest
 
-from backend.app.simulation.inventory import simulate_inventory_depletion
+from backend.app.domain.simulation.inventory import simulate_inventory_depletion
 
 
 def test_official_benchmark_stockout_and_timeline():

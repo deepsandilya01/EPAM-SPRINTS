@@ -5,8 +5,18 @@ services:
   - type: web
     name: reflow
     runtime: docker
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
     plan: free
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false

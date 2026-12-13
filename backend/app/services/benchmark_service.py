@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.graph.traversal import trace_downstream_with_metrics
+from backend.app.domain.graph.traversal import trace_downstream_with_metrics
 from backend.app.services.graph_service import GraphService, service_instance
 
 
@@ -42,5 +42,4 @@ class BenchmarkService:
         return run_graph_construction_benchmark(iterations=iterations)
 
 
-# Module-level singleton
 benchmark_service = BenchmarkService()

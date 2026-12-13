@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Provider } from "react-redux";
 
-import { ErrorBoundary } from "@/features/shared/components/ErrorBoundary";
+import { ErrorBoundary } from "@/shared/components/ErrorBoundary";
 import { store } from "@/store";
 
 export function Providers({ children }: { children: ReactNode }) {

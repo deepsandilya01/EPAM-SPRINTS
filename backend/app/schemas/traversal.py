@@ -52,10 +52,6 @@ class TraversalResponseSchema(BaseModel):
     """
     Response schema returned by the graph traversal service.
 
-    Why this exists:
-    Provides a standardized contract for Preetam's BFS algorithm output so that
-    the frontend demo can highlight the impacted blast-radius path in the UI.
-
     Canonical contract example:
     {
       "source_node": "SUP-01",

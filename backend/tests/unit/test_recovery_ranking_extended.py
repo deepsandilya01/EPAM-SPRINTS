@@ -14,7 +14,7 @@ import math
 
 import pytest
 
-from backend.app.recovery.ranking import (
+from backend.app.domain.recovery.ranking import (
     DEFAULT_WEIGHTS,
     compare_recovery_options,
     rank_recovery_options,
@@ -450,7 +450,7 @@ class TestOutputContract:
         import json
         import pathlib
 
-        path = pathlib.Path(__file__).resolve().parents[3] / "sample_recovery_options.json"
+        path = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "sample_recovery_options.json"
         data = json.loads(path.read_text())
         r = compare_recovery_options(data["options"], data.get("weights"))
         assert r["recommended_option_id"] is not None

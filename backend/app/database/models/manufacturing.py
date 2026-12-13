@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import (
     Boolean,
@@ -44,21 +44,21 @@ class Product(TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     label: Mapped[str] = mapped_column(String(255), nullable=False)
-    parts_needed: Mapped[str | None] = mapped_column(Text, nullable=True)
+    parts_needed: Mapped[Optional[str ]] = mapped_column(Text, nullable=True)
 
-    boms: Mapped[list[BOM]] = relationship(
+    boms: Mapped[List[BOM]] = relationship(
         "BOM",
         back_populates="product",
         lazy="select",
         passive_deletes=True,
     )
-    order_lines: Mapped[list[OrderLine]] = relationship(
+    order_lines: Mapped[List[OrderLine]] = relationship(
         "OrderLine",
         back_populates="product",
         lazy="select",
         passive_deletes=True,
     )
-    inventory_records: Mapped[list[Inventory]] = relationship(
+    inventory_records: Mapped[List[Inventory]] = relationship(
         "Inventory",
         back_populates="product",
         lazy="select",
@@ -107,7 +107,7 @@ class BOM(TimestampMixin, Base):
     product: Mapped[Product] = relationship(
         "Product", back_populates="boms", lazy="joined"
     )
-    items: Mapped[list[BOMItem]] = relationship(
+    items: Mapped[List[BOMItem]] = relationship(
         "BOMItem",
         back_populates="bom",
         lazy="selectin",
@@ -171,8 +171,8 @@ class ProductionUnit(TimestampMixin, Base):
         String(64), nullable=False, unique=True, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    location: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    capacity_per_hour: Mapped[float | None] = mapped_column(
+    location: Mapped[Optional[str ]] = mapped_column(String(255), nullable=True)
+    capacity_per_hour: Mapped[Optional[float ]] = mapped_column(
         Float, nullable=True
     )
     is_active: Mapped[bool] = mapped_column(

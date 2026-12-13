@@ -5,20 +5,18 @@ from uuid import uuid4
 import networkx as nx
 
 from backend.app.data.loader import load_scenario_dataset
+from backend.app.domain.simulation.engine import run_disruption_simulation
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
-from backend.app.simulation.engine import run_disruption_simulation
 
 
 def build_graph(scenario):
 
     graph = nx.DiGraph()
 
-    # Load all nodes
     for group in scenario["nodes"].values():
         for node in group:
             graph.add_node(node["id"], **node)
 
-    # Load all relationships
     for group in scenario["edges"].values():
         for edge in group:
             graph.add_edge(
@@ -34,19 +32,16 @@ def main():
 
     print("\n========== RE:FLOW SPRINT 2 ==========")
 
-    # 1. Load actual scenario dataset
     scenario = load_scenario_dataset()
 
     print("\n[1] Scenario dataset loaded successfully")
 
-    # 2. Construct NetworkX graph
     graph = build_graph(scenario)
 
     print("[2] Supply chain graph constructed")
     print(f"    Nodes: {graph.number_of_nodes()}")
     print(f"    Edges: {graph.number_of_edges()}")
 
-    # 3. Create 8-hour supplier disruption
     event = DisruptionEvent(
         event_id=str(uuid4()),
         supplier_id="SUP-01",
@@ -60,14 +55,12 @@ def main():
     print("    Supplier: SUP-01")
     print("    Delay: 8 hours")
 
-    # 4. Execute complete simulation pipeline
     result = run_disruption_simulation(
         event=event,
         graph=graph,
         scenario=scenario
     )
 
-    # 5. Display results
     print("\n========== SIMULATION RESULTS ==========")
 
     print("\nStatus:", result["status"])

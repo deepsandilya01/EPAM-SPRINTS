@@ -1,8 +1,8 @@
 
 """Tests for the OR-Tools recovery optimizer."""
 
+from backend.app.domain.recovery.optimizer import optimize_order_allocation
 from backend.app.models.recovery import RecoveryOrder
-from backend.app.recovery.optimizer import optimize_order_allocation
 
 
 def test_optimizer_respects_capacity():

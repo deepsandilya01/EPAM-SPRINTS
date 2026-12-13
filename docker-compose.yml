@@ -1,0 +1,104 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "5001:5001"
+    environment:
+      ENVIRONMENT: production
+      PORT: 5001
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      DATABASE_URL: ${DATABASE_URL:-}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
+      DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    networks:
+      - reflow-network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+        BACKEND_INTERNAL_URL: http://backend:5001
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+      BACKEND_INTERNAL_URL: http://backend:5001
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    networks:
+      - reflow-network
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    profiles:
+      - migrate
+      - local-db
+    restart: "no"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      ALEMBIC_TARGET: ${ALEMBIC_TARGET:-local}
+    command: ["alembic", "upgrade", "head"]
+    networks:
+      - reflow-network
+
+  postgres:
+    image: postgres:16-alpine
+    profiles:
+      - local-db
+    init: true
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reflow_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-reflow}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reflow} -d ${POSTGRES_DB:-reflow}"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    networks:
+      - reflow-network
+
+networks:
+  reflow-network:
+    driver: bridge
+
+volumes:
+  postgres_data:

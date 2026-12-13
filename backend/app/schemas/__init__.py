@@ -23,20 +23,16 @@ from backend.app.schemas.validation import (
 )
 
 __all__ = [
-    # Disruption Schemas (Sprint 2)
     "DisruptionRequest",
     "SimulationResponse",
-    # Graph Schemas
     "NodeResponseSchema",
     "EdgeResponseSchema",
     "GraphSummarySchema",
     "GraphResponseSchema",
     "GraphFilterParamsSchema",
-    # Traversal Schemas
     "TraversalDirection",
     "TraversalRequestSchema",
     "TraversalResponseSchema",
-    # Validation Schemas
     "ValidationErrorItemSchema",
     "ValidationWarningItemSchema",
     "ValidationRuleResultSchema",

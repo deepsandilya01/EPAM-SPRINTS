@@ -1,4 +1,4 @@
-"""Phase 5: Idempotent JSON-to-PostgreSQL seeder for canonical scenario_dataset.json."""
+"""Idempotent JSON-to-PostgreSQL seeder for canonical scenario_dataset.json."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Unit and integration tests for Sprint 3 Phase 1: PostgreSQL Database Foundation."""
+"""Unit and integration tests for PostgreSQL database foundation and Alembic config."""
 
 from __future__ import annotations
 
@@ -210,7 +210,7 @@ def test_fastapi_existing_health_and_db_health_endpoints(monkeypatch):
 
         # Successful verification -> 200 healthy response
         with patch(
-            "backend.app.api.routes.health.verify_database_connection",
+            "backend.app.api.v1.endpoints.health.verify_database_connection",
             return_value={"connected": True, "dialect": "postgresql", "driver": "psycopg"},
         ):
             db_ok_res = client.get("/api/health/db")

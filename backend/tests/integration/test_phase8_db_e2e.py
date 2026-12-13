@@ -47,7 +47,7 @@ from backend.app.database.repositories import (
     SupplierRepository,
 )
 from backend.app.database.seeds import run_scenario_seed
-from backend.app.graph.builder import build_graph
+from backend.app.domain.graph.builder import build_graph
 from backend.app.main import app as main_app
 from backend.app.services.simulation_service import SimulationService
 

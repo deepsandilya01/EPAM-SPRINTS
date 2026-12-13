@@ -23,21 +23,17 @@ class BaseNode(ABC):
     attributes: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        # Validate that ID is a non-empty string (required for graph node identification)
         if not isinstance(self.id, str) or not self.id.strip():
             raise ModelValidationError("Node ID must be a non-empty string.", field="id")
         self.id = self.id.strip()
 
-        # Convert string tier to enum if string was provided
         if isinstance(self.tier, str) and not isinstance(self.tier, TierType):
             self.tier = TierType.from_str(self.tier)
 
-        # Validate that node has a readable name
         if not isinstance(self.name, str) or not self.name.strip():
             raise ModelValidationError("Node name must be a non-empty string.", field="name")
         self.name = self.name.strip()
 
-        # If human-friendly label was not explicitly provided, default to the node name
         if not self.label:
             self.label = self.name
 
@@ -50,7 +46,6 @@ class BaseNode(ABC):
             "name": self.name,
             "label": self.label,
         }
-        # Include any extra attributes stored in the dictionary
         node_dict.update(self.attributes)
         return node_dict
 
@@ -81,7 +76,6 @@ class SupplierNode(BaseNode):
         self.tier = TierType.SUPPLIER
         super().__post_init__()
 
-        # Pull from attributes dict if not supplied as direct arguments
         if not self.location:
             self.location = self.attributes.get("location", "")
         if self.note is None:
@@ -221,7 +215,6 @@ def create_node(node_data: Dict[str, Any]) -> NodeUnion:
     if not isinstance(node_data, dict):
         raise ModelValidationError(f"Expected dict for node creation, got {type(node_data).__name__}")
 
-    # Step 1: Extract unique node ID (check canonical 'id' first, then tier-specific aliases)
     node_id = (
         node_data.get("id")
         or node_data.get("supplier_id")
@@ -232,7 +225,6 @@ def create_node(node_data: Dict[str, Any]) -> NodeUnion:
     if not node_id:
         raise ModelValidationError("Node data missing required identifier ('id').", field="id")
 
-    # Step 2: Determine node tier from explicit field or node ID prefix
     raw_tier = node_data.get("kind") or node_data.get("tier")
     if raw_tier:
         tier = TierType.from_str(raw_tier)
@@ -247,11 +239,9 @@ def create_node(node_data: Dict[str, Any]) -> NodeUnion:
     else:
         raise ModelValidationError(f"Unable to determine node tier for node ID '{node_id}'.")
 
-    # Step 3: Extract display name and human-readable label
     name = node_data.get("name") or node_data.get("label") or node_id
     label = node_data.get("label") or name
 
-    # Step 4: Collect remaining custom attributes
     standard_keys = {
         "id", "tier", "kind", "name", "label",
         "supplier_id", "part_id", "product_id", "order_id",
@@ -260,7 +250,6 @@ def create_node(node_data: Dict[str, Any]) -> NodeUnion:
     }
     extra_attributes = {k: v for k, v in node_data.items() if k not in standard_keys}
 
-    # Step 5: Instantiate the specific node subclass
     if tier == TierType.SUPPLIER:
         return SupplierNode(
             id=node_id,

@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import pytest
 
+from backend.app.domain.recovery.feasibility import (
+    FeasibilityReasonCode,
+    get_valid_transport_modes,
+    is_alternate_supplier,
+    validate_option_feasibility,
+    validate_solved_option,
+)
 from backend.app.models.recovery import (
     RecoveryLever,
     RecoveryOption,
     RecoveryOrder,
     RecoveryRequest,
     SupplierOption,
-)
-from backend.app.recovery.feasibility import (
-    FeasibilityReasonCode,
-    get_valid_transport_modes,
-    is_alternate_supplier,
-    validate_option_feasibility,
-    validate_solved_option,
 )
 
 

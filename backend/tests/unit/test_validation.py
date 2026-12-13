@@ -6,7 +6,7 @@ import json
 import networkx as nx
 import pytest
 
-from backend.app.validation import (
+from backend.app.domain.validation import (
     AcyclicityPolicy,
     ValidationPolicy,
     format_console_report,

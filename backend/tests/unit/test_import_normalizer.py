@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from backend.app.importing.normalizer import (
+from backend.app.domain.importing.normalizer import (
     NormalizationError,
     normalize_bool,
     normalize_date,
@@ -20,7 +20,7 @@ from backend.app.importing.normalizer import (
     normalize_row,
     normalize_text,
 )
-from backend.app.importing.templates import ENTITY_SPECS
+from backend.app.domain.importing.templates import ENTITY_SPECS
 
 
 @pytest.mark.unit

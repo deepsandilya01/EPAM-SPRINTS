@@ -2,14 +2,14 @@ import {
   ApiClientError,
   axiosInstance,
   extractErrorMessage,
-} from "@/features/shared/services/axiosInstance";
-import type { GraphNode } from "@/features/shared/types/graph";
+} from "@/shared/services/api/axiosInstance";
+import type { GraphNode } from "@/shared/types/graph";
 import type {
   DerivedOrderImpact,
   DisruptionRequest,
   HourlyStockPoint,
   SimulationResponse,
-} from "@/features/shared/types/simulation";
+} from "@/shared/types/simulation";
 
 function assertValidSimulationPayload(data: unknown): SimulationResponse {
   if (!data || typeof data !== "object") {

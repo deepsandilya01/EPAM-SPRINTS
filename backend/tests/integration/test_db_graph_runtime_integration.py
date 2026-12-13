@@ -183,8 +183,8 @@ def test_api_health_and_refresh_endpoint_error_handling(
 ):
     """FastAPI /api/health and /api/graph/refresh report source status and protect graph on DB errors."""
     run_scenario_seed(engine=isolated_db_engine)
-    from backend.app.api.routes import graph as graph_route
-    from backend.app.api.routes import health as health_route
+    from backend.app.api.v1.endpoints import graph as graph_route
+    from backend.app.api.v1.endpoints import health as health_route
 
     test_gs = GraphService(engine=isolated_db_engine)
     monkeypatch.setattr(graph_route, "graph_service", test_gs)
@@ -239,10 +239,9 @@ def test_live_local_postgres_graph_and_simulation_when_configured():
 
     try:
         test_url = get_test_database_url()
+        pg_engine = build_engine(test_url)
     except DatabaseConfigError:
         pytest.skip("TEST_DATABASE_URL is not configured.")
-
-    pg_engine = build_engine(test_url)
     try:
         with pg_engine.connect() as conn:
             conn.execute(text("SELECT 1"))

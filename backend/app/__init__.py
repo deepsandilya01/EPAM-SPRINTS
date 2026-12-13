@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from backend.app.data.loader import _load_raw_data, load_scenario_dataset
-from backend.app.graph.builder import _build_graph, build_graph
-from backend.app.graph.operations import _graph_to_json, _restore, _snapshot
-from backend.app.graph.traversal import _downstream, get_downstream
+from backend.app.domain.graph.builder import _build_graph, build_graph
+from backend.app.domain.graph.operations import _graph_to_json, _restore, _snapshot
+from backend.app.domain.graph.traversal import _downstream, get_downstream
 from backend.app.services.graph_service import (
     HISTORY,
     RAW,

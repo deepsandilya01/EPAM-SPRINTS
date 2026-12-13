@@ -1,4 +1,4 @@
-"""RE:Flow Sprint 3 Phase 1 — PostgreSQL / SQLAlchemy 2.x Database Foundation."""
+"""PostgreSQL and SQLAlchemy 2.x database foundation."""
 
 from __future__ import annotations
 

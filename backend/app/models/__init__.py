@@ -32,7 +32,6 @@ from backend.app.models.stockout import (
 )
 
 __all__ = [
-    # Nodes
     "BaseNode",
     "SupplierNode",
     "BOMPartNode",
@@ -40,16 +39,13 @@ __all__ = [
     "CustomerOrderNode",
     "NodeUnion",
     "create_node",
-    # Edges
     "BaseEdge",
     "SuppliesEdge",
     "UsedInEdge",
     "FulfillsEdge",
     "EdgeUnion",
     "create_edge",
-    # Graph
     "SupplyChainGraph",
-    # Sprint 2 Disruption Models
     "DisruptionType",
     "DisruptionEvent",
     "RippleImpactSummary",

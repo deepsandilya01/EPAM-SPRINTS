@@ -46,9 +46,6 @@ build/
 scratch/
 .system_generated/
 
-# Sprint 3 Phase 1 documentation folder
-soumya/
-
 # Private environment overrides & credentials
 .env.*
 !.env.example

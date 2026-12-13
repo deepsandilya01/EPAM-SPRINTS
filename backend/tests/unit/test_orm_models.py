@@ -1,4 +1,4 @@
-"""Unit tests for Sprint 3 Phase 2/3: SQLAlchemy 2.x ORM models, constraints, and relationships."""
+"""Unit tests for SQLAlchemy 2.x ORM models, constraints, and relationships."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def sqlite_db():
 
 
 def test_all_14_baseline_tables_registered_in_metadata():
-    """Centralized Base.metadata must register all 14 approved Sprint 3 tables."""
+    """Centralized Base.metadata must register all 14 supply-chain tables."""
     assert orm_models is not None
     registered = set(Base.metadata.tables.keys())
     assert EXPECTED_TABLES.issubset(registered)

@@ -1,6 +1,6 @@
 """IMP-05 / IMP-06 — field, uniqueness, FK, cross-file validation; blocking-vs-warning and preview counts.
 
-Exercises ``backend.app.importing.validator`` directly (pure functions, no DB, no graph)
+Exercises ``backend.app.domain.importing.validator`` directly (pure functions, no DB, no graph)
 plus the service-level contract that blocking errors gate execution.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.importing.validator import (
+from backend.app.domain.importing.validator import (
     build_preview_summary,
     extract_record_key,
     validate_import_sheets,

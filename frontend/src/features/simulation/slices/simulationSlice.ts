@@ -1,12 +1,12 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { ApiClientError } from "@/features/shared/services/axiosInstance";
+import { ApiClientError } from "@/shared/services/api/axiosInstance";
 import type {
   DisruptionRequest,
   DisruptionType,
   SimulationResponse,
-} from "@/features/shared/types/simulation";
-import { TIMELINE_MAX_HOUR, TIMELINE_MIN_HOUR } from "@/features/shared/utils/constants";
+} from "@/shared/types/simulation";
+import { TIMELINE_MAX_HOUR, TIMELINE_MIN_HOUR } from "@/shared/utils/constants";
 import { simulationApi } from "@/features/simulation/services/simulationApi";
 
 export type SimulationExecutionState =

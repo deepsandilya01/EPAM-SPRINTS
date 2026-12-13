@@ -1,8 +1,8 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
 import { dashboardApi } from "@/features/dashboard/services/dashboardApi";
-import { ApiClientError } from "@/features/shared/services/axiosInstance";
-import type { GraphEdge, GraphNode, HealthResponse } from "@/features/shared/types/graph";
+import { ApiClientError } from "@/shared/services/api/axiosInstance";
+import type { GraphEdge, GraphNode, HealthResponse } from "@/shared/types/graph";
 
 export type BackendConnectionStatus = "checking" | "connected" | "disconnected";
 
