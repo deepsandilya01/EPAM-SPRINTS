@@ -1,18 +1,5 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/services/recovery_service.py
-
-Primary Owner: Ansh
-Role: Backend API Development & Service Orchestration Lead
-
-Purpose:
-Service orchestration layer connecting:
-  - SimulationService (Sprint 2 stockout & breached orders context)
-  - GraphService (active NetworkX supply chain topology)
-  - domain.recovery.engine.RecoveryEngine (OR-Tools candidate generator)
-  - Optional domain.recovery.feasibility & domain.recovery.ranking modules
-Supports plan storage & comparison retrieval for /api/recovery/* endpoints.
+"""Service orchestration connecting simulation context, active graph topology,
+OR-Tools recovery optimization, feasibility rules, ranking, and plan storage.
 """
 
 from __future__ import annotations
@@ -80,7 +67,7 @@ def _fallback_allocate_orders(
 
 
 def _generate_with_fallback(engine_req: RecoveryRequest) -> RecoveryResult:
-    """Invoke Mishti's RecoveryEngine, falling back only if ortools is missing in runtime."""
+    """Invoke RecoveryEngine, falling back only if ortools is missing in runtime."""
     try:
         from backend.app.domain.recovery.engine import RecoveryEngine
 

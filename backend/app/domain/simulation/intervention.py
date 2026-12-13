@@ -1,4 +1,4 @@
-"""Sprint 2 Feature 5: Intervention Window Calculator."""
+"""Intervention window (ΔT) calculator."""
 
 from backend.app.models.intervention import InterventionWindowResult
 from backend.app.models.stockout import StockoutPredictionResult
@@ -11,15 +11,13 @@ def calculate_intervention_window(
 ) -> InterventionWindowResult:
     """Calculate ΔT = T_stockout - T_current - t_recovery_lead_time.
 
-    Status rules from the Team Photon Sprint 2 responsibilities:
+    Status rules:
     - ΔT > 0: FEASIBLE
     - ΔT == 0: CRITICAL
     - ΔT < 0: BREACHED
 
-    The calculator consumes Anushka's StockoutPredictionResult and copies
-    its breached order IDs. It does not recalculate order impact or choose a
-    supplier; the selected supplier's recovery lead time is supplied by the
-    caller (default 5.0 hours for the official benchmark).
+    Consumes StockoutPredictionResult and preserves its breached order IDs;
+    recovery lead time is supplied by the caller (default 5.0 hours).
     """
     t_stockout = stockout_result.stockout_hour
 

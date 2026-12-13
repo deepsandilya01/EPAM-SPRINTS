@@ -1,4 +1,4 @@
-"""Unit tests for Aadee's independent Sprint 3 validation and graph refresh modules."""
+"""Unit tests for import sheet validation and atomic graph refresh."""
 
 from __future__ import annotations
 

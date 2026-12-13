@@ -1,28 +1,14 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/api/v1/endpoints/imports.py
-
-Primary Owner: Ansh
-Role: Backend API Development & Service Orchestration Lead
-
-Purpose:
-FastAPI endpoints for CSV / XLSX supply-chain data import:
-  - POST /api/import/upload
-  - POST /api/import/validate
-  - GET  /api/import/history
-  - GET  /api/import/{id}/preview
-  - POST /api/import/{id}/execute
-  - GET  /api/import/{id}/errors
-"""
+"""FastAPI endpoints for CSV and XLSX supply-chain data imports."""
 
 from __future__ import annotations
 
 import logging
+import pathlib
 from typing import Optional
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, Query, UploadFile, status
 
+from backend.app.domain.importing.parser import MAX_UPLOAD_BYTES
 from backend.app.schemas.importing import (
     ImportErrorsResponse,
     ImportExecuteRequest,
@@ -53,12 +39,28 @@ async def api_upload_import(
 ):
     """Upload and parse a CSV or XLSX file into a staged import job."""
     try:
-        raw_bytes = await file.read()
+        chunks: list[bytes] = []
+        total_read = 0
+        while True:
+            chunk = await file.read(65536)
+            if not chunk:
+                break
+            total_read += len(chunk)
+            if total_read > MAX_UPLOAD_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File exceeds maximum allowed size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+                )
+            chunks.append(chunk)
+        raw_bytes = b"".join(chunks)
+        safe_filename = pathlib.PurePosixPath((file.filename or "").replace("\\", "/")).name.strip()
         return import_service.upload_file(
-            filename=file.filename or "",
+            filename=safe_filename,
             raw_bytes=raw_bytes,
             entity_type=entity_type,
         )
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:

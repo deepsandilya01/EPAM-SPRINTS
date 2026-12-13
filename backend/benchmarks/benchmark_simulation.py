@@ -1,15 +1,5 @@
-"""
-Project: RE:Flow
-Sprint: 2
-File: backend/benchmarks/benchmark_simulation.py
-
-Primary Owner: Shanu (Feature 11 — Performance SLA Benchmarking)
-Role: Performance Engineering & Latency Verification Specialist
-
-Purpose:
-Execute a 1,000-iteration latency benchmark of the full 5-stage disruption
-simulation pipeline (`run_disruption_simulation`) and statistically prove
-that end-to-end execution remains well below the 25.0 ms SLA target.
+"""Executes a 1,000-iteration latency benchmark of the 5-stage disruption simulation pipeline
+to verify end-to-end execution remains below the 25.0 ms SLA target.
 
 Outputs:
 - Console statistical SLA summary table

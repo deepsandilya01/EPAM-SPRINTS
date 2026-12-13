@@ -1,14 +1,4 @@
-"""
-Sprint: 3
-File: backend/app/models/importing.py
-
-Primary Owner: Aadee
-Role: Data Validation & NetworkX Graph Integration
-
-Purpose:
-Domain-level Pydantic models for Sprint 3 CSV/XLSX import validation,
-preview summaries, and post-commit execution results.
-"""
+"""Domain Pydantic models for CSV/XLSX import validation, previews, and execution results."""
 
 from __future__ import annotations
 

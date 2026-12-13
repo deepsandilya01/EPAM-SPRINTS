@@ -1,4 +1,4 @@
-"""Authoritative domain packages for Team PHOTON (RE:Flow)."""
+"""Domain packages for RE:Flow graph, validation, simulation, recovery, and importing."""
 
 from __future__ import annotations
 

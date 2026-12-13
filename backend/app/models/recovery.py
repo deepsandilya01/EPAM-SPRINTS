@@ -1,5 +1,5 @@
 
-"""Pydantic contracts for Sprint 3 recovery planning."""
+"""Pydantic domain models for recovery planning."""
 
 from __future__ import annotations
 

@@ -55,12 +55,13 @@ export function SettingsPage() {
                 htmlFor="api-base-url"
                 className="mb-1.5 block text-xs font-medium text-ink"
               >
-                API Base URL (Default from NEXT_PUBLIC_API_BASE_URL: {API_BASE_URL})
+                API Base URL (Default from NEXT_PUBLIC_API_BASE_URL:{" "}
+                {API_BASE_URL || "same-origin proxy"})
               </label>
               <input
                 id="api-base-url"
-                type="url"
-                required
+                type="text"
+                placeholder="Leave blank for same-origin (/api/v1) or enter http(s)://host:port"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
                 className="w-full rounded-sm border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-carbon-950 focus:outline-none focus:ring-1 focus:ring-carbon-950"

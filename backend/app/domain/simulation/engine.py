@@ -1,37 +1,5 @@
-"""
-Project: RE:Flow
-Sprint: 2
-File: backend/app/domain/simulation/engine.py
-
-Primary Owner: Ansh
-Role: Engine Pipeline Architect & Technical Integration Lead
-
-Purpose:
-Orchestrated disruption simulation pipeline that chains all 5 team member
-modules into a single end-to-end execution:
-  events (Divyanshu) → ripple (Aadee) → inventory (Sonal)
-  → stockout (Anushka) → intervention (Mishti)
-
-Responsibilities:
-- Accept a DisruptionEvent and produce the complete simulation result.
-- Reuse a *read-only* copy of the Sprint 1 graph (never mutate).
-- Complete full pipeline execution in < 25 ms.
-- Extract part-level stock/consumption from the scenario dataset.
-- Select the critical (first-to-stockout) part for inventory simulation.
-- Return all five outputs: event, impact, depletion timeline, stockout, intervention.
-
-Dependencies:
-- Divyanshu: DisruptionEvent model  (backend/app/models/disruption.py)
-- Aadee:     propagate_ripple_effect (backend/app/domain/simulation/ripple.py)
-- Sonal:     simulate_inventory_depletion (backend/app/domain/simulation/inventory.py)
-- Anushka:   predict_stockout_and_orders  (backend/app/domain/simulation/stockout.py)
-- Mishti:    compute_intervention_window  (backend/app/domain/simulation/intervention.py)
-- Kanak:     scenario_dataset.json        (backend/app/data/datasets/)
-
-Deliverables:
-- run_disruption_simulation() returning complete SimulationResult.
-- Pipeline latency < 25 ms on the benchmark scenario.
-- Sprint 1 graph never mutated.
+"""Orchestrated disruption simulation pipeline joining event validation, ripple propagation,
+inventory depletion, stockout prediction, and intervention-window calculation.
 """
 
 from __future__ import annotations
@@ -164,18 +132,18 @@ def run_disruption_simulation(
 
     Stages
     ------
-    1. **Ripple propagation** (Aadee) — BFS downstream from disrupted supplier
-    2. **Inventory depletion** (Sonal) — hourly stock curve for critical part
-    3. **Stockout prediction** (Anushka) — breached customer orders
-    4. **Intervention window** (Mishti) — ΔT feasibility calculation
+    1. **Ripple propagation** — BFS downstream from disrupted supplier
+    2. **Inventory depletion** — hourly stock curve for critical part
+    3. **Stockout prediction** — breached customer orders
+    4. **Intervention window** — ΔT feasibility calculation
     5. **Result assembly** — unified JSON payload with timing metrics
 
     Parameters
     ----------
     event : DisruptionEvent
-        The disruption to simulate (created by Divyanshu's events.py).
+        Validated disruption event payload.
     graph : nx.DiGraph
-        **Read-only** Sprint 1 graph. The function never mutates it.
+        Read-only supply chain graph; never mutated by simulation runs.
     scenario : dict
         Full scenario dataset (from loader.py) containing node metadata
         with stock levels, consumption rates, and order deadlines.

@@ -1,14 +1,5 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/domain/importing/validator.py
-
-Primary Owner: Aadee
-Role: Data Validation & NetworkX Graph Integration (IMP-05)
-
-Purpose:
-Validates normalized supply-chain import sheets across field, uniqueness,
-relationship (foreign-key), cross-file, DAG acyclicity, and business-rule checks,
+"""Validates normalized supply-chain import sheets across field, uniqueness,
+relationship, cross-file, DAG acyclicity, and business-rule checks,
 distinguishing blocking errors from non-blocking warnings.
 """
 

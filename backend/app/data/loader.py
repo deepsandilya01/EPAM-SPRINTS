@@ -105,7 +105,7 @@ def get_recovery_orders(
     nodes = data.get("nodes", {})
     edges = data.get("edges", {})
 
-    # [SPRINT 3 ADDITION - KANAK] Map product_id -> required part quantity from USED_IN edges
+    # Map product_id -> required part quantity from USED_IN edges
     part_per_product: dict[str, int] = {
         edge["target"]: int(edge.get("quantity_per_unit", 1))
         for edge in edges.get("used_in", [])

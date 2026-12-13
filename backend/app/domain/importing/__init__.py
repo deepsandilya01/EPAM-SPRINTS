@@ -1,4 +1,4 @@
-"""Sprint 3 CSV/XLSX import parsing and validation package."""
+"""CSV and XLSX import parsing and validation package."""
 
 from backend.app.domain.importing.parser import parse_import_bytes
 from backend.app.domain.importing.validator import (

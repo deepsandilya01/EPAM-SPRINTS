@@ -1,10 +1,4 @@
-"""
-Official 8-Hour Disruption Benchmark End-to-End Integration Verification Suite
-Role: QA Automation & Acceptance Verification Lead (Soumya)
-Project: RE:Flow — Team Photon
-
-Purpose:
-End-to-end integration verification of the canonical 8-hour supplier disruption scenario:
+"""End-to-end integration verification of the canonical 8-hour supplier disruption scenario:
   - Supplier: SUP-01 with 8.0-hour delay
   - Critical part: PART-05 (10.0 units initial stock, 1.25 units/hr burn -> stocks out at 8.0h)
   - Recovery lead time: 5.0 hours (recovery threshold = 8.0 + 5.0 = 13.0h)
@@ -33,9 +27,7 @@ from backend.app.main import app
 from backend.app.models.disruption import DisruptionType
 from backend.app.services.simulation_service import simulation_service
 
-# ---------------------------------------------------------------------------
 # Fixtures
-# ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def benchmark_dataset():
@@ -56,9 +48,7 @@ def test_client():
         yield client
 
 
-# ===========================================================================
 # 1. Pipeline Handshake Integration Test
-# ===========================================================================
 
 def test_benchmark_data_handshake_across_all_five_stages(pristine_graph, benchmark_dataset):
     """
@@ -134,9 +124,7 @@ def test_benchmark_data_handshake_across_all_five_stages(pristine_graph, benchma
     assert set(intervention.affected_order_ids) == {"ORD-01", "ORD-02"}
 
 
-# ===========================================================================
 # 2. Engine Orchestration & Graph Immutability Integration Test
-# ===========================================================================
 
 def test_benchmark_full_engine_pipeline_and_graph_immutability(pristine_graph, benchmark_dataset):
     """
@@ -180,9 +168,7 @@ def test_benchmark_full_engine_pipeline_and_graph_immutability(pristine_graph, b
     assert result["intervention"]["is_feasible"] is True
 
 
-# ===========================================================================
 # 3. Service Layer and API Endpoints Benchmark Consistency
-# ===========================================================================
 
 def test_benchmark_service_and_api_consistency(test_client):
     """
@@ -228,9 +214,7 @@ def test_benchmark_service_and_api_consistency(test_client):
     assert get_data["critical_part"]["part_id"] == post_data["critical_part"]["part_id"]
 
 
-# ===========================================================================
 # 4. Negative & Contrast Verification (Different Supplier Isolation)
-# ===========================================================================
 
 def test_supplier_isolation_and_distinct_impact_profiles(pristine_graph, benchmark_dataset):
     """

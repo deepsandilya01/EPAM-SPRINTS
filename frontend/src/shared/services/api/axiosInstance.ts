@@ -145,7 +145,6 @@ axiosInstance.interceptors.request.use((config) => {
 
 export function setApiBaseUrl(url: string): void {
   const sanitized = url.trim().replace(/\/+$/, "");
-  if (!sanitized) return;
   customBaseUrl = sanitized;
   axiosInstance.defaults.baseURL = sanitized;
 }

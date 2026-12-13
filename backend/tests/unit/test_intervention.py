@@ -1,13 +1,11 @@
-"""Feature 5 tests using Pydantic models matching Anushka's contract."""
+"""Intervention-window calculator unit tests."""
 
 import sys
 import types
 
 from pydantic import BaseModel
 
-# The integration package intentionally does not ship Anushka's file.
-# Provide its documented Pydantic interface only when running this isolated
-# Feature 5 test suite; the real project module takes precedence if present.
+# Provide fallback StockoutPredictionResult interface when running isolated from main package.
 try:
     from backend.app.models.stockout import StockoutPredictionResult  # noqa: F401
 except ModuleNotFoundError:

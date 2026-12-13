@@ -1,19 +1,6 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/services/import_service.py
-
-Primary Owner: Ansh
-Role: Backend API Development & Service Orchestration Lead
-
-Purpose:
-Orchestrates the end-to-end Sprint 3 CSV / XLSX import pipeline:
-  1. File staging & template parsing (CSV stdlib + XLSX openpyxl, or Team 1 parser if present)
-  2. Field, uniqueness, relationship, and cross-file validation (blocking vs warnings)
-  3. Impact preview (inserts, updates, scoped replace deletes)
-  4. Transactional Replace / Update commit (with rollback on error & explicit Replace confirmation)
-  5. Audit history & error retrieval
-  6. Post-commit NetworkX graph refresh (never mutating graph on failed or uncommitted imports)
+"""Orchestrates CSV and XLSX supply-chain data imports:
+staging, validation, impact preview, transactional Replace/Update persistence,
+audit history, and post-commit NetworkX graph refresh.
 """
 
 from __future__ import annotations
@@ -21,13 +8,26 @@ from __future__ import annotations
 import copy
 import importlib
 import logging
+import pathlib
 import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend.app.core.config import get_database_url
 from backend.app.data.loader import load_scenario_dataset
+from backend.app.database.connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+)
+from backend.app.database.import_persistence import (
+    ImportDatasetPayload,
+    ImportFindingInput,
+    execute_transactional_import,
+)
+from backend.app.database.repositories.importing import ImportAuditRepository
+from backend.app.database.session import session_scope
 from backend.app.domain.graph.builder import build_graph
 from backend.app.domain.importing.parser import (
     MAX_UPLOAD_BYTES,
@@ -92,6 +92,7 @@ class _StagedImportRecord:
     rows_updated: int = 0
     rows_deleted: int = 0
     graph_refreshed: bool = False
+    db_job_id: Optional[str] = None
     message: str = ""
 
 
@@ -107,13 +108,16 @@ class ImportService:
         self._initialized_store = False
 
     def _ensure_store_initialized(self) -> None:
-        """Seed initial committed entity store lazily from the canonical Sprint 2 dataset."""
+        """Seed initial committed entity store lazily from active GraphService (PostgreSQL or JSON)."""
         if self._initialized_store:
             return
         try:
-            scenario = load_scenario_dataset()
+            scenario = self._graph_service.get_scenario_data()
         except Exception:
-            scenario = {}
+            try:
+                scenario = load_scenario_dataset()
+            except Exception:
+                scenario = {}
 
         store: Dict[str, Dict[str, Dict[str, Any]]] = {
             "suppliers": {},
@@ -169,6 +173,7 @@ class ImportService:
         entity_type: Optional[str] = None,
     ) -> ImportUploadResponse:
         """Stage and parse an uploaded CSV or XLSX file without modifying active DB or graph state."""
+        filename = pathlib.PurePosixPath(filename.replace("\\", "/")).name.strip()
         if not filename:
             raise ValueError("Uploaded file must include a valid filename.")
 
@@ -677,10 +682,12 @@ class ImportService:
                             bucket[key] = clean_row
                             rows_inserted += 1
 
-                self._persist_to_db_if_configured(record, payload, self._committed_store)
+                db_persisted = self._persist_to_db_if_configured(record, payload, self._committed_store)
 
                 # Refresh NetworkX graph ONLY after transaction commits cleanly (IMP-11)
-                graph_refreshed, node_count, edge_count = self._refresh_graph_after_commit()
+                graph_refreshed, node_count, edge_count = self._refresh_graph_after_commit(
+                    data_source="postgresql" if db_persisted else "in_memory_import"
+                )
 
                 record.mode = payload.mode
                 record.status = ImportJobStatus.COMMITTED
@@ -764,21 +771,210 @@ class ImportService:
                 rec[field_name] = to_float(rec[field_name])
         return rec
 
+    def build_database_import_payload(
+        self,
+        sheets: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    ) -> ImportDatasetPayload:
+        """Map canonical import sheets onto PostgreSQL ``ImportDatasetPayload`` table keys."""
+        source = sheets or {
+            entity: list(bucket.values())
+            for entity, bucket in self._committed_store.items()
+        }
+        suppliers = [
+            {**row, "supplier_code": row.get("supplier_code") or row.get("supplier_id") or row.get("id")}
+            for row in source.get("suppliers", [])
+        ]
+        materials_src = source.get("parts") or source.get("materials") or []
+        materials = [
+            {**row, "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("id")}
+            for row in materials_src
+        ]
+        supplies_src = source.get("supplies") or source.get("supplier_materials") or []
+        supplier_materials = [
+            {
+                **row,
+                "supplier_code": row.get("supplier_code") or row.get("supplier_id") or row.get("from_supplier") or row.get("source"),
+                "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("to_part") or row.get("target"),
+            }
+            for row in supplies_src
+        ]
+        products = [
+            {**row, "product_code": row.get("product_code") or row.get("product_id") or row.get("id")}
+            for row in source.get("products", [])
+        ]
+        bom_rows = (
+            source.get("bom")
+            or source.get("bom_items")
+            or source.get("used_in")
+            or []
+        )
+        explicit_boms = source.get("boms") or []
+        bom_by_product: Dict[str, str] = {}
+        boms: List[Dict[str, Any]] = []
+        for row in explicit_boms:
+            prod_code = str(row.get("product_code") or row.get("product_id") or "").strip()
+            bom_code = str(row.get("bom_code") or (f"BOM-{prod_code}-V1" if prod_code else "")).strip()
+            if prod_code and bom_code:
+                bom_by_product[prod_code] = bom_code
+                boms.append({**row, "bom_code": bom_code, "product_code": prod_code})
+
+        bom_items: List[Dict[str, Any]] = []
+        for row in bom_rows:
+            prod_code = str(row.get("product_code") or row.get("product_id") or row.get("to_product") or "").strip()
+            mat_code = str(row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("from_part") or "").strip()
+            if not (prod_code and mat_code):
+                continue
+            bom_code = str(row.get("bom_code") or bom_by_product.get(prod_code) or f"BOM-{prod_code}-V1").strip()
+            if prod_code not in bom_by_product:
+                bom_by_product[prod_code] = bom_code
+                boms.append({"bom_code": bom_code, "product_code": prod_code, "version": str(row.get("version") or "v1"), "is_active": True})
+            bom_items.append({"bom_code": bom_code, "material_code": mat_code, "quantity_per_unit": int(row.get("quantity_per_unit") or 1)})
+
+        customers = [
+            {**row, "customer_code": row.get("customer_code") or row.get("customer_id") or row.get("id")}
+            for row in source.get("customers", [])
+        ]
+        warehouses = [
+            {**row, "warehouse_code": row.get("warehouse_code") or row.get("warehouse_id") or row.get("id")}
+            for row in source.get("warehouses", [])
+        ]
+        production_units = [
+            {**row, "unit_code": row.get("unit_code") or row.get("unit_id") or row.get("production_unit_id") or row.get("id")}
+            for row in source.get("production_units", [])
+        ]
+        orders = [
+            {**row, "order_code": row.get("order_code") or row.get("order_id") or row.get("id")}
+            for row in source.get("orders", [])
+        ]
+        order_lines = [
+            {
+                **row,
+                "order_line_code": row.get("order_line_code") or row.get("order_line_id") or row.get("id"),
+                "order_code": row.get("order_code") or row.get("order_id"),
+                "product_code": row.get("product_code") or row.get("product_id"),
+            }
+            for row in source.get("order_lines", [])
+        ]
+        inventory = [
+            {
+                **row,
+                "warehouse_code": row.get("warehouse_code") or row.get("warehouse_id"),
+                "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id"),
+                "product_code": row.get("product_code") or row.get("product_id"),
+            }
+            for row in source.get("inventory", [])
+        ]
+        return ImportDatasetPayload(
+            suppliers=suppliers,
+            materials=materials,
+            supplier_materials=supplier_materials,
+            products=products,
+            boms=boms,
+            bom_items=bom_items,
+            warehouses=warehouses,
+            inventory=inventory,
+            customers=customers,
+            orders=orders,
+            order_lines=order_lines,
+            production_units=production_units,
+        )
+
+    def _resolve_database_scope(self, payload: ImportExecuteRequest) -> str:
+        """Map API replace_scope entries onto supported PostgreSQL dataset_scope names."""
+        if payload.mode == ImportMode.UPDATE or not payload.replace_scope:
+            return "full_dataset"
+
+        scope_aliases = {
+            "all": "full_dataset",
+            "full_dataset": "full_dataset",
+            "parts": "materials",
+            "materials": "materials",
+            "bom": "boms",
+            "boms": "boms",
+            "bom_items": "boms",
+            "used_in": "boms",
+            "supplies": "supplier_materials",
+            "supplier_materials": "supplier_materials",
+        }
+        mapped = {
+            scope_aliases.get(s.strip().lower(), s.strip().lower())
+            for s in payload.replace_scope
+            if s.strip()
+        }
+        if "full_dataset" in mapped or len(mapped) != 1:
+            return "full_dataset"
+        candidate = next(iter(mapped))
+        valid_scopes = {
+            "suppliers",
+            "materials",
+            "supplier_materials",
+            "products",
+            "boms",
+            "warehouses",
+            "inventory",
+            "customers",
+            "orders",
+            "order_lines",
+            "production_units",
+        }
+        return candidate if candidate in valid_scopes else "full_dataset"
+
     def _persist_to_db_if_configured(
         self,
         record: _StagedImportRecord,
         payload: ImportExecuteRequest,
         store: Dict[str, Dict[str, Dict[str, Any]]],
-    ) -> None:
-        """Hook preserved for optional external engine injection; no external DB is configured on this branch."""
-        return
+    ) -> bool:
+        """Persist committed import records to PostgreSQL when database is configured.
 
-    def _refresh_graph_after_commit(self) -> Tuple[bool, int, int]:
+        Returns True when committed to PostgreSQL, False when running in JSON/in-memory mode.
+        Raises RuntimeError if PostgreSQL execution rolls back so caller rolls back cleanly.
+        """
+        if self._db_engine is None and not get_database_url():
+            return False
+
+        db_payload = self.build_database_import_payload(record.parsed_sheets)
+        db_payload.warnings = [
+            ImportFindingInput(
+                entity_type=w.entity_type or w.sheet_name or "import",
+                error_code=w.code,
+                message=w.message,
+                severity="warning",
+                row_number=w.row_number,
+                business_key=w.entity_id,
+                field_name=w.field,
+            )
+            for w in record.warnings
+        ]
+        db_result = execute_transactional_import(
+            payload=db_payload,
+            dataset_scope=self._resolve_database_scope(payload),
+            import_mode=payload.mode.value.lower(),
+            confirm_replace=payload.confirm_replace,
+            source_filename=record.filename,
+            file_format=record.file_type,
+            engine=self._db_engine,
+        )
+        if not db_result.committed:
+            raise RuntimeError(
+                db_result.error_message or "PostgreSQL import transaction failed and was rolled back."
+            )
+        record.db_job_id = db_result.import_job_id
+        return True
+
+    def _refresh_graph_after_commit(
+        self,
+        *,
+        data_source: str = "in_memory_import",
+    ) -> Tuple[bool, int, int]:
         """Rebuild and swap the active NetworkX graph and simulation scenario from committed data only."""
         raw_payload = self._build_raw_graph_dict()
 
         if hasattr(self._graph_service, "refresh_from_committed_data"):
-            self._graph_service.refresh_from_committed_data(raw_payload)  # type: ignore[attr-defined]
+            self._graph_service.refresh_from_committed_data(  # type: ignore[attr-defined]
+                raw_payload,
+                data_source=data_source,
+            )
             g = self._graph_service.get_graph()
             if self._graph_service is service_instance:
                 from backend.app.services.simulation_service import simulation_service
@@ -856,6 +1052,64 @@ class ImportService:
                         message=rec.message,
                     )
                 )
+
+            if self._db_engine is not None or get_database_url():
+                try:
+                    from sqlalchemy.exc import SQLAlchemyError
+
+                    status_map = {
+                        "completed": ImportJobStatus.COMMITTED,
+                        "rolled_back": ImportJobStatus.ROLLED_BACK,
+                        "failed": ImportJobStatus.VALIDATION_FAILED,
+                    }
+                    mode_map = {
+                        "replace": ImportMode.REPLACE,
+                        "update": ImportMode.UPDATE,
+                    }
+                    with session_scope(engine=self._db_engine) as db_session:
+                        seen_db_ids = {
+                            rec.db_job_id
+                            for rec in self._staged.values()
+                            if rec.db_job_id
+                        }
+                        db_jobs = ImportAuditRepository(db_session).list_jobs(limit=50)
+                        for job in db_jobs:
+                            if str(job.id) in seen_db_ids:
+                                continue
+                            summary = job.summary_json if isinstance(job.summary_json, dict) else {}
+                            deleted_cnt = int(summary.get("deleted_count", 0) or 0)
+                            uploaded_iso = (
+                                job.started_at.isoformat()
+                                if job.started_at
+                                else (job.created_at.isoformat() if job.created_at else _utc_now_iso())
+                            )
+                            executed_iso = job.completed_at.isoformat() if job.completed_at else None
+                            items.append(
+                                ImportHistoryItemSchema(
+                                    import_id=f"DB-{str(job.id)[:8].upper()}",
+                                    filename=job.source_filename or f"{job.dataset_scope}-import",
+                                    file_type=job.file_format or "db",
+                                    mode=mode_map.get((job.import_mode or "").lower()),
+                                    status=status_map.get((job.status or "").lower(), ImportJobStatus.STAGED),
+                                    total_rows=job.total_rows,
+                                    valid_rows=max(0, job.total_rows - job.failed_count),
+                                    blocking_error_count=job.failed_count,
+                                    warning_count=job.warning_count,
+                                    rows_inserted=job.inserted_count,
+                                    rows_updated=job.updated_count,
+                                    rows_deleted=deleted_cnt,
+                                    graph_refreshed=job.status == "completed",
+                                    uploaded_at=uploaded_iso,
+                                    executed_at=executed_iso,
+                                    message=f"PostgreSQL {job.import_mode} ({job.dataset_scope}) — {job.status}.",
+                                )
+                            )
+                except (DatabaseConfigError, DatabaseConnectionError, SQLAlchemyError) as exc:
+                    logger.warning(
+                        "Unable to query PostgreSQL import history (%s); returning session history only.",
+                        type(exc).__name__,
+                    )
+
             return ImportHistoryResponse(total=len(items), items=items)
 
     def _get_staged_or_raise(self, import_id: str) -> _StagedImportRecord:

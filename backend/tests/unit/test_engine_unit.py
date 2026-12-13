@@ -1,7 +1,4 @@
-"""
-Test Suite: Sprint 2 Disruption Simulation & Intervention Engine
-Acceptance Criteria Verification: AC-01 to AC-10
-"""
+"""Unit tests for the disruption simulation pipeline and acceptance criteria (AC-01 to AC-10)."""
 
 import pytest
 from fastapi.testclient import TestClient

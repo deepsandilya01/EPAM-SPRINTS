@@ -8,6 +8,7 @@ from backend.app.api.v1.endpoints.imports import router as imports_router
 from backend.app.api.v1.endpoints.recovery import router as recovery_router
 from backend.app.api.v1.endpoints.traversal import router as traversal_router
 from backend.app.api.v1.endpoints.validation import router as validation_router
+from backend.app.api.v1.endpoints.warehouses import router as warehouses_router
 
 # Compatibility aliases
 benchmarks_bp = benchmarks_router
@@ -18,6 +19,7 @@ imports_bp = imports_router
 recovery_bp = recovery_router
 traversal_bp = traversal_router
 validation_bp = validation_router
+warehouses_bp = warehouses_router
 
 __all__ = [
     "graph_router",
@@ -28,6 +30,7 @@ __all__ = [
     "health_router",
     "imports_router",
     "recovery_router",
+    "warehouses_router",
     "graph_bp",
     "traversal_bp",
     "validation_bp",
@@ -36,4 +39,5 @@ __all__ = [
     "health_bp",
     "imports_bp",
     "recovery_bp",
+    "warehouses_bp",
 ]

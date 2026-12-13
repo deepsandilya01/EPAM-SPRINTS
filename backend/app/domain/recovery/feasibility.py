@@ -1,4 +1,4 @@
-"""Feasibility validation and business-rule checks for Sprint 3 recovery."""
+"""Feasibility validation and business-rule checks for recovery planning."""
 
 from __future__ import annotations
 

@@ -3,15 +3,16 @@ export function resolveApiBaseUrl(): string {
   if (configured) {
     return configured;
   }
-  // When running Next.js dev server separately on port 3000, target FastAPI on 5001.
+  // Only target localhost:5001 automatically during local development (`next dev`).
+  // Production builds use same-origin requests via Next.js server rewrites or unified FastAPI static hosting.
   if (
+    process.env.NODE_ENV !== "production" &&
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") &&
     window.location.port === "3000"
   ) {
     return "http://localhost:5001";
   }
-  // Unified Render / FastAPI static serving uses same-origin requests.
   return "";
 }
 

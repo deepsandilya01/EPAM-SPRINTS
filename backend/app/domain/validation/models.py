@@ -44,7 +44,7 @@ class Severity(str, Enum):
 
 @dataclass(frozen=True)
 class BaselineCounts:
-    """Expected entity and relationship counts for the canonical Sprint 1 graph."""
+    """Expected entity and relationship counts for the canonical baseline graph."""
 
     total_nodes: int = 19
     suppliers: int = 2

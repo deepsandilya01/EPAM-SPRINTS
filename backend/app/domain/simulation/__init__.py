@@ -1,14 +1,4 @@
-"""Sprint 2 — Temporal Disruption Simulation & Intervention Window Engine.
-
-Modules
--------
-events.py       — Divyanshu: DisruptionEvent factory
-ripple.py       — Aadee:     BFS downstream ripple propagation
-inventory.py    — Sonal:     Hourly inventory depletion simulator
-stockout.py     — Anushka:   Stockout prediction & order breach analysis
-intervention.py — Mishti:    Intervention window ΔT calculator
-engine.py       — Ansh:      Orchestrated pipeline joining all 5 stages
-"""
+"""Temporal disruption simulation and intervention-window pipeline modules."""
 
 from backend.app.domain.simulation.engine import run_disruption_simulation
 from backend.app.domain.simulation.events import create_disruption_event

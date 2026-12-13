@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import os
 import pathlib
 import sys
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -17,29 +20,40 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from backend.app.api import api_router  # noqa: E402
+from backend.app.database.connection import reset_engine  # noqa: E402
 from backend.app.services.graph_service import (  # noqa: E402
     STATE_COOKIE,
     service_instance,
 )
 
-# Sprint 2 & 3: Eagerly initialize simulation, import, and recovery services.
+# Eagerly initialize simulation, import, and recovery services.
 from backend.app.services.import_service import import_service  # noqa: E402, F401
 from backend.app.services.recovery_service import recovery_service  # noqa: E402, F401
 from backend.app.services.simulation_service import simulation_service  # noqa: E402, F401
 
-
-def _init_database_if_available() -> None:
-    """Safely initialize SQLAlchemy DB engine/metadata when Sprint 3 DB module is present."""
-    try:
-        db_session = importlib.import_module("backend.app.db.session")
-        init_fn = getattr(db_session, "init_db", None)
-        if callable(init_fn):
-            init_fn()
-    except ImportError:
-        pass
+_log_level_name = os.getenv("LOG_LEVEL", "INFO").upper()
+_log_level = getattr(logging, _log_level_name, logging.INFO)
+logging.basicConfig(
+    level=_log_level,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("reflow.app")
 
 
-_init_database_if_available()
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Log startup storage mode and dispose SQLAlchemy pool cleanly on shutdown."""
+    source_status = service_instance.get_source_status()
+    logger.info(
+        "RE:Flow backend started (data_source=%s, nodes=%d, edges=%d)",
+        source_status["data_source"],
+        source_status["node_count"],
+        source_status["edge_count"],
+    )
+    yield
+    reset_engine()
+    logger.info("RE:Flow backend shutdown complete; database pool disposed.")
+
 
 app = FastAPI(
     title="RE:Flow — Team PHOTON Decision Intelligence",
@@ -47,6 +61,7 @@ app = FastAPI(
     version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS Middleware — explicit origins for development and configured production hosts
@@ -70,9 +85,14 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "Accept"],
 )
+
+_allowed_hosts_env = os.getenv("ALLOWED_HOSTS", "")
+_allowed_hosts = [h.strip() for h in _allowed_hosts_env.split(",") if h.strip()]
+if _allowed_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts)
 
 
 @app.middleware("http")
@@ -162,16 +182,28 @@ def frontend_rsc_payloads(request: Request):
 
 @app.get("/health")
 def root_health():
-    """Direct root health check probe for cloud deployments (Render, Vercel, AWS)."""
-    graph = service_instance.get_graph()
+    """Direct root health check probe for cloud deployments (Render, Docker, AWS)."""
+    source_status = service_instance.get_source_status()
     return {
         "status": "healthy",
         "service": "RE:Flow — Supply Chain Graph",
         "framework": "FastAPI",
         "version": "2.0.0",
-        "node_count": graph.number_of_nodes(),
-        "edge_count": graph.number_of_edges(),
+        "node_count": source_status["node_count"],
+        "edge_count": source_status["edge_count"],
+        "data_source": source_status["data_source"],
+        "database_backed": source_status["database_backed"],
     }
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Return sanitized JSON 500 responses without exposing stack traces or credentials."""
+    logger.exception("Unhandled server error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Internal server error", "status": 500},
+    )
 
 
 @app.exception_handler(StarletteHTTPException)

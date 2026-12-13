@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 
-# Canonical entity mapping supporting both Sprint 1-2 dataset keys and Sprint 3 XLSX sheets
+# Canonical entity mapping supporting canonical dataset keys and XLSX sheets
 SHEET_ALIASES: Dict[str, str] = {
     "suppliers": "suppliers",
     "supplier": "suppliers",

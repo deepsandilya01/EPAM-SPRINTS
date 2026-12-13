@@ -1,9 +1,4 @@
-"""Acceptance and unit tests for Feature 4: Stockout Predictor & 2-Order Matcher (Anushka).
-
-Verifies Sprint 2 Acceptance Criteria:
-- AC-06: Exactly 2 customer orders identified (benchmark anchor: ORD-01, ORD-02)
-- AC-08: Stockout timestamp predicted (T_stockout == 8.0 hours)
-"""
+"""Acceptance and unit tests for stockout prediction and breached-order matching (AC-06, AC-08)."""
 
 import pytest
 

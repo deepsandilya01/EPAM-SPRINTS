@@ -1,15 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/domain/graph/db_loader.py
-
-Primary Owner: Aadee
-Role: Data Validation & NetworkX Graph Integration (IMP-11)
-
-Purpose:
-Converts committed relational records (plain dictionaries or ORM-like objects)
-into canonical graph payloads and constructs validated NetworkX DiGraphs.
-"""
+"""Converts committed relational records into canonical graph payloads and NetworkX DiGraphs."""
 
 from __future__ import annotations
 

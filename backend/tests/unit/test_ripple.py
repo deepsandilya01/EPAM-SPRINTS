@@ -31,7 +31,7 @@ def test_propagate_ripple_canonical_sup01(canonical_graph):
     # AC-05: Affected finished products identified
     assert "PROD-01" in impact.affected_products
 
-    # Downstream orders ready for Anushka's prediction module
+    # Downstream orders affected by the disrupted supplier
     assert "ORD-01" in impact.affected_orders
     assert "ORD-02" in impact.affected_orders
 

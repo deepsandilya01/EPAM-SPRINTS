@@ -143,9 +143,7 @@ def test_invalid_order_quantity_detected(raw_data, integrity_policy):
 
 
 
-# ============================================================================
 # Section A: Graph Data Validation Failures & Rejections
-# ============================================================================
 
 @pytest.mark.unit
 def test_missing_required_entity_fields(raw_data, baseline_policy):
@@ -228,9 +226,7 @@ def test_reverse_tier_progression_rejected(raw_data, integrity_policy):
     assert any(err.code == "ERR_INVALID_EDGE_DIRECTION" for err in report.errors)
 
 
-# ============================================================================
 # Section B: API Rejection, HTTP Methods, and Parameter Error Handling
-# ============================================================================
 
 @pytest.mark.integration
 def test_graph_consistency_after_rejected_operations(app_client):
@@ -286,9 +282,7 @@ def test_repeated_undo_operations(app_client):
     assert len(graph_res.get_json()["nodes"]) == 19
 
 
-# ============================================================================
 # Section D: Tracing Algorithm Edge Cases
-# ============================================================================
 
 @pytest.mark.unit
 def test_trace_leaf_node_has_zero_downstream(canonical_graph):

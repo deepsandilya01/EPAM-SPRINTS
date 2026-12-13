@@ -1,16 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/schemas/recovery.py
-
-Primary Owner: Ansh
-Role: Backend API Development & Service Orchestration Lead
-
-Purpose:
-Pydantic v2 request and response schemas for Sprint 3 OR-Tools Recovery Engine
-endpoints (/api/recovery/*), connecting simulation outputs with ranked recovery plans
-and option comparison views.
-"""
+"""Pydantic v2 request and response schemas for recovery optimization and plan comparison endpoints."""
 
 from __future__ import annotations
 

@@ -1,11 +1,7 @@
-"""
-Sonal's Sprint 3 module: Recovery Option Ranking & Comparison.
+"""Recovery option ranking and side-by-side comparison.
 
-This module ranks ONLY options explicitly marked feasible and containing
+Ranks only options explicitly marked feasible and containing
 both estimated_cost and delivery_delay_hours.
-
-The team must confirm the ranking weights and final input/output contract
-with Mishti, Kanak and Ansh before production integration.
 """
 
 from __future__ import annotations

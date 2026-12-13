@@ -1,4 +1,4 @@
-"""Acceptance tests for Sonal's Sprint 2 inventory simulator."""
+"""Acceptance tests for the hourly inventory depletion simulator."""
 
 import pytest
 

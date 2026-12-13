@@ -1,14 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 2
-File: backend/app/api/v1/endpoints/disruptions.py
-
-Primary Owner: Preetam
-Role: REST API Architect & OpenAPI Documentation Lead
-
-Purpose:
-FastAPI REST endpoints for triggering disruption simulation and benchmark execution.
-"""
+"""FastAPI REST endpoints for disruption simulation and benchmark execution."""
 
 from __future__ import annotations
 

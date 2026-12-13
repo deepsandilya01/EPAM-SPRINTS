@@ -1,37 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 2
-File: backend/app/services/simulation_service.py
-
-Primary Owner: Ansh
-Role: Engine Pipeline Architect & Technical Integration Lead
-
-Purpose:
-Service layer wrapping the simulation engine for use by API routes
-and test harnesses. Manages graph reuse, dataset caching, and provides
-a clean interface for Preetam's /api/disruptions endpoint.
-
-Responsibilities:
-- Expose SimulationService class with simulate() method.
-- Cache one read-only graph instance for repeated simulations (no rebuild).
-- Provide factory helpers for the benchmark scenario (SUP-01, 8h delay).
-- Validate input parameters before delegating to the engine.
-
-Dependencies:
-- Ansh: simulation engine (backend/app/domain/simulation/engine.py)
-- Divyanshu: create_disruption_event (backend/app/domain/simulation/events.py)
-- GraphService: Sprint 1 graph (backend/app/services/graph_service.py)
-- Kanak: scenario_dataset.json (backend/app/data/datasets/)
-
-Deliverables:
-- SimulationService class with simulate(), simulate_benchmark(), get_scenario().
-- Thread-safe graph access.
-
-Output Goes To:
-- Preetam: SimulationService → disruptions route (backend/app/api/v1/endpoints/disruptions.py)
-- Soumya: functions to test (backend/tests/)
-- Shanu: function to benchmark (backend/benchmarks/)
-"""
+"""Service layer wrapping the disruption simulation engine for API routes and tests."""
 
 from __future__ import annotations
 
@@ -41,7 +8,6 @@ from typing import Any, Dict
 
 import networkx as nx
 
-from backend.app.data.loader import load_scenario_dataset
 from backend.app.domain.simulation.engine import run_disruption_simulation
 from backend.app.domain.simulation.events import create_disruption_event
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
@@ -55,15 +21,8 @@ _SIM_LOCK = threading.RLock()
 class SimulationService:
     """High-level service orchestrating disruption simulations.
 
-    Reuses the Sprint 1 graph from GraphService (read-only) and loads
-    the scenario dataset once at construction time.
-
-    Attributes
-    ----------
-    _graph : nx.DiGraph
-        Read-only reference to the canonical Sprint 1 graph.
-    _scenario : dict
-        Full scenario dataset containing node metadata and simulation config.
+    Reuses the active supply-chain graph from GraphService (read-only) and caches
+    scenario metadata for repeated simulation runs.
     """
 
     def __init__(
@@ -72,7 +31,7 @@ class SimulationService:
         scenario: Dict[str, Any] | None = None,
     ) -> None:
         self._graph = graph or service_instance.get_graph()
-        self._scenario = scenario or load_scenario_dataset()
+        self._scenario = scenario or service_instance.get_scenario_data()
         self._sim_config = self._scenario.get("simulation", {})
 
     def simulate(
@@ -86,7 +45,7 @@ class SimulationService:
         Parameters
         ----------
         event : DisruptionEvent
-            Disruption event (from Divyanshu's events.py / create_disruption_event).
+            Validated disruption event payload.
         simulation_horizon_hours : int, optional
             Override simulation window (default: from dataset or 72).
 
@@ -124,11 +83,7 @@ class SimulationService:
         *,
         simulation_horizon_hours: int | None = None,
     ) -> Dict[str, Any]:
-        """Create a DisruptionEvent from raw parameters and simulate.
-
-        This is the method Preetam's /api/disruptions route should call
-        when receiving a POST payload.
-        """
+        """Create a DisruptionEvent from raw request parameters and run the simulation."""
         dtype = DisruptionType(disruption_type)
         valid_suppliers = {
             str(n)
@@ -198,10 +153,10 @@ class SimulationService:
             self._sim_config = self._scenario.get("simulation", {})
 
     def reset_to_baseline(self) -> None:
-        """Restore scenario and graph reference back to the canonical Sprint 2 baseline."""
+        """Restore scenario and graph reference back to the active GraphService baseline."""
         with _SIM_LOCK:
             self._graph = service_instance.get_graph()
-            self._scenario = load_scenario_dataset()
+            self._scenario = service_instance.get_scenario_data()
             self._sim_config = self._scenario.get("simulation", {})
 
 

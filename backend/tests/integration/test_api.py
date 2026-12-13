@@ -334,7 +334,6 @@ def test_cross_instance_concurrent_isolation():
     assert "PART-01" in container_b_graph
     assert container_b_graph.number_of_nodes() == 19
 # Section B: API Rejection, HTTP Methods, and Parameter Error Handling
-# ============================================================================
 
 @pytest.mark.integration
 def test_api_downstream_nonexistent_node(app_client):
@@ -428,7 +427,6 @@ def test_api_nonexistent_route_404_json(app_client):
     assert "Resource not found" in data["error"]
 
 
-# ============================================================================
 # Section C: Graph State Consistency and Boundary Conditions
 
 

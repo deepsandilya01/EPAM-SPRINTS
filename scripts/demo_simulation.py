@@ -1,4 +1,4 @@
-"""Sprint 2 end-to-end disruption simulation CLI demo."""
+"""End-to-end disruption simulation CLI demo."""
 
 from __future__ import annotations
 

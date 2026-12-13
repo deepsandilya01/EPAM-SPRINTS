@@ -1,17 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/api/v1/endpoints/recovery.py
-
-Primary Owner: Ansh
-Role: Backend API Development & Service Orchestration Lead
-
-Purpose:
-FastAPI endpoints for Sprint 3 OR-Tools Recovery Engine:
-  - POST /api/recovery/recommend (alias POST /api/recovery/generate)
-  - GET  /api/recovery/{plan_id}
-  - GET  /api/recovery/{plan_id}/compare
-"""
+"""FastAPI endpoints for OR-Tools recovery optimization and plan comparison."""
 
 from __future__ import annotations
 
