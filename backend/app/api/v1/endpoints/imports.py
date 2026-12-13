@@ -145,7 +145,11 @@ def api_execute_import(import_id: str, payload: ImportExecuteRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        logger.exception("Import execution rolled back due to internal runtime failure")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Import execution failed and was rolled back.",
+        ) from exc
     except Exception as exc:
         logger.exception("Unhandled error during import execution")
         raise HTTPException(
