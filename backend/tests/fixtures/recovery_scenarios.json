@@ -1,0 +1,290 @@
+{
+  "metadata": {
+    "owner": "Anushka (Team 4 - QA, Testing & Delivery)",
+    "purpose": "Deterministic Sprint 3 recovery test scenarios for REC-01 through REC-09",
+    "sprint2_benchmark": {
+      "supplier_id": "SUP-01",
+      "delay_duration_hours": 8.0,
+      "critical_part_id": "PART-05",
+      "stockout_hour": 8.0,
+      "breached_order_ids": ["ORD-01", "ORD-02"],
+      "intervention_window_hours": 3.0
+    }
+  },
+  "scenarios": {
+    "multi_lever_three_plus": {
+      "description": "Supports >= 3 feasible recovery options spanning alternate sourcing, express freight, and order prioritization (REC-02, REC-09).",
+      "request": {
+        "disruption_id": "FIX-REC-01",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 8.0,
+        "affected_orders": [
+          {
+            "order_id": "ORD-01",
+            "required_quantity": 40,
+            "deadline_hours": 10.0,
+            "priority": 5
+          },
+          {
+            "order_id": "ORD-02",
+            "required_quantity": 25,
+            "deadline_hours": 12.0,
+            "priority": 4
+          }
+        ],
+        "supplier_options": [
+          {
+            "supplier_id": "SUP-01",
+            "available_quantity": 200,
+            "capacity_units": 200,
+            "lead_time_hours": 2.0,
+            "unit_cost": 10.0
+          },
+          {
+            "supplier_id": "SUP-02",
+            "available_quantity": 150,
+            "capacity_units": 120,
+            "lead_time_hours": 10.0,
+            "unit_cost": 14.0,
+            "express_available": true,
+            "express_lead_time_hours": 5.0,
+            "express_unit_cost": 21.5
+          },
+          {
+            "supplier_id": "SUP-03",
+            "available_quantity": 200,
+            "capacity_units": 160,
+            "lead_time_hours": 6.5,
+            "unit_cost": 16.5,
+            "express_available": true,
+            "express_lead_time_hours": 4.0,
+            "express_unit_cost": 24.0
+          },
+          {
+            "supplier_id": "SUP-04",
+            "available_quantity": 100,
+            "capacity_units": 40,
+            "lead_time_hours": 7.0,
+            "unit_cost": 13.0
+          }
+        ]
+      },
+      "expected": {
+        "status": "SUCCESS",
+        "min_feasible_options": 3,
+        "excluded_supplier_id": "SUP-01",
+        "expected_rejected_suppliers": ["SUP-02"]
+      }
+    },
+    "fewer_than_three_feasible": {
+      "description": "Constrained scenario with only 2 valid options; system must not fabricate a 3rd option (REC-07, REC-09).",
+      "request": {
+        "disruption_id": "FIX-REC-02",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 8.0,
+        "affected_orders": [
+          {
+            "order_id": "ORD-01",
+            "required_quantity": 20,
+            "deadline_hours": 10.0,
+            "priority": 5
+          }
+        ],
+        "supplier_options": [
+          {
+            "supplier_id": "SUP-02",
+            "available_quantity": 50,
+            "capacity_units": 40,
+            "lead_time_hours": 12.0,
+            "unit_cost": 14.0,
+            "express_available": true,
+            "express_lead_time_hours": 5.0,
+            "express_unit_cost": 22.0
+          },
+          {
+            "supplier_id": "SUP-03",
+            "available_quantity": 30,
+            "capacity_units": 30,
+            "lead_time_hours": 7.5,
+            "unit_cost": 15.0,
+            "express_available": false
+          },
+          {
+            "supplier_id": "SUP-04",
+            "available_quantity": 0,
+            "capacity_units": 40,
+            "lead_time_hours": 4.0,
+            "unit_cost": 11.0
+          }
+        ]
+      },
+      "expected": {
+        "status": "SUCCESS",
+        "exact_feasible_options": 2
+      }
+    },
+    "no_feasible_solution": {
+      "description": "Every alternate supplier violates hard constraints (stock, capacity, stockout window, or order deadlines) (REC-04, REC-07).",
+      "request": {
+        "disruption_id": "FIX-REC-03",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 8.0,
+        "affected_orders": [
+          {
+            "order_id": "ORD-01",
+            "required_quantity": 30,
+            "deadline_hours": 7.0,
+            "priority": 5
+          }
+        ],
+        "supplier_options": [
+          {
+            "supplier_id": "SUP-02",
+            "available_quantity": 50,
+            "capacity_units": 50,
+            "lead_time_hours": 10.0,
+            "unit_cost": 14.0
+          },
+          {
+            "supplier_id": "SUP-03",
+            "available_quantity": 0,
+            "capacity_units": 0,
+            "lead_time_hours": 4.0,
+            "unit_cost": 12.0
+          },
+          {
+            "supplier_id": "SUP-04",
+            "available_quantity": 20,
+            "capacity_units": 20,
+            "lead_time_hours": 5.0,
+            "unit_cost": 13.0
+          },
+          {
+            "supplier_id": "SUP-05",
+            "available_quantity": 50,
+            "capacity_units": 50,
+            "lead_time_hours": 7.5,
+            "unit_cost": 16.0
+          }
+        ]
+      },
+      "expected": {
+        "status": "NO_FEASIBLE_SOLUTION",
+        "exact_feasible_options": 0,
+        "expected_reason_codes": [
+          "ARRIVAL_AFTER_STOCKOUT",
+          "NO_AVAILABLE_STOCK",
+          "NO_SUPPLIER_CAPACITY",
+          "INSUFFICIENT_CAPACITY",
+          "DEADLINE_CONSTRAINT"
+        ]
+      }
+    },
+    "insufficient_data": {
+      "description": "Missing affected_orders and supplier_options without supplier_id simulation lookup (REC-07).",
+      "request": {
+        "disruption_id": "FIX-REC-04",
+        "part_id": "PART-05",
+        "current_hour": 0.0,
+        "affected_orders": [],
+        "supplier_options": []
+      },
+      "expected": {
+        "status": "INSUFFICIENT_DATA",
+        "exact_feasible_options": 0
+      }
+    },
+    "cost_vs_speed_tradeoff": {
+      "description": "Cheaper STANDARD option vs faster EXPRESS option so ranking weights shift the top recommendation (REC-05, REC-06).",
+      "request": {
+        "disruption_id": "FIX-REC-05",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 12.0,
+        "affected_orders": [
+          {
+            "order_id": "ORD-01",
+            "required_quantity": 20,
+            "deadline_hours": 15.0,
+            "priority": 5
+          }
+        ],
+        "supplier_options": [
+          {
+            "supplier_id": "SUP-02",
+            "available_quantity": 50,
+            "capacity_units": 50,
+            "lead_time_hours": 10.0,
+            "unit_cost": 10.0,
+            "express_available": true,
+            "express_lead_time_hours": 2.0,
+            "express_unit_cost": 30.0
+          },
+          {
+            "supplier_id": "SUP-03",
+            "available_quantity": 50,
+            "capacity_units": 50,
+            "lead_time_hours": 6.0,
+            "unit_cost": 20.0
+          }
+        ]
+      },
+      "expected": {
+        "status": "SUCCESS",
+        "cost_priority_top_id": "SUP-02-STANDARD",
+        "speed_priority_top_id": "SUP-02-EXPRESS"
+      }
+    },
+    "partial_fulfillment_and_priority": {
+      "description": "Capacity allows only a subset of orders; higher priority / earlier deadline orders must be selected and unfulfilled ones flagged at-risk (REC-02, REC-03).",
+      "request": {
+        "disruption_id": "FIX-REC-06",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 12.0,
+        "affected_orders": [
+          {
+            "order_id": "ORD-LOW",
+            "required_quantity": 10,
+            "deadline_hours": 10.0,
+            "priority": 2
+          },
+          {
+            "order_id": "ORD-HIGH-LATE",
+            "required_quantity": 10,
+            "deadline_hours": 12.0,
+            "priority": 5
+          },
+          {
+            "order_id": "ORD-HIGH-EARLY",
+            "required_quantity": 10,
+            "deadline_hours": 9.0,
+            "priority": 5
+          }
+        ],
+        "supplier_options": [
+          {
+            "supplier_id": "SUP-02",
+            "available_quantity": 15,
+            "capacity_units": 10,
+            "lead_time_hours": 5.0,
+            "unit_cost": 15.0
+          }
+        ]
+      },
+      "expected": {
+        "status": "SUCCESS",
+        "expected_fulfilled_orders": ["ORD-HIGH-EARLY"],
+        "expected_at_risk_orders": ["ORD-LOW", "ORD-HIGH-LATE"]
+      }
+    }
+  }
+}

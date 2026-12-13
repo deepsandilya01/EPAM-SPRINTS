@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
+from backend.app.database.connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+)
+from backend.app.services.graph_data_service import DatabaseEmptyError
 from backend.app.services.graph_service import service_instance
 
 router = APIRouter()
@@ -42,6 +48,31 @@ def api_undo():
 
 @router.post("/reset")
 def api_reset():
-    """Reset graph to the canonical baseline dataset."""
+    """Reset graph to the canonical baseline dataset (or PostgreSQL state when configured)."""
     result = graph_service.reset()
     return result
+
+
+@router.post("/graph/refresh")
+def api_refresh_graph():
+    """Explicitly reload the NetworkX graph from committed PostgreSQL state."""
+    try:
+        return graph_service.refresh_from_database()
+    except DatabaseEmptyError as exc:
+        return JSONResponse(
+            status_code=409,
+            content={"error": exc.message, "error_code": exc.code},
+        )
+    except (DatabaseConfigError, DatabaseConnectionError) as exc:
+        return JSONResponse(
+            status_code=503,
+            content={"error": exc.message, "error_code": exc.code},
+        )
+    except SQLAlchemyError:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "error": "Database error occurred while refreshing the graph.",
+                "error_code": "DB_REFRESH_ERROR",
+            },
+        )

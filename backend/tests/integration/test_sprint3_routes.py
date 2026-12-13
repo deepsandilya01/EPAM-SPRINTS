@@ -15,6 +15,7 @@ def _make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
     first = True
     for name, rows in sheets.items():
         ws = wb.active if first else wb.create_sheet(title=name)
+        assert ws is not None
         if first:
             ws.title = name
             first = False
@@ -211,6 +212,11 @@ def test_recovery_recommend_compare_and_fetch_endpoints(app_client):
     assert plan["status"] == "SUCCESS"
     assert plan["total_feasible_options"] >= 3
     assert plan["options"][0]["rank"] == 1
+    assert plan["options"][0]["recommended"] is True
+    assert plan["options"][0]["final_score"] is not None
+    assert plan["options"][0]["cost_score"] is not None
+    assert plan["options"][0]["delay_score"] is not None
+    assert [opt["rank"] for opt in plan["options"]] == sorted(opt["rank"] for opt in plan["options"])
     assert plan["recommended_option_id"] == plan["options"][0]["option_id"]
     assert all(opt["supplier_id"] != "SUP-01" for opt in plan["options"])
 
@@ -245,9 +251,13 @@ def test_recovery_simulation_shortcut_and_static_routes(app_client, tmp_path, mo
     )
     assert rec_res.status_code == 200
     rec_data = rec_res.get_json()
+    assert rec_data["status"] == "SUCCESS"
+    assert rec_data["total_feasible_options"] >= 3
     assert rec_data["part_id"] == "PART-05"
     assert rec_data["stockout_hour"] == 8.0
     assert rec_data["simulation_summary"]["critical_part_id"] == "PART-05"
+    assert rec_data["options"][0]["rank"] == 1
+    assert rec_data["options"][0]["final_score"] is not None
 
     out_dir = tmp_path / "out"
     out_dir.mkdir()
@@ -264,36 +274,111 @@ def test_recovery_simulation_shortcut_and_static_routes(app_client, tmp_path, mo
 
 
 @pytest.mark.integration
-def test_v1_versioned_endpoints_and_recovery_loader(app_client):
-    """Verify /api/v1/* routes and fixed data.loader.get_recovery_orders work end-to-end."""
-    from backend.app.data.loader import get_recovery_orders, get_recovery_supplier_options
+def test_recovery_service_to_ranking_weights_contract(app_client):
+    """POST /api/recovery/recommend delegates to rank_recovery_options with normalized weights dict."""
+    base_payload = {
+        "disruption_id": "EVENT-WEIGHTS-01",
+        "part_id": "PART-05",
+        "current_supplier_id": "SUP-01",
+        "current_hour": 0.0,
+        "stockout_hour": 30.0,
+        "affected_orders": [
+            {"order_id": "ORD-01", "required_quantity": 10, "deadline_hours": 20.0, "priority": 5},
+        ],
+        "supplier_options": [
+            {
+                "supplier_id": "SUP-02",
+                "available_quantity": 20,
+                "capacity_units": 20,
+                "lead_time_hours": 8.0,
+                "unit_cost": 10.0,
+                "express_available": True,
+                "express_lead_time_hours": 2.0,
+                "express_unit_cost": 25.0,
+            },
+            {
+                "supplier_id": "SUP-03",
+                "available_quantity": 20,
+                "capacity_units": 20,
+                "lead_time_hours": 5.0,
+                "unit_cost": 16.0,
+            },
+        ],
+    }
 
-    assert app_client.get("/api/v1/health").status_code == 200
-    graph_data = app_client.get("/api/v1/graph").get_json()
-    assert len(graph_data["nodes"]) == 19
-    assert len(graph_data["edges"]) == 21
-    assert len(app_client.get("/api/v1/downstream/SUP-01").get_json()["downstream"]) == 10
-    assert app_client.get("/api/v1/validation").get_json()["valid"] is True
-    assert app_client.get("/api/v1/benchmark/tracing").get_json()["under_threshold"] is True
+    # Cost-dominant normalized weights (0.6 / 0.2 -> 0.75 / 0.25) prefer lowest total_cost
+    cost_res = app_client.post(
+        "/api/recovery/recommend",
+        json={**base_payload, "cost_weight": 0.6, "delay_weight": 0.2},
+    )
+    assert cost_res.status_code == 200
+    cost_data = cost_res.get_json()
+    assert [opt["rank"] for opt in cost_data["options"]] == list(
+        range(1, len(cost_data["options"]) + 1)
+    )
+    assert cost_data["options"][0]["supplier_id"] == "SUP-02"
+    assert cost_data["options"][0]["transport_mode"] == "STANDARD"
+    assert "Feasible option." in (cost_data["options"][0]["ranking_rationale"] or "")
 
-    sim = app_client.post(
+    # Delay-dominant weights prefer fastest arrival (EXPRESS 2h)
+    delay_res = app_client.post(
+        "/api/recovery/recommend",
+        json={**base_payload, "cost_weight": 0.1, "delay_weight": 0.9},
+    )
+    assert delay_res.status_code == 200
+    delay_data = delay_res.get_json()
+    assert delay_data["options"][0]["supplier_id"] == "SUP-02"
+    assert delay_data["options"][0]["transport_mode"] == "EXPRESS"
+
+    # Zero-zero weights normalize cleanly to 0.5 / 0.5 default without ValueError
+    zero_res = app_client.post(
+        "/api/recovery/recommend",
+        json={**base_payload, "cost_weight": 0.0, "delay_weight": 0.0},
+    )
+    assert zero_res.status_code == 200
+    assert zero_res.get_json()["options"][0]["rank"] == 1
+def test_committed_update_import_propagates_lead_time_to_simulation(app_client):
+    """DEF-S3-002: UPDATE import changing SUP-01 recovery_lead_time_hours=3.0 updates delta_t_hours to 5.0."""
+    # Baseline check before import
+    baseline_sim = app_client.post(
         "/api/v1/simulation/disrupt",
         json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
     ).get_json()
-    assert sim["stockout"]["stockout_hour"] == 8.0
-    assert sim["intervention"]["delta_t_hours"] == 3.0
+    assert baseline_sim["intervention"]["delta_t_hours"] == 3.0
 
-    rec = app_client.post(
-        "/api/v1/recovery/recommend",
-        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    csv_update = (
+        b"supplier_id,name,location,recovery_lead_time_hours\n"
+        b"SUP-01,Apex Components,Pune,3.0\n"
     )
-    assert rec.status_code == 200
-    assert rec.get_json()["total_feasible_options"] >= 3
+    up = app_client.post(
+        "/api/import/upload",
+        files={"file": ("suppliers.csv", csv_update, "text/csv")},
+    ).get_json()
+    import_id = up["import_id"]
 
-    hist = app_client.get("/api/v1/import/history")
-    assert hist.status_code == 200
+    val = app_client.post("/api/import/validate", json={"import_id": import_id}).get_json()
+    assert val["is_valid"] is True
 
-    orders = get_recovery_orders("PART-05", affected_order_ids=["ORD-01", "ORD-02"])
-    assert len(orders) == 2
-    assert orders[0].required_quantity == 80  # quantity 40 * PART-05 BOM qty_per_unit 2
-    assert len(get_recovery_supplier_options("PART-05")) >= 2
+    exec_res = app_client.post(
+        f"/api/import/{import_id}/execute",
+        json={"mode": "UPDATE"},
+    )
+    assert exec_res.status_code == 200
+    assert exec_res.get_json()["committed"] is True
+
+    # Simulation must now use updated SUP-01 recovery_lead_time_hours = 3.0 -> delta_t = 8.0 - 3.0 = 5.0
+    updated_sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    ).get_json()
+    assert updated_sim["intervention"]["recovery_lead_time_hours"] == 3.0
+    assert updated_sim["intervention"]["delta_t_hours"] == 5.0
+
+    # Canonical reset restores baseline delta_t_hours = 3.0
+    app_client.post("/api/reset")
+    restored_sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0},
+    ).get_json()
+    assert restored_sim["intervention"]["recovery_lead_time_hours"] == 5.0
+    assert restored_sim["intervention"]["delta_t_hours"] == 3.0

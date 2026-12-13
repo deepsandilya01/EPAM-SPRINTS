@@ -92,6 +92,11 @@ class RankedRecoveryOptionSchema(RecoveryOption):
     delivery_delay_hours: float = Field(ge=0.0)
     fulfillment_rate: float = Field(ge=0.0, le=1.0)
     ranking_rationale: Optional[str] = None
+    cost_score: Optional[float] = None
+    delay_score: Optional[float] = None
+    final_score: Optional[float] = None
+    ranking_status: Optional[str] = None
+    recommended: bool = False
 
 
 class RecoveryPlanResponseSchema(BaseModel):

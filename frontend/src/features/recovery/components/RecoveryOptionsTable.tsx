@@ -52,12 +52,20 @@ export function RecoveryOptionsTable({
   const selectedOption =
     options.find((opt) => opt.option_id === selectedOptionId) ?? fallbackOption;
 
+  const usesWeightedScore = options.some(
+    (opt) => opt.final_score !== undefined && opt.final_score !== null
+  );
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader
           title="Ranked Recovery Options"
-          subtitle="Feasible OR-Tools recovery plans ordered by composite penalty score (lower score ranks higher)."
+          subtitle={
+            usesWeightedScore
+              ? "Feasible OR-Tools recovery plans ordered by weighted score (higher score ranks higher)."
+              : "Feasible OR-Tools recovery plans ordered by composite penalty score (lower score ranks higher)."
+          }
           action={<Badge tone="dark">{options.length} Ranked Plans</Badge>}
         />
         <CardBody className="p-0">
@@ -123,7 +131,10 @@ export function RecoveryOptionsTable({
                         {formatCurrency(option.total_cost)}
                       </td>
                       <td className="px-4 py-3 font-mono text-ink-muted">
-                        {option.score.toFixed(2)}
+                        {option.final_score !== undefined &&
+                        option.final_score !== null
+                          ? option.final_score.toFixed(1)
+                          : option.score.toFixed(2)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">

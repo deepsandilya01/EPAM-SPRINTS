@@ -70,6 +70,11 @@ export interface RankedRecoveryOption {
   delivery_delay_hours: number;
   fulfillment_rate: number;
   ranking_rationale: string | null;
+  cost_score?: number | null;
+  delay_score?: number | null;
+  final_score?: number | null;
+  ranking_status?: string | null;
+  recommended?: boolean;
 }
 
 export interface RejectedCandidate {

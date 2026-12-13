@@ -685,9 +685,9 @@ class ImportService:
                 db_persisted = self._persist_to_db_if_configured(record, payload, self._committed_store)
 
                 # Refresh NetworkX graph ONLY after transaction commits cleanly (IMP-11)
-                graph_refreshed, node_count, edge_count = self._refresh_graph_after_commit(
-                    data_source="postgresql" if db_persisted else "in_memory_import"
-                )
+                graph_refreshed, node_count, edge_count = self._refresh_graph_after_commit()
+                if db_persisted and hasattr(self._graph_service, "data_source"):
+                    self._graph_service.data_source = "postgresql"
 
                 record.mode = payload.mode
                 record.status = ImportJobStatus.COMMITTED
@@ -962,19 +962,12 @@ class ImportService:
         record.db_job_id = db_result.import_job_id
         return True
 
-    def _refresh_graph_after_commit(
-        self,
-        *,
-        data_source: str = "in_memory_import",
-    ) -> Tuple[bool, int, int]:
+    def _refresh_graph_after_commit(self) -> Tuple[bool, int, int]:
         """Rebuild and swap the active NetworkX graph and simulation scenario from committed data only."""
         raw_payload = self._build_raw_graph_dict()
 
         if hasattr(self._graph_service, "refresh_from_committed_data"):
-            self._graph_service.refresh_from_committed_data(  # type: ignore[attr-defined]
-                raw_payload,
-                data_source=data_source,
-            )
+            self._graph_service.refresh_from_committed_data(raw_payload)  # type: ignore[attr-defined]
             g = self._graph_service.get_graph()
             if self._graph_service is service_instance:
                 from backend.app.services.simulation_service import simulation_service

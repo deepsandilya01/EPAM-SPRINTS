@@ -45,3 +45,24 @@ build/
 # Temporary directories
 scratch/
 .system_generated/
+
+# Private environment overrides & credentials
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Node dependencies & frontend build artifacts
+node_modules/
+.next/
+out/
+
+# Logs & local database files / backups
+*.log
+logs/
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.bak

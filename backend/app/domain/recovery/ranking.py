@@ -46,8 +46,21 @@ def _validate_weights(weights: Mapping[str, float] | None) -> dict[str, float]:
     if set(chosen) != {"cost", "delay"}:
         raise ValueError("weights must contain exactly 'cost' and 'delay'")
 
-    cost_weight = float(chosen["cost"])
-    delay_weight = float(chosen["delay"])
+    raw_cost = chosen["cost"]
+    raw_delay = chosen["delay"]
+    if (
+        raw_cost is None
+        or raw_delay is None
+        or isinstance(raw_cost, bool)
+        or isinstance(raw_delay, bool)
+    ):
+        raise ValueError("cost and delay weights must be non-negative numeric values")
+
+    try:
+        cost_weight = float(raw_cost)
+        delay_weight = float(raw_delay)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("cost and delay weights must be numeric") from exc
     if (
         not isfinite(cost_weight)
         or not isfinite(delay_weight)

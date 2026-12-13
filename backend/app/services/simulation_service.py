@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 import networkx as nx
 
@@ -12,6 +12,9 @@ from backend.app.domain.simulation.engine import run_disruption_simulation
 from backend.app.domain.simulation.events import create_disruption_event
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
 from backend.app.services.graph_service import service_instance
+
+if TYPE_CHECKING:
+    from backend.app.services.graph_service import GraphService
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +32,11 @@ class SimulationService:
         self,
         graph: nx.DiGraph | None = None,
         scenario: Dict[str, Any] | None = None,
+        graph_service: Optional["GraphService"] = None,
     ) -> None:
-        self._graph = graph or service_instance.get_graph()
-        self._scenario = scenario or service_instance.get_scenario_data()
+        target_gs = graph_service or service_instance
+        self._graph = graph or target_gs.get_graph()
+        self._scenario = scenario or target_gs.get_scenario_data()
         self._sim_config = self._scenario.get("simulation", {})
 
     def simulate(

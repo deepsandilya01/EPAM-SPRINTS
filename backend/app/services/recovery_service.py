@@ -512,11 +512,22 @@ class RecoveryService:
                     for item in ranked_items[:top_k]:
                         opt = by_id[str(item["option_id"])]
                         req_units = max(1, int(opt.units_requested))
+                        final_score_raw = item.get("final_score")
+                        final_score = (
+                            float(final_score_raw)
+                            if final_score_raw is not None
+                            else None
+                        )
+                        penalty_score = (
+                            round(max(0.0, 1.0 - (final_score / 100.0)), 4)
+                            if final_score is not None
+                            else round(int(item["rank"]) * 0.1, 4)
+                        )
                         out.append(
                             RankedRecoveryOptionSchema(
                                 **opt.model_dump(),
                                 rank=int(item["rank"]),
-                                score=round(float(item["final_score"]), 4),
+                                score=penalty_score,
                                 delivery_delay_hours=round(
                                     float(item["delivery_delay_hours"]), 2
                                 ),
@@ -524,6 +535,13 @@ class RecoveryService:
                                     min(1.0, float(opt.units_fulfilled) / req_units), 4
                                 ),
                                 ranking_rationale=item.get("ranking_rationale"),
+                                cost_score=item.get("cost_score"),
+                                delay_score=item.get("delay_score"),
+                                final_score=final_score,
+                                ranking_status=item.get("ranking_status"),
+                                recommended=bool(
+                                    item.get("recommended", int(item["rank"]) == 1)
+                                ),
                             )
                         )
                     return out

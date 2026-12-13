@@ -62,6 +62,7 @@ class GraphService:
         self.graph: nx.DiGraph = build_graph(self.raw_data)
         self.undo_stack: list[dict[str, Any]] = []
         self.history: list[str] = []
+        self.version: int = 0
 
     def _load_baseline_data(
         self,
@@ -116,12 +117,11 @@ class GraphService:
             self.startup_report = fresh_report
             self.data_source = "postgresql"
             self.last_db_error = None
-            self.graph.clear()
-            self.graph.graph.update(fresh_graph.graph)
-            self.graph.add_nodes_from(fresh_graph.nodes(data=True))
-            self.graph.add_edges_from(fresh_graph.edges(data=True))
+            self._replace_graph_in_place(fresh_graph)
             self.undo_stack.clear()
             self.history.clear()
+            self.version += 1
+            self._sync_singleton_simulation()
 
             return {
                 "status": "refreshed",
@@ -130,6 +130,20 @@ class GraphService:
                 "edge_count": self.graph.number_of_edges(),
                 "graph": graph_to_json(self.graph),
             }
+
+    def _sync_singleton_simulation(self) -> None:
+        """Keep global SimulationService synchronized after singleton graph reset/DB refresh."""
+        if self is globals().get("service_instance"):
+            from backend.app.services.simulation_service import simulation_service
+
+            simulation_service.reset_to_baseline()
+
+    def _replace_graph_in_place(self, fresh: nx.DiGraph) -> None:
+        """Replace graph contents in-place so shared ``GRAPH`` references stay valid."""
+        self.graph.clear()
+        self.graph.graph.update(fresh.graph)
+        self.graph.add_nodes_from(fresh.nodes(data=True))
+        self.graph.add_edges_from(fresh.edges(data=True))
 
     def get_graph(self) -> nx.DiGraph:
         """Return the active NetworkX graph instance."""
@@ -328,6 +342,7 @@ class GraphService:
                 ) as exc:
                     self.last_db_error = type(exc).__name__
             self.rebuild_from_history([])
+            self._sync_singleton_simulation()
             return {
                 "graph": graph_to_json(self.graph),
                 "node_count": self.graph.number_of_nodes(),
@@ -377,6 +392,7 @@ class GraphService:
                 self.graph.graph["domain_model"] = candidate.graph["domain_model"]
             self.undo_stack.clear()
             self.history.clear()
+            self.version += 1
 
         return {
             "refreshed": True,
@@ -387,11 +403,10 @@ class GraphService:
     def rebuild_from_history(self, history: list[str]) -> None:
         """Replay deletion history onto a fresh baseline graph."""
         fresh = build_graph(self.raw_data)
-        self.graph.clear()
-        self.graph.add_nodes_from(fresh.nodes(data=True))
-        self.graph.add_edges_from(fresh.edges(data=True))
+        self._replace_graph_in_place(fresh)
         self.undo_stack.clear()
         self.history.clear()
+        self.version += 1
 
         for node_id in history:
             if node_id in self.graph:

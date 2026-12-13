@@ -176,7 +176,8 @@ export function RecoveryComparisonCards({
         <CardBody className="p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-ink-muted">
-              {activeOption.option_id === result?.recommended_option_id ||
+              {activeOption.recommended ||
+              activeOption.option_id === result?.recommended_option_id ||
               activeOption.rank === 1
                 ? "Recommended (#1)"
                 : `Selected Option (#${activeOption.rank})`}

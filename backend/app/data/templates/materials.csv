@@ -1,0 +1,6 @@
+material_id,name,label,unit,stock_on_hand,daily_consumption,days_of_supply,initial_stock_units,hourly_consumption_units
+PART-01,Control Board,Control Board,pcs,120,20,6.0,120.0,0.8333
+PART-02,Battery Cell Pack,Battery Cell Pack,pcs,200,25,8.0,200.0,1.0417
+PART-03,Motor Assembly,Motor Assembly,pcs,80,10,8.0,80.0,0.4167
+PART-04,Casing,Casing,pcs,150,15,10.0,150.0,0.625
+PART-05,Wiring Harness,Wiring Harness,pcs,10,30,0.33,10.0,1.25

@@ -263,7 +263,6 @@ def parse_xlsx_bytes(
 
 
 def parse_import_bytes(
-    *,
     filename: str,
     content: bytes,
     entity_type: Optional[str] = None,
