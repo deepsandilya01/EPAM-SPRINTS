@@ -29,8 +29,18 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend.app.core.config import get_database_url
 from backend.app.data.loader import load_scenario_dataset
+from backend.app.database.import_persistence import (
+    ImportDatasetPayload,
+    ImportFindingInput,
+    execute_transactional_import,
+)
 from backend.app.graph.builder import build_graph
+from backend.app.importing.validator import (
+    ENTITY_KEY_FIELDS,
+    extract_record_key,
+)
 from backend.app.schemas.importing import (
     ImportEntitySummarySchema,
     ImportErrorSeverity,
@@ -63,6 +73,9 @@ SHEET_ALIASES: Dict[str, str] = {
     "products": "products",
     "product": "products",
     "bom": "bom",
+    "boms": "bom",
+    "bom_items": "bom",
+    "bom_item": "bom",
     "used_in": "bom",
     "inventory": "inventory",
     "stock": "inventory",
@@ -77,34 +90,22 @@ SHEET_ALIASES: Dict[str, str] = {
     "production_units": "production_units",
     "productionunits": "production_units",
     "supplies": "supplies",
-}
-
-ENTITY_KEY_FIELDS: Dict[str, Tuple[str, ...]] = {
-    "suppliers": ("supplier_id", "id"),
-    "parts": ("part_id", "material_id", "id"),
-    "products": ("product_id", "id"),
-    "bom": ("bom_id", "id"),
-    "inventory": ("inventory_id", "part_id", "material_id", "id"),
-    "customers": ("customer_id", "id"),
-    "orders": ("order_id", "id"),
-    "order_lines": ("order_line_id", "id"),
-    "warehouses": ("warehouse_id", "id"),
-    "production_units": ("unit_id", "production_unit_id", "id"),
-    "supplies": ("id",),
+    "supplier_materials": "supplies",
+    "supplier_material": "supplies",
 }
 
 REQUIRED_COLUMNS: Dict[str, Tuple[str, ...]] = {
-    "suppliers": ("supplier_id|id", "name"),
-    "parts": ("part_id|material_id|id", "name"),
-    "products": ("product_id|id", "name"),
-    "bom": ("product_id|to_product", "part_id|from_part"),
-    "inventory": ("part_id|material_id|id",),
-    "customers": ("customer_id|id", "name"),
-    "orders": ("order_id|id", "product_id"),
-    "order_lines": ("order_id", "product_id"),
-    "warehouses": ("warehouse_id|id", "name"),
-    "production_units": ("unit_id|production_unit_id|id", "name"),
-    "supplies": ("supplier_id|from_supplier|source", "part_id|to_part|target"),
+    "suppliers": ("supplier_code|supplier_id|id", "name"),
+    "parts": ("material_code|part_id|material_id|id", "name"),
+    "products": ("product_code|product_id|id", "name"),
+    "bom": ("product_code|product_id|to_product", "material_code|part_id|material_id|from_part"),
+    "inventory": ("material_code|part_id|material_id|product_code|product_id|id",),
+    "customers": ("customer_code|customer_id|id", "name"),
+    "orders": ("order_code|order_id|id", "product_code|product_id"),
+    "order_lines": ("order_code|order_id", "product_code|product_id"),
+    "warehouses": ("warehouse_code|warehouse_id|id", "name"),
+    "production_units": ("unit_code|unit_id|production_unit_id|id", "name"),
+    "supplies": ("supplier_code|supplier_id|from_supplier|source", "material_code|part_id|material_id|to_part|target"),
 }
 
 NUMERIC_NON_NEGATIVE_FIELDS = {
@@ -161,49 +162,40 @@ def _infer_entity_from_csv(filename: str, headers: List[str]) -> Optional[str]:
             return mapped
 
     header_set = set(headers)
-    if "order_id" in header_set and "product_id" in header_set and "quantity" in header_set:
-        return "orders" if "customer" in header_set or "deadline" in header_set or "delivery_deadline_hours" in header_set else "order_lines"
-    if ("part_id" in header_set or "from_part" in header_set) and ("product_id" in header_set or "to_product" in header_set):
+    has_order = bool({"order_code", "order_id"} & header_set)
+    has_product = bool({"product_code", "product_id", "to_product"} & header_set)
+    has_part = bool({"material_code", "part_id", "material_id", "from_part", "to_part"} & header_set)
+    has_supplier = bool({"supplier_code", "supplier_id", "from_supplier"} & header_set)
+
+    if {"order_line_code", "order_line_id"} & header_set:
+        return "order_lines"
+    if has_order and has_product and "quantity" in header_set:
+        return (
+            "orders"
+            if {"customer", "customer_code", "customer_id", "deadline", "deadline_date", "delivery_deadline_hours"} & header_set
+            else "order_lines"
+        )
+    if has_part and has_product:
         return "bom"
-    if "supplier_id" in header_set and ("part_id" in header_set or "to_part" in header_set):
+    if has_supplier and has_part:
         return "supplies"
-    if "supplier_id" in header_set:
+    if {"supplier_code", "supplier_id"} & header_set:
         return "suppliers"
-    if "part_id" in header_set or "material_id" in header_set:
+    if {"material_code", "part_id", "material_id"} & header_set:
         return "parts"
-    if "product_id" in header_set:
+    if {"product_code", "product_id"} & header_set:
         return "products"
-    if "customer_id" in header_set:
+    if {"customer_code", "customer_id"} & header_set:
         return "customers"
-    if "warehouse_id" in header_set:
+    if {"warehouse_code", "warehouse_id"} & header_set:
         return "warehouses"
-    if "unit_id" in header_set or "production_unit_id" in header_set:
+    if {"unit_code", "unit_id", "production_unit_id"} & header_set:
         return "production_units"
     return None
 
 
 def _extract_record_key(entity_type: str, row: Dict[str, Any]) -> Optional[str]:
-    if entity_type == "bom":
-        prod = row.get("product_id") or row.get("to_product")
-        part = row.get("part_id") or row.get("from_part")
-        if prod and part:
-            return f"{part}->{prod}"
-    if entity_type == "order_lines":
-        oid = row.get("order_id")
-        prod = row.get("product_id")
-        if oid and prod and not row.get("order_line_id") and not row.get("id"):
-            return f"{oid}:{prod}"
-    if entity_type == "supplies":
-        sup = row.get("supplier_id") or row.get("from_supplier") or row.get("source")
-        part = row.get("part_id") or row.get("to_part") or row.get("target")
-        if sup and part:
-            return f"{sup}->{part}"
-
-    for key_field in ENTITY_KEY_FIELDS.get(entity_type, ("id",)):
-        val = row.get(key_field)
-        if val is not None and str(val).strip() != "":
-            return str(val).strip()
-    return None
+    return extract_record_key(entity_type, row)
 
 
 @dataclass
@@ -233,8 +225,9 @@ class _StagedImportRecord:
 class ImportService:
     """Service coordinating CSV/XLSX staging, validation, transactional persistence, and graph refresh."""
 
-    def __init__(self, graph_svc: GraphService | None = None) -> None:
+    def __init__(self, graph_svc: GraphService | None = None, db_engine: Any = None) -> None:
         self._graph_service = graph_svc or service_instance
+        self._db_engine = db_engine
         self._staged: Dict[str, _StagedImportRecord] = {}
         self._history_order: List[str] = []
         self._committed_store: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -291,6 +284,10 @@ class ImportService:
         with _IMPORT_LOCK:
             self._initialized_store = False
             self._ensure_store_initialized()
+            if self._graph_service is service_instance:
+                from backend.app.services.simulation_service import simulation_service
+
+                simulation_service.reset_to_baseline()
 
     # ── Stage 1: Upload & Parse ──────────────────────────────────────
 
@@ -390,8 +387,11 @@ class ImportService:
         except UnicodeDecodeError as exc:
             raise ValueError(f"CSV file must be UTF-8 encoded: {exc}") from exc
 
-        reader = csv.reader(io.StringIO(decoded))
-        raw_rows = list(reader)
+        try:
+            reader = csv.reader(io.StringIO(decoded))
+            raw_rows = list(reader)
+        except csv.Error as exc:
+            raise ValueError(f"Malformed or oversized CSV file: {exc}") from exc
         if not raw_rows:
             raise ValueError("CSV file contains no header row.")
 
@@ -498,12 +498,31 @@ class ImportService:
         """Run blocking and warning checks against a staged import job."""
         with _IMPORT_LOCK:
             record = self._get_staged_or_raise(import_id)
+            if record.status == ImportJobStatus.COMMITTED:
+                raise ValueError(
+                    f"Import '{import_id}' has already been committed and cannot be re-executed."
+                )
             self._ensure_store_initialized()
 
-            # Check optional Team 1 validator hook first
+            # Check optional Team 1 validator hook first, while preserving required header checks
             delegated_issues = self._try_delegated_validator(record)
             if delegated_issues is not None:
-                errors, warnings = delegated_issues
+                delegated_errors, warnings = delegated_issues
+                header_errors = self._check_required_headers(record)
+                existing_codes = {
+                    (getattr(e, "entity_type", None), getattr(e, "code", None), getattr(e, "field", None))
+                    for e in delegated_errors
+                }
+                errors = [
+                    *header_errors,
+                    *[
+                        e
+                        for e in delegated_errors
+                        if (getattr(e, "entity_type", None), getattr(e, "code", None), getattr(e, "field", None))
+                        not in existing_codes
+                        or getattr(e, "code", None) != "MISSING_REQUIRED_HEADER"
+                    ],
+                ]
             else:
                 errors, warnings = self._validate_record(record)
 
@@ -549,21 +568,12 @@ class ImportService:
             pass
         return None
 
-    def _validate_record(
-        self,
-        record: _StagedImportRecord,
-    ) -> Tuple[List[ImportIssueSchema], List[ImportIssueSchema]]:
+    def _check_required_headers(self, record: _StagedImportRecord) -> List[ImportIssueSchema]:
+        """Verify that every staged sheet includes its required template columns."""
         errors: List[ImportIssueSchema] = []
-        warnings: List[ImportIssueSchema] = []
-
-        # Collect incoming IDs per entity for cross-sheet FK checks alongside committed store
-        incoming_ids: Dict[str, set[str]] = {}
-        for entity_type, rows in record.parsed_sheets.items():
-            seen_keys: set[str] = set()
+        for entity_type in record.parsed_sheets:
             sheet_display = record.sheet_display_names.get(entity_type, entity_type)
             headers = set(record.sheet_headers.get(entity_type, []))
-
-            # Check required template columns
             for col_group in REQUIRED_COLUMNS.get(entity_type, ()):
                 alternatives = col_group.split("|")
                 if not any(alt in headers for alt in alternatives):
@@ -576,9 +586,26 @@ class ImportService:
                             code="MISSING_REQUIRED_HEADER",
                             category="file",
                             severity=ImportErrorSeverity.BLOCKING,
-                            message=f"Sheet '{sheet_display}' is missing required header ({' or '.join(alternatives)}).",
+                            message=(
+                                f"Sheet '{sheet_display}' is missing required header "
+                                f"({' or '.join(alternatives)})."
+                            ),
                         )
                     )
+        return errors
+
+    def _validate_record(
+        self,
+        record: _StagedImportRecord,
+    ) -> Tuple[List[ImportIssueSchema], List[ImportIssueSchema]]:
+        errors: List[ImportIssueSchema] = self._check_required_headers(record)
+        warnings: List[ImportIssueSchema] = []
+
+        # Collect incoming IDs per entity for cross-sheet FK checks alongside committed store
+        incoming_ids: Dict[str, set[str]] = {}
+        for entity_type, rows in record.parsed_sheets.items():
+            seen_keys: set[str] = set()
+            sheet_display = record.sheet_display_names.get(entity_type, entity_type)
 
             id_set: set[str] = set()
             for row in rows:
@@ -866,6 +893,10 @@ class ImportService:
         """Execute transactional Replace or Update and refresh NetworkX graph only on commit."""
         with _IMPORT_LOCK:
             record = self._get_staged_or_raise(import_id)
+            if record.status == ImportJobStatus.COMMITTED:
+                raise ValueError(
+                    f"Import '{import_id}' has already been committed and cannot be re-executed."
+                )
             self._ensure_store_initialized()
 
             if record.status == ImportJobStatus.STAGED:
@@ -974,25 +1005,188 @@ class ImportService:
         rec = dict(row)
         rec.setdefault("id", key)
         if entity_type == "suppliers":
+            rec.setdefault("supplier_code", key)
             rec.setdefault("supplier_id", key)
             rec.setdefault("kind", "supplier")
             rec.setdefault("label", rec.get("name") or key)
         elif entity_type == "parts":
+            rec.setdefault("material_code", key)
             rec.setdefault("part_id", key)
             rec.setdefault("kind", "part")
             rec.setdefault("label", rec.get("name") or key)
         elif entity_type == "products":
+            rec.setdefault("product_code", key)
             rec.setdefault("product_id", key)
             rec.setdefault("kind", "product")
             rec.setdefault("label", rec.get("name") or key)
+        elif entity_type == "customers":
+            rec.setdefault("customer_code", key)
+            rec.setdefault("customer_id", key)
+        elif entity_type == "warehouses":
+            rec.setdefault("warehouse_code", key)
+            rec.setdefault("warehouse_id", key)
+        elif entity_type == "production_units":
+            rec.setdefault("unit_code", key)
+            rec.setdefault("unit_id", key)
         elif entity_type == "orders":
+            rec.setdefault("order_code", key)
             rec.setdefault("order_id", key)
             rec.setdefault("kind", "order")
-            rec.setdefault("label", f"Order {key}")
+            rec.setdefault("label", rec.get("label") or f"Order {key}")
+            if rec.get("product_code") and not rec.get("product_id"):
+                rec["product_id"] = rec["product_code"]
         for field_name in NUMERIC_NON_NEGATIVE_FIELDS:
             if field_name in rec and rec[field_name] is not None:
                 rec[field_name] = _to_float(rec[field_name])
         return rec
+
+    def build_database_import_payload(
+        self,
+        sheets: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    ) -> ImportDatasetPayload:
+        """Map canonical import sheets onto PostgreSQL ``ImportDatasetPayload`` table keys."""
+        source = sheets or {
+            entity: list(bucket.values())
+            for entity, bucket in self._committed_store.items()
+        }
+        suppliers = [
+            {**row, "supplier_code": row.get("supplier_code") or row.get("supplier_id") or row.get("id")}
+            for row in source.get("suppliers", [])
+        ]
+        materials_src = source.get("parts") or source.get("materials") or []
+        materials = [
+            {**row, "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("id")}
+            for row in materials_src
+        ]
+        supplies_src = source.get("supplies") or source.get("supplier_materials") or []
+        supplier_materials = [
+            {
+                **row,
+                "supplier_code": row.get("supplier_code") or row.get("supplier_id") or row.get("from_supplier") or row.get("source"),
+                "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("to_part") or row.get("target"),
+            }
+            for row in supplies_src
+        ]
+        products = [
+            {**row, "product_code": row.get("product_code") or row.get("product_id") or row.get("id")}
+            for row in source.get("products", [])
+        ]
+        bom_rows = (
+            source.get("bom")
+            or source.get("bom_items")
+            or source.get("used_in")
+            or []
+        )
+        explicit_boms = source.get("boms") or []
+        bom_by_product: Dict[str, str] = {}
+        boms: List[Dict[str, Any]] = []
+        for row in explicit_boms:
+            prod_code = str(row.get("product_code") or row.get("product_id") or "").strip()
+            bom_code = str(row.get("bom_code") or (f"BOM-{prod_code}-V1" if prod_code else "")).strip()
+            if prod_code and bom_code:
+                bom_by_product[prod_code] = bom_code
+                boms.append({**row, "bom_code": bom_code, "product_code": prod_code})
+
+        bom_items: List[Dict[str, Any]] = []
+        for row in bom_rows:
+            prod_code = str(row.get("product_code") or row.get("product_id") or row.get("to_product") or "").strip()
+            mat_code = str(row.get("material_code") or row.get("part_id") or row.get("material_id") or row.get("from_part") or "").strip()
+            if not (prod_code and mat_code):
+                continue
+            bom_code = str(row.get("bom_code") or bom_by_product.get(prod_code) or f"BOM-{prod_code}-V1").strip()
+            if prod_code not in bom_by_product:
+                bom_by_product[prod_code] = bom_code
+                boms.append({"bom_code": bom_code, "product_code": prod_code, "version": str(row.get("version") or "v1"), "is_active": True})
+            bom_items.append({"bom_code": bom_code, "material_code": mat_code, "quantity_per_unit": int(row.get("quantity_per_unit") or 1)})
+
+        customers = [
+            {**row, "customer_code": row.get("customer_code") or row.get("customer_id") or row.get("id")}
+            for row in source.get("customers", [])
+        ]
+        warehouses = [
+            {**row, "warehouse_code": row.get("warehouse_code") or row.get("warehouse_id") or row.get("id")}
+            for row in source.get("warehouses", [])
+        ]
+        production_units = [
+            {**row, "unit_code": row.get("unit_code") or row.get("unit_id") or row.get("production_unit_id") or row.get("id")}
+            for row in source.get("production_units", [])
+        ]
+        orders = [
+            {**row, "order_code": row.get("order_code") or row.get("order_id") or row.get("id")}
+            for row in source.get("orders", [])
+        ]
+        order_lines = [
+            {
+                **row,
+                "order_line_code": row.get("order_line_code") or row.get("order_line_id") or row.get("id"),
+                "order_code": row.get("order_code") or row.get("order_id"),
+                "product_code": row.get("product_code") or row.get("product_id"),
+            }
+            for row in source.get("order_lines", [])
+        ]
+        inventory = [
+            {
+                **row,
+                "warehouse_code": row.get("warehouse_code") or row.get("warehouse_id"),
+                "material_code": row.get("material_code") or row.get("part_id") or row.get("material_id"),
+                "product_code": row.get("product_code") or row.get("product_id"),
+            }
+            for row in source.get("inventory", [])
+        ]
+        return ImportDatasetPayload(
+            suppliers=suppliers,
+            materials=materials,
+            supplier_materials=supplier_materials,
+            products=products,
+            boms=boms,
+            bom_items=bom_items,
+            warehouses=warehouses,
+            inventory=inventory,
+            customers=customers,
+            orders=orders,
+            order_lines=order_lines,
+            production_units=production_units,
+        )
+
+    def _resolve_database_scope(self, payload: ImportExecuteRequest) -> str:
+        """Map API replace_scope entries onto supported PostgreSQL dataset_scope names."""
+        if payload.mode == ImportMode.UPDATE or not payload.replace_scope:
+            return "full_dataset"
+
+        scope_aliases = {
+            "all": "full_dataset",
+            "full_dataset": "full_dataset",
+            "parts": "materials",
+            "materials": "materials",
+            "bom": "boms",
+            "boms": "boms",
+            "bom_items": "boms",
+            "used_in": "boms",
+            "supplies": "supplier_materials",
+            "supplier_materials": "supplier_materials",
+        }
+        mapped = {
+            scope_aliases.get(s.strip().lower(), s.strip().lower())
+            for s in payload.replace_scope
+            if s.strip()
+        }
+        if "full_dataset" in mapped or len(mapped) != 1:
+            return "full_dataset"
+        candidate = next(iter(mapped))
+        valid_scopes = {
+            "suppliers",
+            "materials",
+            "supplier_materials",
+            "products",
+            "boms",
+            "warehouses",
+            "inventory",
+            "customers",
+            "orders",
+            "order_lines",
+            "production_units",
+        }
+        return candidate if candidate in valid_scopes else "full_dataset"
 
     def _persist_to_db_if_configured(
         self,
@@ -1000,29 +1194,44 @@ class ImportService:
         payload: ImportExecuteRequest,
         store: Dict[str, Dict[str, Dict[str, Any]]],
     ) -> None:
-        """Delegate persistence to Soumya's SQLAlchemy repositories when present and configured."""
-        try:
-            repo_mod = importlib.import_module("backend.app.db.repositories")
-            persist_fn = getattr(repo_mod, "persist_import_transaction", None)
-            if callable(persist_fn):
-                persist_fn(
-                    import_id=record.import_id,
-                    mode=payload.mode.value,
-                    replace_scope=payload.replace_scope,
-                    parsed_sheets=record.parsed_sheets,
-                    store=store,
-                )
-        except ImportError:
-            # DB layer not yet merged; transactional committed store remains authoritative
-            pass
+        """Persist committed import records to PostgreSQL when database is configured."""
+        if self._db_engine is None and not get_database_url():
+            return
+
+        db_payload = self.build_database_import_payload(record.parsed_sheets)
+        db_payload.warnings = [
+            ImportFindingInput(
+                entity_type=w.entity_type or w.sheet_name or "import",
+                error_code=w.code,
+                message=w.message,
+                severity="warning",
+                row_number=w.row_number,
+                business_key=w.entity_id,
+                field_name=w.field,
+            )
+            for w in record.warnings
+        ]
+        execute_transactional_import(
+            payload=db_payload,
+            dataset_scope=self._resolve_database_scope(payload),
+            import_mode=payload.mode.value.lower(),
+            confirm_replace=payload.confirm_replace,
+            source_filename=record.filename,
+            file_format=record.file_type,
+            engine=self._db_engine,
+        )
 
     def _refresh_graph_after_commit(self) -> Tuple[bool, int, int]:
-        """Rebuild and swap the active NetworkX graph from committed data only."""
+        """Rebuild and swap the active NetworkX graph and simulation scenario from committed data only."""
         raw_payload = self._build_raw_graph_dict()
 
         if hasattr(self._graph_service, "refresh_from_committed_data"):
             self._graph_service.refresh_from_committed_data(raw_payload)  # type: ignore[attr-defined]
             g = self._graph_service.get_graph()
+            if self._graph_service is service_instance:
+                from backend.app.services.simulation_service import simulation_service
+
+                simulation_service.refresh_from_committed_data(raw_payload)
             return True, g.number_of_nodes(), g.number_of_edges()
 
         fresh = build_graph(raw_payload)
@@ -1030,6 +1239,10 @@ class ImportService:
         active.clear()
         active.add_nodes_from(fresh.nodes(data=True))
         active.add_edges_from(fresh.edges(data=True))
+        if self._graph_service is service_instance:
+            from backend.app.services.simulation_service import simulation_service
+
+            simulation_service.refresh_from_committed_data(raw_payload)
         return True, active.number_of_nodes(), active.number_of_edges()
 
     def _build_raw_graph_dict(self) -> Dict[str, Any]:
