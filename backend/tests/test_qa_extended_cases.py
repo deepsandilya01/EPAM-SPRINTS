@@ -736,7 +736,6 @@ class TestConfirmedDefects:
         assert val["is_valid"] is False
         assert val["can_execute"] is False
 
-    @pytest.mark.xfail(strict=True, reason="DEF-02: /api/health reports 1.0.0 while the app and /health report 2.0.0")
     def test_def_02_health_endpoints_report_same_version(self, app_client):
         """TC-DEF-02: /api/health and /health should agree on the service version."""
         assert app_client.get("/api/health").get_json()["version"] == app_client.get("/health").get_json()["version"]

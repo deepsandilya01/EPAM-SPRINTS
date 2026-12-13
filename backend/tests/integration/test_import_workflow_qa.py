@@ -282,11 +282,6 @@ class TestHistory:
         assert by_id[bad]["status"] == "VALIDATION_FAILED" and by_id[bad]["blocking_error_count"] == 1
         assert by_id[bad]["graph_refreshed"] is False
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="DEFECT DEF-03: a COMMITTED import can be executed again (even in another mode); the "
-        "same history row is then overwritten (REPLACE -> UPDATE), losing the audit trail.",
-    )
     def test_committed_import_cannot_be_executed_twice(self, app_client):
         iid = _stage(app_client, "suppliers.csv", b"supplier_id,name\nSUP-81,Once\n")
         app_client.post(

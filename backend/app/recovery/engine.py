@@ -9,6 +9,13 @@ from backend.app.models.recovery import (
     RecoveryStatus,
     RejectedCandidate,
 )
+from backend.app.recovery.feasibility import (
+    FeasibilityReasonCode,
+    get_valid_transport_modes,
+    is_alternate_supplier,
+    validate_option_feasibility,
+    validate_solved_option,
+)
 from backend.app.recovery.optimizer import optimize_order_allocation
 
 
@@ -35,6 +42,9 @@ class RecoveryEngine:
             order.required_quantity
             for order in request.affected_orders
         )
+        orders_by_id = {
+            order.order_id: order for order in request.affected_orders
+        }
 
         options = []
         rejected = []
@@ -42,94 +52,31 @@ class RecoveryEngine:
         for supplier in request.supplier_options:
 
             # Do not use the disrupted supplier as an alternate source.
-            if (
-                request.current_supplier_id
-                and supplier.supplier_id == request.current_supplier_id
-            ):
+            if not is_alternate_supplier(supplier, request.current_supplier_id):
                 continue
 
-            transport_modes = [
-                {
-                    "mode": "STANDARD",
-                    "lead_time": supplier.lead_time_hours,
-                    "unit_cost": supplier.unit_cost,
-                }
-            ]
-
-            # Add express only when its details are available.
-            if (
-                supplier.express_available
-                and supplier.express_lead_time_hours is not None
-                and supplier.express_unit_cost is not None
-            ):
-                transport_modes.append(
-                    {
-                        "mode": "EXPRESS",
-                        "lead_time": supplier.express_lead_time_hours,
-                        "unit_cost": supplier.express_unit_cost,
-                    }
-                )
+            transport_modes, mode_rejections = get_valid_transport_modes(supplier)
+            rejected.extend(mode_rejections)
 
             for transport in transport_modes:
                 mode = transport["mode"]
                 lead_time = transport["lead_time"]
                 unit_cost = transport["unit_cost"]
 
-                arrival_hour = request.current_hour + lead_time
-                reason_codes = []
-
-                if supplier.available_quantity <= 0:
-                    reason_codes.append("NO_AVAILABLE_STOCK")
-
-                if supplier.capacity_units <= 0:
-                    reason_codes.append("NO_SUPPLIER_CAPACITY")
-
-                if (
-                    request.stockout_hour is not None
-                    and arrival_hour > request.stockout_hour
-                ):
-                    reason_codes.append("ARRIVAL_AFTER_STOCKOUT")
-
-                if reason_codes:
-                    rejected.append(
-                        RejectedCandidate(
-                            supplier_id=supplier.supplier_id,
-                            transport_mode=mode,
-                            reason_codes=reason_codes,
-                            message="Candidate failed a feasibility check.",
-                        )
-                    )
-                    continue
-
-                # Only consider orders whose deadlines can be met.
-                eligible_orders = [
-                    order
-                    for order in request.affected_orders
-                    if arrival_hour <= order.deadline_hours
-                ]
-
-                if not eligible_orders:
-                    rejected.append(
-                        RejectedCandidate(
-                            supplier_id=supplier.supplier_id,
-                            transport_mode=mode,
-                            reason_codes=["DEADLINE_CONSTRAINT"],
-                            message=(
-                                "Arrival time exceeds all affected "
-                                "order deadlines."
-                            ),
-                        )
-                    )
-                    continue
-
-                usable_capacity = min(
-                    supplier.available_quantity,
-                    supplier.capacity_units,
+                evaluation = validate_option_feasibility(
+                    request=request,
+                    supplier=supplier,
+                    transport_mode=mode,
+                    lead_time_hours=lead_time,
                 )
+                if not evaluation.is_feasible:
+                    if evaluation.rejection is not None:
+                        rejected.append(evaluation.rejection)
+                    continue
 
                 allocation = optimize_order_allocation(
-                    orders=eligible_orders,
-                    capacity_units=usable_capacity,
+                    orders=evaluation.eligible_orders,
+                    capacity_units=evaluation.usable_capacity,
                 )
 
                 selected_orders = allocation["selected_orders"]
@@ -139,7 +86,9 @@ class RecoveryEngine:
                         RejectedCandidate(
                             supplier_id=supplier.supplier_id,
                             transport_mode=mode,
-                            reason_codes=["INSUFFICIENT_CAPACITY"],
+                            reason_codes=[
+                                FeasibilityReasonCode.INSUFFICIENT_CAPACITY.value
+                            ],
                             message=(
                                 "Available capacity cannot fulfil "
                                 "any eligible order completely."
@@ -201,27 +150,48 @@ class RecoveryEngine:
                         "capacity or deadline constraints."
                     )
 
-                options.append(
-                    RecoveryOption(
-                        option_id=f"{supplier.supplier_id}-{mode}",
-                        supplier_id=supplier.supplier_id,
-                        transport_mode=mode,
-                        levers=levers,
-                        feasible=True,
-                        status=option_status,
-                        solver_status=allocation["solver_status"],
-                        expected_arrival_hour=round(arrival_hour, 2),
-                        units_requested=total_requested,
-                        units_fulfilled=fulfilled_quantity,
-                        total_cost=total_cost,
-                        fulfilled_order_ids=fulfilled_ids,
-                        at_risk_order_ids=at_risk_ids,
-                        reason_codes=(
-                            ["CAPACITY_LIMITED"] if at_risk_ids else []
-                        ),
-                        rationale=rationale,
-                    )
+                candidate = RecoveryOption(
+                    option_id=f"{supplier.supplier_id}-{mode}",
+                    supplier_id=supplier.supplier_id,
+                    transport_mode=mode,
+                    levers=levers,
+                    feasible=True,
+                    status=option_status,
+                    solver_status=allocation["solver_status"],
+                    expected_arrival_hour=evaluation.arrival_hour,
+                    units_requested=total_requested,
+                    units_fulfilled=fulfilled_quantity,
+                    total_cost=total_cost,
+                    fulfilled_order_ids=fulfilled_ids,
+                    at_risk_order_ids=at_risk_ids,
+                    reason_codes=(
+                        [FeasibilityReasonCode.CAPACITY_LIMITED.value]
+                        if at_risk_ids
+                        else []
+                    ),
+                    rationale=rationale,
                 )
+
+                is_compliant, violations = validate_solved_option(
+                    option=candidate,
+                    supplier=supplier,
+                    orders_by_id=orders_by_id,
+                )
+                if not is_compliant:
+                    rejected.append(
+                        RejectedCandidate(
+                            supplier_id=supplier.supplier_id,
+                            transport_mode=mode,
+                            reason_codes=violations,
+                            message=(
+                                "Candidate violated hard feasibility "
+                                "constraints during post-solver audit."
+                            ),
+                        )
+                    )
+                    continue
+
+                options.append(candidate)
 
         if options:
             return RecoveryResult(

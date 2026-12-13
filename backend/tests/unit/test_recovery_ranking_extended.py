@@ -167,12 +167,6 @@ class TestWeights:
         with pytest.raises(ValueError):
             rank_recovery_options(three_options, {"cost": "abc", "delay": 0.5})
 
-    @pytest.mark.xfail(
-        strict=True,
-        raises=TypeError,
-        reason="DEFECT DEF-01: _validate_weights() calls float(None) and leaks a "
-        "TypeError instead of ValueError. Remove this marker once fixed.",
-    )
     def test_tc18_none_weight_value_raises_value_error(self, three_options):
         """None as a weight value should be reported as ValueError (API-friendly)."""
         with pytest.raises(ValueError):

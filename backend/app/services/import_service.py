@@ -29,8 +29,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from backend.app.core.config import get_database_url
 from backend.app.data.loader import load_scenario_dataset
-from backend.app.database.import_persistence import ImportDatasetPayload
+from backend.app.database.import_persistence import (
+    ImportDatasetPayload,
+    ImportFindingInput,
+    execute_transactional_import,
+)
 from backend.app.graph.builder import build_graph
 from backend.app.importing.validator import (
     ENTITY_KEY_FIELDS,
@@ -220,8 +225,9 @@ class _StagedImportRecord:
 class ImportService:
     """Service coordinating CSV/XLSX staging, validation, transactional persistence, and graph refresh."""
 
-    def __init__(self, graph_svc: GraphService | None = None) -> None:
+    def __init__(self, graph_svc: GraphService | None = None, db_engine: Any = None) -> None:
         self._graph_service = graph_svc or service_instance
+        self._db_engine = db_engine
         self._staged: Dict[str, _StagedImportRecord] = {}
         self._history_order: List[str] = []
         self._committed_store: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -381,8 +387,11 @@ class ImportService:
         except UnicodeDecodeError as exc:
             raise ValueError(f"CSV file must be UTF-8 encoded: {exc}") from exc
 
-        reader = csv.reader(io.StringIO(decoded))
-        raw_rows = list(reader)
+        try:
+            reader = csv.reader(io.StringIO(decoded))
+            raw_rows = list(reader)
+        except csv.Error as exc:
+            raise ValueError(f"Malformed or oversized CSV file: {exc}") from exc
         if not raw_rows:
             raise ValueError("CSV file contains no header row.")
 
@@ -489,12 +498,31 @@ class ImportService:
         """Run blocking and warning checks against a staged import job."""
         with _IMPORT_LOCK:
             record = self._get_staged_or_raise(import_id)
+            if record.status == ImportJobStatus.COMMITTED:
+                raise ValueError(
+                    f"Import '{import_id}' has already been committed and cannot be re-executed."
+                )
             self._ensure_store_initialized()
 
-            # Check optional Team 1 validator hook first
+            # Check optional Team 1 validator hook first, while preserving required header checks
             delegated_issues = self._try_delegated_validator(record)
             if delegated_issues is not None:
-                errors, warnings = delegated_issues
+                delegated_errors, warnings = delegated_issues
+                header_errors = self._check_required_headers(record)
+                existing_codes = {
+                    (getattr(e, "entity_type", None), getattr(e, "code", None), getattr(e, "field", None))
+                    for e in delegated_errors
+                }
+                errors = [
+                    *header_errors,
+                    *[
+                        e
+                        for e in delegated_errors
+                        if (getattr(e, "entity_type", None), getattr(e, "code", None), getattr(e, "field", None))
+                        not in existing_codes
+                        or getattr(e, "code", None) != "MISSING_REQUIRED_HEADER"
+                    ],
+                ]
             else:
                 errors, warnings = self._validate_record(record)
 
@@ -540,21 +568,12 @@ class ImportService:
             pass
         return None
 
-    def _validate_record(
-        self,
-        record: _StagedImportRecord,
-    ) -> Tuple[List[ImportIssueSchema], List[ImportIssueSchema]]:
+    def _check_required_headers(self, record: _StagedImportRecord) -> List[ImportIssueSchema]:
+        """Verify that every staged sheet includes its required template columns."""
         errors: List[ImportIssueSchema] = []
-        warnings: List[ImportIssueSchema] = []
-
-        # Collect incoming IDs per entity for cross-sheet FK checks alongside committed store
-        incoming_ids: Dict[str, set[str]] = {}
-        for entity_type, rows in record.parsed_sheets.items():
-            seen_keys: set[str] = set()
+        for entity_type in record.parsed_sheets:
             sheet_display = record.sheet_display_names.get(entity_type, entity_type)
             headers = set(record.sheet_headers.get(entity_type, []))
-
-            # Check required template columns
             for col_group in REQUIRED_COLUMNS.get(entity_type, ()):
                 alternatives = col_group.split("|")
                 if not any(alt in headers for alt in alternatives):
@@ -567,9 +586,26 @@ class ImportService:
                             code="MISSING_REQUIRED_HEADER",
                             category="file",
                             severity=ImportErrorSeverity.BLOCKING,
-                            message=f"Sheet '{sheet_display}' is missing required header ({' or '.join(alternatives)}).",
+                            message=(
+                                f"Sheet '{sheet_display}' is missing required header "
+                                f"({' or '.join(alternatives)})."
+                            ),
                         )
                     )
+        return errors
+
+    def _validate_record(
+        self,
+        record: _StagedImportRecord,
+    ) -> Tuple[List[ImportIssueSchema], List[ImportIssueSchema]]:
+        errors: List[ImportIssueSchema] = self._check_required_headers(record)
+        warnings: List[ImportIssueSchema] = []
+
+        # Collect incoming IDs per entity for cross-sheet FK checks alongside committed store
+        incoming_ids: Dict[str, set[str]] = {}
+        for entity_type, rows in record.parsed_sheets.items():
+            seen_keys: set[str] = set()
+            sheet_display = record.sheet_display_names.get(entity_type, entity_type)
 
             id_set: set[str] = set()
             for row in rows:
@@ -857,6 +893,10 @@ class ImportService:
         """Execute transactional Replace or Update and refresh NetworkX graph only on commit."""
         with _IMPORT_LOCK:
             record = self._get_staged_or_raise(import_id)
+            if record.status == ImportJobStatus.COMMITTED:
+                raise ValueError(
+                    f"Import '{import_id}' has already been committed and cannot be re-executed."
+                )
             self._ensure_store_initialized()
 
             if record.status == ImportJobStatus.STAGED:
@@ -1108,27 +1148,78 @@ class ImportService:
             production_units=production_units,
         )
 
+    def _resolve_database_scope(self, payload: ImportExecuteRequest) -> str:
+        """Map API replace_scope entries onto supported PostgreSQL dataset_scope names."""
+        if payload.mode == ImportMode.UPDATE or not payload.replace_scope:
+            return "full_dataset"
+
+        scope_aliases = {
+            "all": "full_dataset",
+            "full_dataset": "full_dataset",
+            "parts": "materials",
+            "materials": "materials",
+            "bom": "boms",
+            "boms": "boms",
+            "bom_items": "boms",
+            "used_in": "boms",
+            "supplies": "supplier_materials",
+            "supplier_materials": "supplier_materials",
+        }
+        mapped = {
+            scope_aliases.get(s.strip().lower(), s.strip().lower())
+            for s in payload.replace_scope
+            if s.strip()
+        }
+        if "full_dataset" in mapped or len(mapped) != 1:
+            return "full_dataset"
+        candidate = next(iter(mapped))
+        valid_scopes = {
+            "suppliers",
+            "materials",
+            "supplier_materials",
+            "products",
+            "boms",
+            "warehouses",
+            "inventory",
+            "customers",
+            "orders",
+            "order_lines",
+            "production_units",
+        }
+        return candidate if candidate in valid_scopes else "full_dataset"
+
     def _persist_to_db_if_configured(
         self,
         record: _StagedImportRecord,
         payload: ImportExecuteRequest,
         store: Dict[str, Dict[str, Dict[str, Any]]],
     ) -> None:
-        """Delegate persistence to Soumya's SQLAlchemy repositories when present and configured."""
-        try:
-            repo_mod = importlib.import_module("backend.app.db.repositories")
-            persist_fn = getattr(repo_mod, "persist_import_transaction", None)
-            if callable(persist_fn):
-                persist_fn(
-                    import_id=record.import_id,
-                    mode=payload.mode.value,
-                    replace_scope=payload.replace_scope,
-                    parsed_sheets=record.parsed_sheets,
-                    store=store,
-                )
-        except ImportError:
-            # DB layer not yet merged; transactional committed store remains authoritative
-            pass
+        """Persist committed import records to PostgreSQL when database is configured."""
+        if self._db_engine is None and not get_database_url():
+            return
+
+        db_payload = self.build_database_import_payload(record.parsed_sheets)
+        db_payload.warnings = [
+            ImportFindingInput(
+                entity_type=w.entity_type or w.sheet_name or "import",
+                error_code=w.code,
+                message=w.message,
+                severity="warning",
+                row_number=w.row_number,
+                business_key=w.entity_id,
+                field_name=w.field,
+            )
+            for w in record.warnings
+        ]
+        execute_transactional_import(
+            payload=db_payload,
+            dataset_scope=self._resolve_database_scope(payload),
+            import_mode=payload.mode.value.lower(),
+            confirm_replace=payload.confirm_replace,
+            source_filename=record.filename,
+            file_format=record.file_type,
+            engine=self._db_engine,
+        )
 
     def _refresh_graph_after_commit(self) -> Tuple[bool, int, int]:
         """Rebuild and swap the active NetworkX graph and simulation scenario from committed data only."""

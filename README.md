@@ -9,12 +9,13 @@
 ### Implemented
 - **Multi-Tier Supply Network Graph:** Builds and validates a 4-tier Directed Acyclic Graph (DAG) in NetworkX (`19` canonical nodes, `21` edges) with BFS downstream reachability and blast-radius previews.
 - **Temporal Disruption Simulation:** Executes a 5-stage deterministic simulation pipeline (`< 25 ms` SLA): disruption event validation, cycle-safe BFS ripple propagation, 73-hour (`0..72`) inventory depletion, stockout/order-breach prediction, and intervention window ($\Delta T$) calculation.
+- **OR-Tools Recovery Action Engine:** Generates, validates against feasibility constraints (`backend/app/recovery/feasibility.py`), optimizes via Google OR-Tools CP-SAT (`backend/app/recovery/optimizer.py`), and ranks recovery options (`/api/recovery/*`, `/recovery` UI).
+- **CSV / `.xlsx` Data Import & Graph Refresh:** Supports template parsing, normalization, blocking vs warning validation, preview, transactional `Update` / scoped `Replace` execution, audit history, and post-commit NetworkX graph refresh (`/api/import/*`, `/import` UI).
 - **PostgreSQL Persistence Foundation:** Implements SQLAlchemy 2.x ORM models (`14` application tables), Psycopg 3 driver support, Alembic versioned migrations (`0001` baseline, `0002` MVP schema), an idempotent JSON-to-PostgreSQL scenario seeder (`49` domain records), typed CRUD repositories, transactional `Replace`/`Update` import persistence, and `GET /api/health/db`.
-- **Interactive Web Dashboard:** Next.js App Router UI with supply-chain DAG visualization, disruption parameter controls, depletion charts, timeline scrubber, and intervention gauge.
+- **Interactive Web Dashboard:** Next.js App Router UI with supply-chain DAG visualization, disruption parameter controls, depletion charts, timeline scrubber, intervention gauge, recovery engine comparison, and CSV/XLSX data import workflow.
 
-### Pending / Partially Integrated
-- **Live Route Persistence Wiring:** Core graph, traversal, and simulation HTTP routes (`/api/graph`, `/api/v1/simulation/disrupt`, `/api/disruptions`) currently still operate against `scenario_dataset.json` and the in-memory NetworkX `DiGraph`.
-- **End-to-End Import & Recovery Pipelines:** CSV/XLSX parsing, business validation + committed-DB NetworkX refresh, `/api/import/*` FastAPI endpoints, and OR-Tools recovery optimization routes are pending integration with the persistence layer.
+### Runtime Configuration Note
+- **Optional PostgreSQL Mode:** When `DATABASE_URL` is configured, `GraphService` and `ImportService` persist and load relational data via PostgreSQL (`execute_transactional_import`); when `DATABASE_URL` is unset, the backend operates cleanly against `scenario_dataset.json` and the in-memory NetworkX `DiGraph`.
 
 ---
 
@@ -22,8 +23,9 @@
 
 | Layer | Technology | Responsibility |
 |---|---|---|
-| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS, Redux Toolkit, D3.js | Supply-chain visualization, simulation controls, and timeline analytics (`frontend/`) |
+| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS, Redux Toolkit, D3.js | Supply-chain visualization, simulation controls, recovery comparison, and data import (`frontend/`) |
 | Backend API | Python 3.11+, FastAPI, Uvicorn, Pydantic v2 | REST API endpoints, validation schemas, and service orchestration (`backend/app/`) |
+| Recovery Optimization | Google OR-Tools (`cp_model`) | Constrained order allocation, feasibility checks, and weighted recovery ranking |
 | Graph Engine | NetworkX | In-memory DAG traversal, acyclicity checks, and ripple computation |
 | Persistence & ORM | PostgreSQL (Local & Supabase), SQLAlchemy 2.x, Psycopg 3 (`psycopg[binary]`) | Relational source of truth, engine/session management, CRUD repositories, and atomic transactions |
 | Migrations | Alembic | Schema versioning, offline DDL generation, and isolated local/test/Supabase target routing |

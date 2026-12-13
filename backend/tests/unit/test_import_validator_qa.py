@@ -280,12 +280,6 @@ class TestServiceValidationGate:
         assert res.is_valid is False and res.can_execute is False
         assert "DUPLICATE_ID" in [e.code for e in res.errors]
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="DEFECT DEF-02: REQUIRED_COLUMNS / MISSING_REQUIRED_HEADER is only enforced by the "
-        "fallback _validate_record(); the delegated validator.py never checks required headers, "
-        "so a suppliers CSV with no 'name' column validates as clean (violates IMP-04).",
-    )
     def test_missing_required_header_is_rejected(self):
         svc = ImportService()
         up = svc.upload_file("suppliers.csv", b"supplier_id\nSUP-92\n")

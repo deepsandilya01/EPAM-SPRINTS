@@ -17,13 +17,12 @@ from sqlalchemy.orm import Session
 
 import backend.app.database.models as orm_models
 from backend.app.database.base import Base
-from backend.app.database.models import Customer
 from backend.app.database.connection import mask_database_url, normalize_database_url
 from backend.app.database.import_persistence import ImportDatasetPayload
+from backend.app.database.models import Customer
 from backend.app.database.repositories.orders import CustomerRepository
 from backend.app.database.seeds.scenario_seeder import derive_customer_code
 from backend.app.database.session import session_scope
-
 
 EXPECTED_DATABASE_TABLES = {
     "suppliers",

@@ -210,11 +210,6 @@ class TestRejection:
         assert res.file_size_bytes == MAX_UPLOAD_BYTES
         assert res.row_counts_by_sheet == {"suppliers": 1}
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="DEFECT DEF-01: csv.Error (field > 128 KB) is not converted to ValueError, "
-        "so POST /api/import/upload would answer 500 instead of 400.",
-    )
     def test_csv_with_oversized_field_is_rejected_as_value_error(self, svc):
         with pytest.raises(ValueError):
             svc.upload_file("suppliers.csv", b"supplier_id,name\nA," + b"x" * 200_000 + b"\n")

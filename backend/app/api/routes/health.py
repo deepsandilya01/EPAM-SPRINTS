@@ -22,7 +22,7 @@ def api_health():
     return {
         "status": "healthy",
         "service": "RE:Flow — Supply Chain Graph",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "node_count": graph.number_of_nodes(),
         "edge_count": graph.number_of_edges(),
         "data_source": source_status["data_source"],
