@@ -1,0 +1,3 @@
+production_unit_id,name,location,capacity_per_hour,is_active
+UNIT-01,Controller Assembly Line A,Pune Plant 1,12.0,True
+UNIT-02,Drive Integration Line B,Indore Plant 2,8.5,True

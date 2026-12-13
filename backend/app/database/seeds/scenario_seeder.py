@@ -61,6 +61,7 @@ class SeedReport:
     by_entity: dict[str, SeedEntityCounts] = field(default_factory=dict)
     preserved_metadata: dict[str, Any] = field(default_factory=dict)
     preserved_simulation: dict[str, Any] = field(default_factory=dict)
+    preserved_recovery_options: dict[str, Any] = field(default_factory=dict)
     unmapped_fields: dict[str, Any] = field(default_factory=dict)
     empty_approved_tables: list[str] = field(
         default_factory=lambda: ["warehouses", "inventory", "production_units"]
@@ -700,6 +701,9 @@ def seed_scenario_dataset(
     report = SeedReport(
         preserved_metadata=copy.deepcopy(source_data.get("metadata", {})),
         preserved_simulation=copy.deepcopy(source_data.get("simulation", {})),
+        preserved_recovery_options=copy.deepcopy(
+            source_data.get("recovery_options", {})
+        ),
         unmapped_fields=inspect_json_field_mapping(source_data),
     )
 
@@ -773,6 +777,7 @@ def _execute_seed_steps(
                 "by_entity": {k: v.to_dict() for k, v in report.by_entity.items()},
                 "preserved_metadata": report.preserved_metadata,
                 "preserved_simulation": report.preserved_simulation,
+                "preserved_recovery_options": report.preserved_recovery_options,
                 "unmapped_fields": report.unmapped_fields,
             },
             started_at=started_at,

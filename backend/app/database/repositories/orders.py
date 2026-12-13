@@ -82,6 +82,22 @@ class OrderRepository(BaseRepository[Order]):
         )
         return self.session.scalar(stmt)
 
+    def list_with_details(
+        self, *, offset: int = 0, limit: int = 500
+    ) -> list[Order]:
+        """Return orders with customer, lines, and line products eager-loaded."""
+        stmt = (
+            select(Order)
+            .options(
+                joinedload(Order.customer),
+                selectinload(Order.lines).joinedload(OrderLine.product),
+            )
+            .order_by(Order.order_code.asc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).unique().all())
+
     def list_by_customer(
         self, customer_id: uuid.UUID, *, offset: int = 0, limit: int = 100
     ) -> list[Order]:

@@ -240,31 +240,42 @@ export function RecoveryPage() {
       {error ? (
         <div className="flex items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached">
           <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => dispatch(clearRecoveryError())}
-            className="font-medium underline"
-          >
-            Dismiss
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => handleGenerate()}
+              className="font-medium underline"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => dispatch(clearRecoveryError())}
+              className="font-medium underline"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
-      ) : null}
+      ) : (
+        <>
+          <RecoveryComparisonCards
+            status={status}
+            result={result}
+            options={options}
+            selectedOptionId={selectedOptionId}
+            stockoutHour={displayStockout}
+            onRunDefault={() => handleGenerate()}
+          />
 
-      <RecoveryComparisonCards
-        status={status}
-        result={result}
-        options={options}
-        selectedOptionId={selectedOptionId}
-        stockoutHour={displayStockout}
-        onRunDefault={() => handleGenerate()}
-      />
-
-      <RecoveryOptionsTable
-        options={options}
-        rejectedCandidates={rejectedCandidates}
-        selectedOptionId={selectedOptionId}
-        onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
-      />
+          <RecoveryOptionsTable
+            options={options}
+            rejectedCandidates={rejectedCandidates}
+            selectedOptionId={selectedOptionId}
+            onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
+          />
+        </>
+      )}
     </div>
   );
 }

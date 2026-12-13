@@ -48,3 +48,24 @@ scratch/
 
 # Sprint 3 Phase 1 documentation folder
 soumya/
+
+# Private environment overrides & credentials
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Node dependencies & frontend build artifacts
+node_modules/
+.next/
+out/
+
+# Logs & local database files / backups
+*.log
+logs/
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.bak

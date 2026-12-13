@@ -1,5 +1,47 @@
-"""Sprint 3 CSV/XLSX import validation package."""
+"""Sprint 3 CSV/XLSX import parsing, normalization, and validation package."""
 
+from backend.app.importing.adapters import (
+    to_persistence_payload,
+    to_validator_bundle,
+    to_validator_sheets,
+)
+from backend.app.importing.normalizer import (
+    NormalizationError,
+    RowNormalizationIssue,
+    normalize_bool,
+    normalize_date,
+    normalize_decimal,
+    normalize_enum,
+    normalize_float,
+    normalize_header,
+    normalize_identifier,
+    normalize_int,
+    normalize_row,
+    normalize_text,
+)
+from backend.app.importing.parser import (
+    ParsedEntity,
+    ParseIssue,
+    ParseResult,
+    ordered_entities,
+    parse_bytes,
+    parse_file,
+    parse_import_bytes,
+)
+from backend.app.importing.templates import (
+    ALLOWED_EXTENSIONS,
+    ENTITY_ORDER,
+    ENTITY_SPECS,
+    MAX_FILE_SIZE_BYTES,
+    REQUIRED_SHEETS,
+    EntitySpec,
+    FieldSpec,
+    FieldType,
+    expected_headers,
+    get_spec,
+    required_headers,
+    resolve_entity,
+)
 from backend.app.importing.validator import (
     build_preview_summary,
     extract_record_key,
@@ -7,7 +49,41 @@ from backend.app.importing.validator import (
 )
 
 __all__ = [
+    "ALLOWED_EXTENSIONS",
+    "ENTITY_ORDER",
+    "ENTITY_SPECS",
+    "EntitySpec",
+    "FieldSpec",
+    "FieldType",
+    "MAX_FILE_SIZE_BYTES",
+    "NormalizationError",
+    "ParseIssue",
+    "ParseResult",
+    "ParsedEntity",
+    "REQUIRED_SHEETS",
+    "RowNormalizationIssue",
     "build_preview_summary",
+    "expected_headers",
     "extract_record_key",
+    "get_spec",
+    "normalize_bool",
+    "normalize_date",
+    "normalize_decimal",
+    "normalize_enum",
+    "normalize_float",
+    "normalize_header",
+    "normalize_identifier",
+    "normalize_int",
+    "normalize_row",
+    "normalize_text",
+    "ordered_entities",
+    "parse_bytes",
+    "parse_file",
+    "parse_import_bytes",
+    "required_headers",
+    "resolve_entity",
+    "to_persistence_payload",
+    "to_validator_bundle",
+    "to_validator_sheets",
     "validate_import_sheets",
 ]

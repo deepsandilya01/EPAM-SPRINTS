@@ -1,0 +1,7 @@
+supplier_id,material_id,lead_time_hours,max_capacity_units_per_day,unit_cost,min_order_qty,is_primary
+SUP-01,PART-01,24,100,28.0000,10,True
+SUP-01,PART-02,24,150,19.5000,20,True
+SUP-01,PART-05,18,200,12.0000,25,True
+SUP-02,PART-03,36,80,45.0000,5,True
+SUP-02,PART-04,30,120,15.7500,10,True
+SUP-02,PART-05,36,120,14.0000,25,False

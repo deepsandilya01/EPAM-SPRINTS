@@ -467,14 +467,17 @@ def test_reset_restores_all_nodes_despite_stale_cookie():
 
     # Simulate an in-flight stale cookie arriving on /api/reset and /api/health
     stale_cookies = {"photon_history": '["SUP-01","SUP-02"]'}
-    reset_res = client.post("/api/reset", cookies=stale_cookies)
+    client.cookies.update(stale_cookies)
+    reset_res = client.post("/api/reset")
     assert reset_res.status_code == 200
     assert reset_res.json()["node_count"] == 19
 
     # Subsequent health check carrying stale cookie must NOT wipe the restored graph
-    health_res = client.get("/api/health", cookies=stale_cookies)
+    client.cookies.update(stale_cookies)
+    health_res = client.get("/api/health")
     assert health_res.status_code == 200
     assert health_res.json()["node_count"] == 19
+    client.cookies.clear()
 
     # Simulation succeeds again after reset
     sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})
@@ -502,16 +505,18 @@ def test_non_mutation_routes_do_not_replay_or_stamp_cookie_and_serve_rsc(tmp_pat
     client.post("/api/reset")
 
     stale_cookies = {"photon_history": '["SUP-02","SUP-01"]'}
+    client.cookies.update(stale_cookies)
     for route in ("dashboard", "simulation", "overview", "settings"):
-        html_res = client.get(f"/{route}", cookies=stale_cookies)
+        html_res = client.get(f"/{route}")
         assert html_res.status_code == 200
         assert html_res.text == f"<html>{route}</html>"
         assert "photon_history" not in html_res.headers.get("set-cookie", "")
 
-        txt_res = client.get(f"/{route}.txt?_rsc=test123", cookies=stale_cookies)
+        txt_res = client.get(f"/{route}.txt?_rsc=test123")
         assert txt_res.status_code == 200
         assert txt_res.text == f"rsc:{route}"
         assert "photon_history" not in txt_res.headers.get("set-cookie", "")
+    client.cookies.clear()
 
     # Stale cookie sent only on frontend RSC/HTML routes must not wipe suppliers
     sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})

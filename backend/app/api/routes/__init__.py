@@ -8,6 +8,7 @@ from backend.app.api.routes.imports import router as imports_router
 from backend.app.api.routes.recovery import router as recovery_router
 from backend.app.api.routes.traversal import router as traversal_router
 from backend.app.api.routes.validation import router as validation_router
+from backend.app.api.routes.warehouses import router as warehouses_router
 
 # Compatibility aliases
 benchmarks_bp = benchmarks_router
@@ -26,6 +27,7 @@ __all__ = [
     "benchmarks_router",
     "disruptions_router",
     "health_router",
+    "warehouses_router",
     "imports_router",
     "recovery_router",
     "graph_bp",

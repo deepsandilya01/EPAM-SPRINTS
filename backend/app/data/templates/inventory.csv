@@ -1,0 +1,5 @@
+warehouse_id,item_type,item_id,quantity,reserved_qty,damaged_qty,inventory_id
+WH-01,material,PART-01,120.0,20.0,0.0,INV-WH01-PART01
+WH-01,material,PART-05,10.0,0.0,0.0,INV-WH01-PART05
+WH-02,material,PART-03,80.0,10.0,2.0,INV-WH02-PART03
+WH-01,product,PROD-01,15.0,5.0,0.0,INV-WH01-PROD01

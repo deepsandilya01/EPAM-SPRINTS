@@ -10,6 +10,7 @@ from backend.app.api.routes.imports import router as imports_router
 from backend.app.api.routes.recovery import router as recovery_router
 from backend.app.api.routes.traversal import router as traversal_router
 from backend.app.api.routes.validation import router as validation_router
+from backend.app.api.routes.warehouses import router as warehouses_router
 
 api_router = APIRouter(prefix="/api")
 api_bp = api_router
@@ -21,6 +22,7 @@ api_router.include_router(validation_router, tags=["Validation"])
 api_router.include_router(benchmarks_router, tags=["Benchmarks"])
 api_router.include_router(health_router, tags=["Health"])
 api_router.include_router(disruptions_router, tags=["Disruptions"])
+api_router.include_router(warehouses_router)
 api_router.include_router(imports_router, tags=["Data Import"])
 api_router.include_router(recovery_router, tags=["Recovery Engine"])
 

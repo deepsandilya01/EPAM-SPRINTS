@@ -52,12 +52,20 @@ export function RecoveryOptionsTable({
   const selectedOption =
     options.find((opt) => opt.option_id === selectedOptionId) ?? fallbackOption;
 
+  const usesWeightedScore = options.some(
+    (opt) => opt.final_score !== undefined && opt.final_score !== null
+  );
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader
           title="Ranked Recovery Options"
-          subtitle="Feasible OR-Tools recovery plans ordered by composite penalty score (lower score ranks higher)."
+          subtitle={
+            usesWeightedScore
+              ? "Feasible OR-Tools recovery plans ordered by weighted score (higher score ranks higher)."
+              : "Feasible OR-Tools recovery plans ordered by composite penalty score (lower score ranks higher)."
+          }
           action={<Badge tone="dark">{options.length} Ranked Plans</Badge>}
         />
         <CardBody className="p-0">

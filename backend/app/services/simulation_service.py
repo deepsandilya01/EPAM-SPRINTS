@@ -44,9 +44,8 @@ from uuid import uuid4
 
 import networkx as nx
 
-from backend.app.data.loader import load_scenario_dataset
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
-from backend.app.services.graph_service import service_instance
+from backend.app.services.graph_service import GraphService, service_instance
 from backend.app.simulation.engine import run_disruption_simulation
 from backend.app.simulation.events import create_disruption_event
 
@@ -73,16 +72,33 @@ class SimulationService:
         self,
         graph: nx.DiGraph | None = None,
         scenario: Dict[str, Any] | None = None,
+        graph_service: GraphService | None = None,
     ) -> None:
+        self._graph_service = graph_service or service_instance
+        self._custom_graph = graph
+        self._custom_scenario = scenario
         self._uses_shared_graph = graph is None
         self._uses_default_scenario = scenario is None
-        self._graph = graph or service_instance.get_graph()
-        self._scenario = scenario or load_scenario_dataset()
-        self._sim_config = self._scenario.get("simulation", {})
-        self._synced_graph_version = getattr(service_instance, "version", 0)
+        self._synced_graph_version = getattr(self._graph_service, "version", 0)
+
+    @property
+    def _graph(self) -> nx.DiGraph:
+        if self._custom_graph is not None:
+            return self._custom_graph
+        return self._graph_service.get_graph()
+
+    @property
+    def _scenario(self) -> Dict[str, Any]:
+        if self._custom_scenario is not None:
+            return self._custom_scenario
+        return self._graph_service.get_scenario_data()
+
+    @property
+    def _sim_config(self) -> Dict[str, Any]:
+        return self._scenario.get("simulation", {})
 
     def refresh_from_committed_data(self, committed_data: Dict[str, Any]) -> None:
-        """Synchronize the cached scenario dataset from committed import/DB records."""
+        """Synchronize scenario data after committed DB/import graph updates."""
         if not isinstance(committed_data, dict):
             return
         with _SIM_LOCK:
@@ -94,23 +110,27 @@ class SimulationService:
                     committed_data.get("simulation") or base.get("simulation", {})
                 ),
                 "recovery_options": copy.deepcopy(
-                    committed_data.get("recovery_options") or base.get("recovery_options", {})
+                    committed_data.get("recovery_options")
+                    or base.get("recovery_options", {})
                 ),
             }
             if "metadata" in base:
                 updated["metadata"] = base["metadata"]
-            self._scenario = updated
-            self._sim_config = self._scenario.get("simulation", {})
-            self._synced_graph_version = getattr(service_instance, "version", 0)
+
+            if self._custom_scenario is not None:
+                self._custom_scenario = updated
+            else:
+                self._graph_service.raw_data = updated
+            self._synced_graph_version = getattr(self._graph_service, "version", 0)
 
     def reset_to_baseline(self) -> None:
-        """Restore the canonical baseline scenario dataset and sync graph version."""
+        """Restore baseline scenario state from PostgreSQL-backed GraphService."""
         with _SIM_LOCK:
-            self._scenario = load_scenario_dataset()
-            self._sim_config = self._scenario.get("simulation", {})
-            if self._uses_shared_graph:
-                self._graph = service_instance.get_graph()
-            self._synced_graph_version = getattr(service_instance, "version", 0)
+            if self._uses_default_scenario:
+                self._custom_scenario = None
+                if hasattr(self._graph_service, "reset"):
+                    self._graph_service.reset()
+            self._synced_graph_version = getattr(self._graph_service, "version", 0)
 
     def _build_scenario_from_live_graph(self) -> Dict[str, Any]:
         """Project current live NetworkX graph nodes/edges back into scenario dict structure."""
@@ -163,14 +183,13 @@ class SimulationService:
         }
 
     def _sync_with_live_graph_if_needed(self, supplier_id: str | None = None) -> None:
-        """Keep scenario metadata coherent with committed graph updates and test resets."""
+        """Keep scenario metadata coherent with committed graph updates."""
         if not (self._uses_shared_graph and self._uses_default_scenario):
             return
 
-        current_ver = getattr(service_instance, "version", 0)
+        current_ver = getattr(self._graph_service, "version", 0)
         needs_sync = current_ver != self._synced_graph_version
 
-        # Also detect in-place graph mutations/restorations (e.g. test fixture teardown)
         if not needs_sync and supplier_id and supplier_id in self._graph:
             live_lead = self._graph.nodes[supplier_id].get("recovery_lead_time_hours")
             if live_lead is not None:
