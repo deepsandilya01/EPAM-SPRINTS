@@ -5,7 +5,6 @@ import { ApiClientError } from "@/features/shared/services/axiosInstance";
 import type {
   RankedRecoveryOption,
   RecoveryPlanResponse,
-  RecoveryPreviewMode,
   RecoveryRecommendRequest,
   RecoveryStatus,
   RejectedCandidate,
@@ -20,9 +19,7 @@ export interface RecoveryState {
   options: RankedRecoveryOption[];
   rejectedCandidates: RejectedCandidate[];
   selectedOptionId: string | null;
-  previewMode: RecoveryPreviewMode;
   weightPreset: RecoveryWeightPreset;
-  dataSource: "live" | "mock" | null;
   lastRequest: RecoveryRecommendRequest | null;
   error: string | null;
 }
@@ -34,20 +31,18 @@ const initialState: RecoveryState = {
   options: [],
   rejectedCandidates: [],
   selectedOptionId: null,
-  previewMode: "auto",
   weightPreset: "balanced",
-  dataSource: null,
   lastRequest: null,
   error: null,
 };
 
 export const generateRecoveryPlanThunk = createAsyncThunk<
-  { result: RecoveryPlanResponse; source: "live" | "mock" },
-  { request: RecoveryRecommendRequest; mode?: RecoveryPreviewMode },
+  RecoveryPlanResponse,
+  RecoveryRecommendRequest,
   { rejectValue: string }
->("recovery/generatePlan", async ({ request, mode = "auto" }, { rejectWithValue }) => {
+>("recovery/generatePlan", async (request, { rejectWithValue }) => {
   try {
-    return await recoveryApi.generateRecoveryPlan(request, mode);
+    return await recoveryApi.generateRecoveryPlan(request);
   } catch (err) {
     if (err instanceof ApiClientError) {
       return rejectWithValue(err.message);
@@ -65,16 +60,6 @@ const recoverySlice = createSlice({
     setSelectedRecoveryOption(state, action: PayloadAction<string | null>) {
       state.selectedOptionId = action.payload;
     },
-    setRecoveryPreviewMode(state, action: PayloadAction<RecoveryPreviewMode>) {
-      state.previewMode = action.payload;
-      state.status = "IDLE";
-      state.result = null;
-      state.options = [];
-      state.rejectedCandidates = [];
-      state.selectedOptionId = null;
-      state.dataSource = null;
-      state.error = null;
-    },
     setRecoveryWeightPreset(state, action: PayloadAction<RecoveryWeightPreset>) {
       state.weightPreset = action.payload;
     },
@@ -90,10 +75,10 @@ const recoverySlice = createSlice({
       .addCase(generateRecoveryPlanThunk.pending, (state, action) => {
         state.loading = true;
         state.error = null;
-        state.lastRequest = action.meta.arg.request;
+        state.lastRequest = action.meta.arg;
       })
       .addCase(generateRecoveryPlanThunk.fulfilled, (state, action) => {
-        const { result, source } = action.payload;
+        const result = action.payload;
         state.loading = false;
         state.status = result.status;
         state.result = result;
@@ -101,7 +86,6 @@ const recoverySlice = createSlice({
         state.rejectedCandidates = result.rejected_candidates;
         state.selectedOptionId =
           result.recommended_option_id ?? result.options[0]?.option_id ?? null;
-        state.dataSource = source;
         state.error = null;
       })
       .addCase(generateRecoveryPlanThunk.rejected, (state, action) => {
@@ -111,7 +95,6 @@ const recoverySlice = createSlice({
         state.options = [];
         state.rejectedCandidates = [];
         state.selectedOptionId = null;
-        state.dataSource = null;
         state.error = action.payload ?? "Recovery plan generation failed.";
       });
   },
@@ -119,7 +102,6 @@ const recoverySlice = createSlice({
 
 export const {
   setSelectedRecoveryOption,
-  setRecoveryPreviewMode,
   setRecoveryWeightPreset,
   clearRecoveryError,
   resetRecoveryState,
