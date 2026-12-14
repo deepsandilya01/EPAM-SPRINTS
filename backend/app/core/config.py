@@ -29,7 +29,7 @@ class Settings:
     """Type-safe application configuration settings."""
 
     app_name: str = "RE:Flow — Supply Chain Graph"
-    version: str = "1.0.0"
+    version: str = "2.0.0"
     environment: str = field(
         default_factory=lambda: os.getenv("ENVIRONMENT", os.getenv("FLASK_ENV", "development"))
     )

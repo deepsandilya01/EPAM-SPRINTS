@@ -421,18 +421,17 @@ class RecoveryService:
             candidate_dicts = [item for item in configured_options if isinstance(item, dict)]
 
         results: List[SupplierOption] = []
+        seen_suppliers: set[str] = set()
         for opt in candidate_dicts:
             if opt.get("part_id") and opt.get("part_id") != part_id:
                 continue
             sid = str(opt.get("supplier_id") or "")
             if not sid or sid == excluded_supplier_id:
                 continue
+            seen_suppliers.add(sid)
             results.append(SupplierOption(**opt))
 
-        if results:
-            return results
-
-        # Otherwise derive authentic alternate candidates from dataset edges & supplier metadata
+        # Merge any newly imported alternate SUPPLIES edges not already covered by recovery_options
         edges = scenario.get("edges", {}).get("supplies", [])
         parts = {
             str(p.get("part_id") or p.get("id")): p
@@ -442,10 +441,11 @@ class RecoveryService:
         base_stock = int(float(part_meta.get("initial_stock_units") or part_meta.get("stock_on_hand") or 0))
 
         for edge in edges:
-            sup_id = str(edge.get("from_supplier") or edge.get("source") or "")
-            to_part = str(edge.get("to_part") or edge.get("target") or "")
-            if not sup_id or sup_id == excluded_supplier_id or to_part != part_id:
+            sup_id = str(edge.get("from_supplier") or edge.get("source") or edge.get("supplier_id") or "")
+            to_part = str(edge.get("to_part") or edge.get("target") or edge.get("part_id") or "")
+            if not sup_id or sup_id == excluded_supplier_id or sup_id in seen_suppliers or to_part != part_id:
                 continue
+            seen_suppliers.add(sup_id)
             cap = int(float(edge.get("max_capacity_units_per_day") or edge.get("capacity_units") or 100))
             lead = float(edge.get("lead_time_hours") or 24.0)
             unit_cost = float(edge.get("unit_cost") or 15.0)

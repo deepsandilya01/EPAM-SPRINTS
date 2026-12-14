@@ -2,26 +2,23 @@
 
 import Link from "next/link";
 import { ArrowLeft, Play, RefreshCw } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { RecoveryComparisonCards } from "@/features/recovery/components/RecoveryComparisonCards";
 import { RecoveryOptionsTable } from "@/features/recovery/components/RecoveryOptionsTable";
 import {
   clearRecoveryError,
   generateRecoveryPlanThunk,
-  setRecoveryPreviewMode,
   setRecoveryWeightPreset,
   setSelectedRecoveryOption,
   type RecoveryWeightPreset,
 } from "@/features/recovery/slices/recoverySlice";
+import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { Badge } from "@/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
-import type {
-  RecoveryPreviewMode,
-  RecoveryRecommendRequest,
-} from "@/shared/types/recovery";
+import type { RecoveryRecommendRequest } from "@/shared/types/recovery";
 import type { SimulationResponse } from "@/shared/types/simulation";
-import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
+import { SUPPORTED_SUPPLIERS } from "@/shared/utils/constants";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 const WEIGHT_PRESETS: Record<
@@ -33,18 +30,19 @@ const WEIGHT_PRESETS: Record<
   speed_first: { cost_weight: 0.2, delay_weight: 0.8, label: "Speed Priority (20 / 80)" },
 };
 
-function buildRecoveryRequestFromSimulation(
+function buildRecoveryRequestFromContext(
   simulation: SimulationResponse | null,
+  fallbackSupplierId: string,
+  fallbackDelayHours: number,
   weightPreset: RecoveryWeightPreset
 ): RecoveryRecommendRequest {
   const weights = WEIGHT_PRESETS[weightPreset];
 
   if (!simulation) {
-    // Supplying supplier_id allows RecoveryService to resolve stockout and alternate supplier context automatically.
     return {
-      disruption_id: "BENCHMARK-SUP01-8H",
-      supplier_id: "SUP-01",
-      delay_duration_hours: 8.0,
+      disruption_id: `RECOVERY-${fallbackSupplierId}-${fallbackDelayHours}H`,
+      supplier_id: fallbackSupplierId,
+      delay_duration_hours: fallbackDelayHours,
       current_hour: 0.0,
       cost_weight: weights.cost_weight,
       delay_weight: weights.delay_weight,
@@ -69,6 +67,7 @@ function buildRecoveryRequestFromSimulation(
 export function RecoveryPage() {
   const dispatch = useAppDispatch();
   const latestSimulation = useAppSelector(selectLatestResponse);
+  const graphNodes = useAppSelector((state) => state.dashboard.nodes);
   const {
     loading,
     status,
@@ -76,62 +75,79 @@ export function RecoveryPage() {
     options,
     rejectedCandidates,
     selectedOptionId,
-    previewMode,
     weightPreset,
     dataSource,
     error,
   } = useAppSelector((state) => state.recovery);
 
+  const supplierOptions = useMemo(() => {
+    const graphSuppliers = graphNodes
+      .filter((n) => n.kind === "supplier" || n.tier === "supplier")
+      .map((node) => ({
+        id: node.id,
+        label:
+          node.name && node.name !== node.id
+            ? `${node.id} — ${node.name}`
+            : node.id,
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    return graphSuppliers.length > 0 ? graphSuppliers : [...SUPPORTED_SUPPLIERS];
+  }, [graphNodes]);
+
+  const [selectedSupplierId, setSelectedSupplierId] = useState("SUP-01");
+  const [delayHours, setDelayHours] = useState(8);
+
+  useEffect(() => {
+    const firstSupplier = supplierOptions[0];
+    if (
+      firstSupplier &&
+      !supplierOptions.some((s) => s.id === selectedSupplierId)
+    ) {
+      setSelectedSupplierId(firstSupplier.id);
+    }
+  }, [selectedSupplierId, supplierOptions]);
+
   const recoveryRequest = useMemo(
-    () => buildRecoveryRequestFromSimulation(latestSimulation, weightPreset),
-    [latestSimulation, weightPreset]
+    () =>
+      buildRecoveryRequestFromContext(
+        latestSimulation,
+        selectedSupplierId,
+        delayHours,
+        weightPreset
+      ),
+    [delayHours, latestSimulation, selectedSupplierId, weightPreset]
   );
 
   const handleGenerate = useCallback(
-    (modeOverride?: RecoveryPreviewMode, presetOverride?: RecoveryWeightPreset) => {
-      const targetMode = modeOverride ?? previewMode;
+    (presetOverride?: RecoveryWeightPreset) => {
       const targetPreset = presetOverride ?? weightPreset;
-      const baseReq = buildRecoveryRequestFromSimulation(latestSimulation, targetPreset);
-
-      // Omit supplier_id so insufficient-data mode returns INSUFFICIENT_DATA cleanly
-      const req: RecoveryRecommendRequest =
-        targetMode === "mock_insufficient"
-          ? {
-              disruption_id: baseReq.disruption_id,
-              affected_orders: [],
-              supplier_options: [],
-            }
-          : baseReq;
-
-      dispatch(generateRecoveryPlanThunk({ request: req, mode: targetMode }));
+      const req = buildRecoveryRequestFromContext(
+        latestSimulation,
+        selectedSupplierId,
+        delayHours,
+        targetPreset
+      );
+      dispatch(generateRecoveryPlanThunk({ request: req }));
     },
-    [dispatch, latestSimulation, previewMode, weightPreset]
-  );
-
-  const handleModeChange = useCallback(
-    (mode: RecoveryPreviewMode) => {
-      dispatch(setRecoveryPreviewMode(mode));
-      handleGenerate(mode, weightPreset);
-    },
-    [dispatch, handleGenerate, weightPreset]
+    [delayHours, dispatch, latestSimulation, selectedSupplierId, weightPreset]
   );
 
   const handleWeightChange = useCallback(
     (preset: RecoveryWeightPreset) => {
       dispatch(setRecoveryWeightPreset(preset));
-      handleGenerate(previewMode, preset);
+      handleGenerate(preset);
     },
-    [dispatch, handleGenerate, previewMode]
+    [dispatch, handleGenerate]
   );
 
   const displaySupplier =
     result?.current_supplier_id ??
     recoveryRequest.current_supplier_id ??
     recoveryRequest.supplier_id ??
-    "SUP-01";
-  const displayPart = result?.part_id ?? recoveryRequest.part_id ?? "PART-05";
+    selectedSupplierId;
+  const displayPart = result?.part_id ?? recoveryRequest.part_id ?? "Auto-resolved";
   const displayStockout =
-    result?.stockout_hour ?? recoveryRequest.stockout_hour ?? 8.0;
+    result?.stockout_hour ?? recoveryRequest.stockout_hour ?? null;
 
   return (
     <div className="space-y-6">
@@ -141,10 +157,8 @@ export function RecoveryPage() {
           subtitle="Evaluate alternate sourcing, express freight, and order prioritization against hard stockout and deadline constraints."
           action={
             <div className="flex flex-wrap items-center gap-2">
-              {dataSource ? (
-                <Badge tone={dataSource === "live" ? "feasible" : "neutral"}>
-                  {dataSource === "live" ? "Live FastAPI" : "Mock Contract Preview"}
-                </Badge>
+              {dataSource === "live" ? (
+                <Badge tone="feasible">Live FastAPI</Badge>
               ) : null}
               {result ? (
                 <Badge tone="neutral">
@@ -178,16 +192,65 @@ export function RecoveryPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-mono text-ink-muted">Context:</span>
             <Badge tone="dark">
-              {latestSimulation ? "Live Simulation Context" : "Canonical 8h Benchmark"}
+              {latestSimulation ? "Live Simulation Context" : "Direct Backend Lookup"}
             </Badge>
             <Badge tone="neutral">Supplier: {displaySupplier}</Badge>
             <Badge tone="neutral">Part: {displayPart}</Badge>
             <Badge tone="critical">
-              Stockout: {displayStockout !== null ? `${displayStockout}h` : "None"}
+              Stockout: {displayStockout !== null ? `${displayStockout}h` : "Pending"}
             </Badge>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {!latestSimulation ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="recovery-supplier-select"
+                    className="text-[11px] font-medium text-ink-muted"
+                  >
+                    Supplier:
+                  </label>
+                  <select
+                    id="recovery-supplier-select"
+                    value={selectedSupplierId}
+                    onChange={(e) => setSelectedSupplierId(e.target.value)}
+                    className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+                  >
+                    {supplierOptions.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="recovery-delay-hours"
+                    className="text-[11px] font-medium text-ink-muted"
+                  >
+                    Delay (h):
+                  </label>
+                  <input
+                    id="recovery-delay-hours"
+                    type="number"
+                    min={0.5}
+                    max={720}
+                    step={0.5}
+                    value={delayHours}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val) && val > 0) {
+                        setDelayHours(val);
+                      }
+                    }}
+                    className="w-20 rounded-sm border border-hairline bg-surface px-2 py-1.5 font-mono text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+                  />
+                </div>
+              </>
+            ) : null}
+
             <div className="flex items-center gap-2">
               <label
                 htmlFor="recovery-weight-preset"
@@ -210,34 +273,15 @@ export function RecoveryPage() {
                 ))}
               </select>
             </div>
-
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="recovery-preview-mode"
-                className="text-[11px] font-medium text-ink-muted"
-              >
-                Source:
-              </label>
-              <select
-                id="recovery-preview-mode"
-                value={previewMode}
-                onChange={(e) =>
-                  handleModeChange(e.target.value as RecoveryPreviewMode)
-                }
-                className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-              >
-                <option value="auto">Live FastAPI</option>
-                <option value="mock_feasible">Preview: Feasible (3 Options)</option>
-                <option value="mock_no_feasible">Preview: No Feasible Solution</option>
-                <option value="mock_insufficient">Preview: Insufficient Data</option>
-              </select>
-            </div>
           </div>
         </CardBody>
       </Card>
 
       {error ? (
-        <div className="flex items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached">
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
+        >
           <span>{error}</span>
           <button
             type="button"

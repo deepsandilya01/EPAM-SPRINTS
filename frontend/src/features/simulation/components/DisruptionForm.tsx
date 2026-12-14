@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, CheckCircle2, Loader2, Play, RotateCcw } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -37,22 +37,29 @@ export function DisruptionForm() {
   const nodes = useAppSelector((state) => state.dashboard.nodes);
   const graphLoading = useAppSelector((state) => state.dashboard.graphLoading);
 
-  const supplierOptions = SUPPORTED_SUPPLIERS.map((fallback) => {
-    const graphNode = nodes.find((n) => n.id === fallback.id);
-    if (graphNode && (graphNode.name || graphNode.label)) {
-      const location = graphNode.location ? ` (${graphNode.location})` : "";
-      return {
-        id: fallback.id,
-        label: `${fallback.id} — ${graphNode.name ?? graphNode.label}${location}`,
-      };
-    }
-    return fallback;
-  });
+  const supplierOptions = useMemo(() => {
+    const graphSuppliers = nodes
+      .filter((n) => n.kind === "supplier" || n.tier === "supplier")
+      .map((node) => {
+        const displayName = node.name ?? node.label;
+        const location = node.location ? ` (${node.location})` : "";
+        return {
+          id: node.id,
+          label: displayName && displayName !== node.id
+            ? `${node.id} — ${displayName}${location}`
+            : `${node.id}${location}`,
+        };
+      })
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+    return graphSuppliers.length > 0 ? graphSuppliers : [...SUPPORTED_SUPPLIERS];
+  }, [nodes]);
 
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<DisruptionFormValues>({
@@ -68,6 +75,16 @@ export function DisruptionForm() {
 
   const watchedSupplier = watch("supplier_id");
   const watchedType = watch("disruption_type");
+
+  useEffect(() => {
+    const firstSupplier = supplierOptions[0];
+    if (
+      firstSupplier &&
+      !supplierOptions.some((opt) => opt.id === watchedSupplier)
+    ) {
+      setValue("supplier_id", firstSupplier.id, { shouldValidate: true });
+    }
+  }, [setValue, supplierOptions, watchedSupplier]);
 
   useEffect(() => {
     if (watchedSupplier) {
@@ -250,7 +267,7 @@ export function DisruptionForm() {
                       className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-status-breached-border bg-white px-2.5 py-1 font-medium text-status-breached hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                      {graphLoading ? "Restoring Baseline Graph…" : "Restore Baseline Graph (Reset 19 Nodes)"}
+                      {graphLoading ? "Restoring Baseline Graph…" : "Restore Baseline Graph"}
                     </button>
                   ) : null}
                 </div>

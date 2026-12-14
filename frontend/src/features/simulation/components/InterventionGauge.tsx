@@ -131,11 +131,11 @@ export function InterventionGauge({ intervention }: InterventionGaugeProps) {
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-xs bg-carbon-950" />
+              <span className="h-2 w-2 rounded-sm bg-carbon-950" />
               Recovery Lead Time ({formatNumber(recoveryVal)}h)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-xs ${config.barClass}`} />
+              <span className={`h-2 w-2 rounded-sm ${config.barClass}`} />
               Remaining Window ({formatDeltaT(intervention.delta_t_hours)})
             </span>
           </div>

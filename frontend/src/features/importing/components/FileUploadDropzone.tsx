@@ -240,7 +240,7 @@ export function FileUploadDropzone({
                 checked={strictWarnings}
                 disabled={isBusy}
                 onChange={(e) => onToggleStrictWarnings(e.target.checked)}
-                className="h-3.5 w-3.5 rounded-xs border-hairline text-carbon-950 focus:ring-carbon-950"
+                className="h-3.5 w-3.5 rounded-sm border-hairline text-carbon-950 focus:ring-carbon-950"
               />
               <span>
                 Strict mode: treat non-blocking warnings as blocking errors

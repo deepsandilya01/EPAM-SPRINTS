@@ -184,16 +184,26 @@ const dashboardSlice = createSlice({
         state.graphLoading = false;
         state.graphError = action.payload ?? "Failed to delete node.";
       })
+      .addCase(undoGraphThunk.pending, (state) => {
+        state.graphLoading = true;
+        state.graphError = null;
+      })
       .addCase(undoGraphThunk.fulfilled, (state, action) => {
+        state.graphLoading = false;
         state.hasLoadedGraph = true;
         state.nodes = action.payload.nodes;
         state.edges = action.payload.edges;
+        state.graphError = null;
         state.undoDepth = Math.max(0, state.undoDepth - 1);
         state.canUndo = state.undoDepth > 0;
         if (state.health) {
           state.health.node_count = action.payload.nodes.length;
           state.health.edge_count = action.payload.edges.length;
         }
+      })
+      .addCase(undoGraphThunk.rejected, (state, action) => {
+        state.graphLoading = false;
+        state.graphError = action.payload ?? "Unable to undo last graph operation.";
       })
       .addCase(resetGraphThunk.pending, (state) => {
         state.graphLoading = true;

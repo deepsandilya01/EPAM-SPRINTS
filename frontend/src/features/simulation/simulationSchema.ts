@@ -5,9 +5,7 @@ export const disruptionFormSchema = z.object({
     .string()
     .trim()
     .min(1, "Supplier ID is required")
-    .refine((val) => ["SUP-01", "SUP-02"].includes(val), {
-      message: "Supplier must be a valid Tier-1 supplier (SUP-01 or SUP-02)",
-    }),
+    .regex(/^[A-Za-z0-9_-]+$/, "Supplier ID contains invalid characters"),
   disruption_type: z.enum(["SUPPLIER_DELAY", "CAPACITY_DROP", "FORCE_MAJEURE"], {
     required_error: "Disruption type is required",
   }),

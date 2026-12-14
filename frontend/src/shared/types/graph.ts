@@ -45,6 +45,8 @@ export interface HealthResponse {
   version: string;
   node_count: number;
   edge_count: number;
+  data_source?: string;
+  database_backed?: boolean;
 }
 
 export interface DownstreamResponse {

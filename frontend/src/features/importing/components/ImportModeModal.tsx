@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, ShieldAlert, X } from "lucide-react";
 
 import { Badge } from "@/shared/components/Badge";
@@ -34,6 +34,23 @@ export function ImportModeModal({
 }: ImportModeModalProps) {
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [confirmChecked, setConfirmChecked] = useState(false);
+
+  const previewImportId = preview?.import_id;
+  useEffect(() => {
+    setShowConfirmDialog(false);
+    setConfirmChecked(false);
+  }, [previewImportId]);
+
+  useEffect(() => {
+    if (!showConfirmDialog) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowConfirmDialog(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showConfirmDialog]);
 
   if (!preview) {
     return null;
@@ -273,7 +290,7 @@ export function ImportModeModal({
                   type="checkbox"
                   checked={confirmChecked}
                   onChange={(e) => setConfirmChecked(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded-xs border-hairline"
+                  className="mt-0.5 h-3.5 w-3.5 rounded-sm border-hairline"
                 />
                 <span>
                   I confirm replacing the selected scope. If any error occurs mid-transaction, all changes will roll back automatically.

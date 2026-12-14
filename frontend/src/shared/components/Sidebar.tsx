@@ -122,7 +122,7 @@ export function Sidebar({
                   RE:Flow
                 </span>
                 <span className="block font-mono text-[10px] uppercase tracking-widest text-[#777777]">
-                  Photon · Sprint 2
+                  Team PHOTON
                 </span>
               </div>
             </Link>
@@ -163,10 +163,10 @@ export function Sidebar({
           ) : (
             <div className="rounded-sm border border-carbon-800 bg-carbon-900 px-3 py-2.5">
               <p className="font-mono text-[10px] uppercase tracking-wider text-[#777777]">
-                Engine Target
+                Platform Scope
               </p>
               <p className="mt-0.5 text-xs font-medium text-white">
-                72h Temporal Pipeline
+                Graph · 72h Sim · OR-Tools
               </p>
             </div>
           )}
@@ -193,7 +193,7 @@ export function Sidebar({
                 <div>
                   <span className="block text-sm font-semibold text-white">RE:Flow</span>
                   <span className="block font-mono text-[10px] uppercase tracking-widest text-[#777777]">
-                    Photon · Sprint 2
+                    Team PHOTON
                   </span>
                 </div>
               </Link>
