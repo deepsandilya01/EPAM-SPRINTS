@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, RefreshCw, ShieldCheck, User } from "lucide-react";
+import { Menu, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { Badge } from "@/shared/components/Badge";
 import { useAppSelector } from "@/store";
@@ -44,7 +44,8 @@ export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
   );
   const executionState = useAppSelector((state) => state.simulation.executionState);
 
-  const meta = ROUTE_META[pathname] ?? {
+  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const meta = ROUTE_META[normalizedPath] ?? {
     title: "RE:Flow",
     breadcrumb: "Workspace",
   };
@@ -129,14 +130,6 @@ export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
           />
           <span className="hidden sm:inline">Sync</span>
         </button>
-
-        <div
-          className="flex h-8 w-8 items-center justify-center rounded-sm border border-hairline bg-canvas text-ink-muted"
-          title="Workspace Operator"
-          aria-label="Workspace placeholder"
-        >
-          <User className="h-4 w-4" aria-hidden="true" />
-        </div>
       </div>
     </header>
   );

@@ -7,6 +7,24 @@
 
 ---
 
+## 0. Local Development Setup
+
+```bash
+# Backend (Python 3.11+ recommended; local .venv uses 3.9.6)
+cp .env.example .env
+pip install -r requirements.txt
+pip install -e ".[dev]"
+uvicorn backend.app.main:app --host 127.0.0.1 --port 5001 --reload
+
+# Frontend (Node.js 20+)
+cd frontend
+cp .env.local.example .env.local
+npm ci
+npm run dev
+```
+
+---
+
 ## 1. Required Production Environment Variables
 
 See `.env.example` for safe template defaults:

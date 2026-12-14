@@ -1,31 +1,52 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, RotateCcw, Server } from "lucide-react";
 
-import { useBackendSync } from "@/shared/hooks/useBackendSync";
+import { resetRecoveryState } from "@/features/recovery/slices/recoverySlice";
+import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { Badge } from "@/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { useBackendSync } from "@/shared/hooks/useBackendSync";
 import {
   getApiBaseUrl,
   setApiBaseUrl,
 } from "@/shared/services/api/axiosInstance";
 import { API_BASE_URL } from "@/shared/utils/constants";
-import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { useAppDispatch } from "@/store";
 
 export function SettingsPage() {
   const dispatch = useAppDispatch();
   const { connectionStatus, health, refreshBackendData } = useBackendSync();
-  const [urlInput, setUrlInput] = useState(getApiBaseUrl());
+  const [urlInput, setUrlInput] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setUrlInput(getApiBaseUrl());
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSaveEndpoint = (e: FormEvent) => {
     e.preventDefault();
-    setApiBaseUrl(urlInput);
+    const trimmed = urlInput.trim();
+    if (trimmed !== "" && !/^https?:\/\/.+/i.test(trimmed)) {
+      setUrlError("API Base URL must start with http:// or https://, or be left blank for same-origin.");
+      return;
+    }
+    setUrlError(null);
+    setApiBaseUrl(trimmed);
     setSavedNotice(true);
     refreshBackendData();
-    setTimeout(() => setSavedNotice(false), 2500);
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => setSavedNotice(false), 2500);
   };
 
   return (
@@ -86,13 +107,13 @@ export function SettingsPage() {
             </button>
           </form>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-sm border border-hairline bg-canvas p-3">
-              <span className="text-[11px] text-ink-muted">Simulation Endpoint</span>
-              <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                POST /api/v1/simulation/disrupt
-              </p>
-            </div>
+          {urlError ? (
+            <p role="alert" className="text-xs text-status-breached">
+              {urlError}
+            </p>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-sm border border-hairline bg-canvas p-3">
               <span className="text-[11px] text-ink-muted">Graph Endpoint</span>
               <p className="mt-1 font-mono text-xs font-semibold text-ink">
@@ -100,9 +121,23 @@ export function SettingsPage() {
               </p>
             </div>
             <div className="rounded-sm border border-hairline bg-canvas p-3">
+              <span className="text-[11px] text-ink-muted">Simulation Endpoint</span>
+              <p className="mt-1 font-mono text-xs font-semibold text-ink">
+                POST /api/v1/simulation/disrupt
+              </p>
+            </div>
+            <div className="rounded-sm border border-hairline bg-canvas p-3">
+              <span className="text-[11px] text-ink-muted">Recovery Endpoint</span>
+              <p className="mt-1 font-mono text-xs font-semibold text-ink">
+                POST /api/v1/recovery/recommend
+              </p>
+            </div>
+            <div className="rounded-sm border border-hairline bg-canvas p-3">
               <span className="text-[11px] text-ink-muted">Backend Service</span>
               <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                {health ? `${health.service} (v${health.version})` : "Not connected"}
+                {health
+                  ? `v${health.version} (${health.data_source ?? "active"})`
+                  : "Not connected"}
               </p>
             </div>
           </div>
@@ -112,20 +147,27 @@ export function SettingsPage() {
       <Card>
         <CardHeader
           title="Client State Controls"
-          subtitle="Clear Redux simulation state and session activity log"
+          subtitle="Clear Redux simulation and recovery state cached in this browser session"
         />
-        <CardBody>
+        <CardBody className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => dispatch(resetSimulationState())}
             className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset Simulation Redux State
+            Reset Simulation State
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatch(resetRecoveryState())}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Reset Recovery State
           </button>
         </CardBody>
       </Card>
     </div>
   );
 }
-

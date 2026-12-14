@@ -5,7 +5,6 @@ import { ApiClientError } from "@/shared/services/api/axiosInstance";
 import type {
   RankedRecoveryOption,
   RecoveryPlanResponse,
-  RecoveryPreviewMode,
   RecoveryRecommendRequest,
   RecoveryStatus,
   RejectedCandidate,
@@ -20,9 +19,8 @@ export interface RecoveryState {
   options: RankedRecoveryOption[];
   rejectedCandidates: RejectedCandidate[];
   selectedOptionId: string | null;
-  previewMode: RecoveryPreviewMode;
   weightPreset: RecoveryWeightPreset;
-  dataSource: "live" | "mock" | null;
+  dataSource: "live" | null;
   lastRequest: RecoveryRecommendRequest | null;
   error: string | null;
 }
@@ -34,7 +32,6 @@ const initialState: RecoveryState = {
   options: [],
   rejectedCandidates: [],
   selectedOptionId: null,
-  previewMode: "auto",
   weightPreset: "balanced",
   dataSource: null,
   lastRequest: null,
@@ -42,12 +39,12 @@ const initialState: RecoveryState = {
 };
 
 export const generateRecoveryPlanThunk = createAsyncThunk<
-  { result: RecoveryPlanResponse; source: "live" | "mock" },
-  { request: RecoveryRecommendRequest; mode?: RecoveryPreviewMode },
+  { result: RecoveryPlanResponse; source: "live" },
+  { request: RecoveryRecommendRequest },
   { rejectValue: string }
->("recovery/generatePlan", async ({ request, mode = "auto" }, { rejectWithValue }) => {
+>("recovery/generatePlan", async ({ request }, { rejectWithValue }) => {
   try {
-    return await recoveryApi.generateRecoveryPlan(request, mode);
+    return await recoveryApi.generateRecoveryPlan(request);
   } catch (err) {
     if (err instanceof ApiClientError) {
       return rejectWithValue(err.message);
@@ -64,9 +61,6 @@ const recoverySlice = createSlice({
   reducers: {
     setSelectedRecoveryOption(state, action: PayloadAction<string | null>) {
       state.selectedOptionId = action.payload;
-    },
-    setRecoveryPreviewMode(state, action: PayloadAction<RecoveryPreviewMode>) {
-      state.previewMode = action.payload;
     },
     setRecoveryWeightPreset(state, action: PayloadAction<RecoveryWeightPreset>) {
       state.weightPreset = action.payload;
@@ -106,7 +100,6 @@ const recoverySlice = createSlice({
 
 export const {
   setSelectedRecoveryOption,
-  setRecoveryPreviewMode,
   setRecoveryWeightPreset,
   clearRecoveryError,
   resetRecoveryState,

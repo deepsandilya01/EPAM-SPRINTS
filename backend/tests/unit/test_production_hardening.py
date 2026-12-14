@@ -208,3 +208,29 @@ def test_import_execute_error_does_not_leak_internal_exceptions(monkeypatch):
         body = res.json()
         assert body.get("error") == "Import execution failed and was rolled back."
         assert "postgresql://" not in str(body)
+
+
+def test_import_rollback_history_sanitizes_internal_exception_message(monkeypatch):
+    """Import history must not expose raw internal exception text or credentials on rollback."""
+    monkeypatch.setenv("DATABASE_URL", "")
+    graph_svc = GraphService(use_database=False)
+    svc = ImportService(graph_svc=graph_svc)
+    staged = svc.upload_file(
+        "suppliers.csv",
+        b"supplier_id,name,location,recovery_lead_time_hours\nSUP-98,Test Safe,Pune,4.0\n",
+    )
+    svc.validate_import(staged.import_id)
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("secret_credential_leak_postgresql://user:pass@db:5432/prod")
+
+    svc._refresh_graph_after_commit = _boom  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError):
+        svc.execute_import(staged.import_id, ImportExecuteRequest(mode=ImportMode.UPDATE))
+
+    history = svc.get_history()
+    item = next(i for i in history.items if i.import_id == staged.import_id)
+    assert item.status == ImportJobStatus.ROLLED_BACK
+    assert "secret_credential_leak" not in item.message
+    assert "postgresql://" not in item.message
+    assert "RuntimeError" in item.message

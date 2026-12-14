@@ -7,9 +7,9 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "RE:Flow — Temporal Disruption Simulation & Intervention Engine",
+  title: "RE:Flow — Supply Chain Graph, Disruption Simulation & Recovery Platform",
   description:
-    "Team PHOTON Sprint 2 decision-intelligence console for supply-chain disruption simulation, inventory depletion modeling, and intervention window analysis.",
+    "Team PHOTON decision-intelligence platform for 4-tier supply-chain dependency mapping, 72-hour disruption simulation, OR-Tools recovery optimization, and CSV/XLSX data import.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

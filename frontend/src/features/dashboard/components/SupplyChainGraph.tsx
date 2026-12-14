@@ -342,6 +342,12 @@ export function SupplyChainGraph({
         if (selectedNode?.id === d.node.id) return "#111111";
         if (
           simulationOverlay.active &&
+          d.node.id === simulationOverlay.disruptedSupplier
+        ) {
+          return "#991B1B";
+        }
+        if (
+          simulationOverlay.active &&
           (simulationOverlay.breachedOrders.has(d.node.id) ||
             d.node.id === simulationOverlay.criticalPart)
         ) {
@@ -408,6 +414,12 @@ export function SupplyChainGraph({
         if (selectedNode?.id === d.node.id) return "#FFFFFF";
         if (
           simulationOverlay.active &&
+          d.node.id === simulationOverlay.disruptedSupplier
+        ) {
+          return "#FFFFFF";
+        }
+        if (
+          simulationOverlay.active &&
           (simulationOverlay.breachedOrders.has(d.node.id) ||
             d.node.id === simulationOverlay.criticalPart)
         ) {
@@ -423,9 +435,13 @@ export function SupplyChainGraph({
         }
         return tier === "supplier" || tier === "product" ? "#FFFFFF" : "#111111";
       })
-      .text((d) =>
-        d.node.id.replace("PART-", "P").replace("PROD-", "PR").replace("ORD-", "O")
-      );
+      .text((d) => {
+        const compact = d.node.id
+          .replace("PART-", "P")
+          .replace("PROD-", "PR")
+          .replace("ORD-", "O");
+        return compact.length > 7 ? `${compact.slice(0, 6)}…` : compact;
+      });
 
     nodeGroups
       .append("text")
@@ -558,7 +574,7 @@ export function SupplyChainGraph({
             }
             description={
               connectionStatus === "connected"
-                ? "All nodes have been deleted from the active graph. Click Reset above to restore the 19-node network."
+                ? "All nodes have been deleted from the active graph. Click Reset above to restore the baseline network."
                 : "Connect to the FastAPI backend to render the 4-tier NetworkX DAG."
             }
           />
@@ -724,6 +740,10 @@ export function SupplyChainGraph({
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border border-carbon-950 bg-surface" />
               Customer Order
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#991B1B]" />
+              Disrupted Supplier
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border border-[#D97706] bg-[#FFFBEB]" />

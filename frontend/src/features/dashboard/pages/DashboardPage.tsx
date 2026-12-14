@@ -139,7 +139,7 @@ export function DashboardPage() {
       sub:
         executionTimeMs !== null
           ? executionTimeMs < 25
-            ? "Within <25ms Sprint 2 SLA"
+            ? "Within <25ms pipeline SLA"
             : "Exceeds 25ms SLA"
           : "Pipeline SLA target < 25ms",
       icon: Cpu,
@@ -152,7 +152,7 @@ export function DashboardPage() {
         <CardBody className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="dark">RE:Flow Sprint 2</Badge>
+              <Badge tone="dark">RE:Flow · Team PHOTON</Badge>
               <Badge
                 tone={
                   connectionStatus === "connected"
@@ -168,13 +168,17 @@ export function DashboardPage() {
                     ? "FastAPI Offline"
                     : "Connecting..."}
               </Badge>
+              {health?.data_source ? (
+                <Badge tone={health.database_backed ? "feasible" : "neutral"}>
+                  Source: {health.data_source}
+                </Badge>
+              ) : null}
             </div>
             <h2 className="text-base font-semibold tracking-tight text-ink">
-              Temporal Disruption Simulation &amp; Intervention Window Console
+              Supply Chain Intelligence, Disruption Simulation &amp; Recovery Console
             </h2>
             <p className="text-xs text-ink-muted">
-              Real-time supply-chain blast radius, 72-hour warehouse depletion modeling, and
-              actionable intervention window analytics.
+              4-tier NetworkX DAG mapping, 72-hour warehouse depletion modeling, OR-Tools recovery optimization, and transactional CSV/XLSX import.
             </p>
           </div>
 
@@ -190,7 +194,7 @@ export function DashboardPage() {
                 className="inline-flex items-center gap-2 rounded-sm border border-status-breached-border bg-status-breached-bg px-3.5 py-2 text-xs font-semibold text-status-breached hover:opacity-90"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Restore Baseline Graph (Reset 19 Nodes)
+                Restore Baseline Graph
               </button>
             ) : null}
 
@@ -208,7 +212,15 @@ export function DashboardPage() {
               href="/simulation"
               className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas"
             >
-              Open Simulation Lab
+              Simulation Lab
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+
+            <Link
+              href="/recovery"
+              className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas"
+            >
+              Recovery Engine
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>

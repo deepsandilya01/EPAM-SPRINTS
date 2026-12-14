@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Network } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Network, Search } from "lucide-react";
 
 import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
 import { Badge } from "@/shared/components/Badge";
@@ -18,6 +18,7 @@ export function OverviewPage() {
   );
   const latestResponse = useAppSelector(selectLatestResponse);
   const [tierFilter, setTierFilter] = useState<TierFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const counts = {
     supplier: nodes.filter((n) => n.kind === "supplier" || n.tier === "supplier").length,
@@ -26,10 +27,21 @@ export function OverviewPage() {
     order: nodes.filter((n) => n.kind === "order" || n.tier === "order").length,
   };
 
-  const filteredNodes =
-    tierFilter === "all"
-      ? nodes
-      : nodes.filter((n) => n.kind === tierFilter || n.tier === tierFilter);
+  const filteredNodes = useMemo(() => {
+    const byTier =
+      tierFilter === "all"
+        ? nodes
+        : nodes.filter((n) => n.kind === tierFilter || n.tier === tierFilter);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byTier;
+    return byTier.filter((n) => {
+      const hay = [n.id, n.name, n.label, n.location, n.customer, n.product_id]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [nodes, searchQuery, tierFilter]);
 
   return (
     <div className="space-y-6">
@@ -82,25 +94,42 @@ export function OverviewPage() {
             </div>
           ) : null}
 
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="group"
-            aria-label="Filter graph nodes by tier"
-          >
-            {(["all", "supplier", "part", "product", "order"] as const).map((tier) => (
-              <button
-                key={tier}
-                type="button"
-                onClick={() => setTierFilter(tier)}
-                className={`rounded-sm border px-3 py-1.5 font-mono text-[11px] font-medium uppercase transition-colors ${
-                  tierFilter === tier
-                    ? "border-carbon-950 bg-carbon-950 text-white"
-                    : "border-hairline bg-surface text-ink-muted hover:bg-canvas hover:text-ink"
-                }`}
-              >
-                {tier}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Filter graph nodes by tier"
+            >
+              {(["all", "supplier", "part", "product", "order"] as const).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => setTierFilter(tier)}
+                  className={`rounded-sm border px-3 py-1.5 font-mono text-[11px] font-medium uppercase transition-colors ${
+                    tierFilter === tier
+                      ? "border-carbon-950 bg-carbon-950 text-white"
+                      : "border-hairline bg-surface text-ink-muted hover:bg-canvas hover:text-ink"
+                  }`}
+                >
+                  {tier}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search ID, name, location..."
+                aria-label="Search supply chain entities"
+                className="w-full rounded-sm border border-hairline bg-surface py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-carbon-950 focus:outline-none focus:ring-1 focus:ring-carbon-950"
+              />
+            </div>
           </div>
 
           {graphLoading ? (

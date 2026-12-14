@@ -723,7 +723,7 @@ class ImportService:
                 record.status = ImportJobStatus.ROLLED_BACK
                 record.graph_refreshed = False
                 record.executed_at = _utc_now_iso()
-                record.message = f"Transaction rolled back due to failure: {exc}"
+                record.message = f"Transaction rolled back due to {type(exc).__name__}."
                 logger.exception("Import transaction failed for %s; state rolled back.", import_id)
                 raise RuntimeError(f"Import execution failed and was rolled back: {exc}") from exc
 
@@ -766,6 +766,30 @@ class ImportService:
             rec.setdefault("label", rec.get("label") or f"Order {key}")
             if rec.get("product_code") and not rec.get("product_id"):
                 rec["product_id"] = rec["product_code"]
+        elif entity_type == "supplies":
+            src = rec.get("source") or rec.get("from_supplier") or rec.get("supplier_code") or rec.get("supplier_id")
+            tgt = rec.get("target") or rec.get("to_part") or rec.get("material_code") or rec.get("part_id") or rec.get("material_id")
+            if src:
+                rec.setdefault("source", str(src))
+                rec.setdefault("from_supplier", str(src))
+                rec.setdefault("supplier_id", str(src))
+            if tgt:
+                rec.setdefault("target", str(tgt))
+                rec.setdefault("to_part", str(tgt))
+                rec.setdefault("part_id", str(tgt))
+            rec.setdefault("relation", "SUPPLIES")
+        elif entity_type == "bom":
+            src = rec.get("source") or rec.get("from_part") or rec.get("material_code") or rec.get("part_id") or rec.get("material_id")
+            tgt = rec.get("target") or rec.get("to_product") or rec.get("product_code") or rec.get("product_id")
+            if src:
+                rec.setdefault("source", str(src))
+                rec.setdefault("from_part", str(src))
+                rec.setdefault("part_id", str(src))
+            if tgt:
+                rec.setdefault("target", str(tgt))
+                rec.setdefault("to_product", str(tgt))
+                rec.setdefault("product_id", str(tgt))
+            rec.setdefault("relation", "USED_IN")
         for field_name in NUMERIC_NON_NEGATIVE_FIELDS:
             if field_name in rec and rec[field_name] is not None:
                 rec[field_name] = to_float(rec[field_name])

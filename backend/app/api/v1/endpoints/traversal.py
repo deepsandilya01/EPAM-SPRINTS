@@ -4,6 +4,7 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from backend.app.schemas.traversal import TraversalRequestSchema
 from backend.app.services.graph_service import service_instance
@@ -34,15 +35,16 @@ def api_impact(node_id: str):
 @router.post("/traversal")
 def api_traversal(payload: Dict[str, Any] = Body(default_factory=dict)):
     """Execute downstream reachability trace from POST payload."""
-    node_id = payload.get("node_id", payload.get("start_node_id", ""))
-    if not node_id:
+    raw_node_id = payload.get("node_id", payload.get("start_node_id", ""))
+    if raw_node_id is None or raw_node_id == "":
         return JSONResponse(status_code=400, content={"error": "node_id or start_node_id is required"})
 
+    node_id_str = str(raw_node_id)
     try:
-        req_schema = TraversalRequestSchema(node_id=str(node_id))
+        req_schema = TraversalRequestSchema(node_id=node_id_str)
         node_id = req_schema.node_id
-    except Exception:
-        pass
+    except ValidationError:
+        node_id = node_id_str
 
     result = graph_service.get_downstream_reachability(node_id)
     if result is None:
