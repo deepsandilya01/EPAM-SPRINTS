@@ -1,0 +1,31 @@
+order_id,product_id,customer,quantity,delivery_deadline_hours
+ORD-101,PROD-01,Rivian Fleet Ops,45,48.0
+ORD-102,PROD-02,Nidec Industrial,52,52.0
+ORD-103,PROD-01,Magna Steyr,19,56.0
+ORD-104,PROD-02,Apex Motors,26,8.0
+ORD-105,PROD-01,Rivian Fleet Ops,33,12.0
+ORD-106,PROD-02,Nidec Industrial,40,16.0
+ORD-107,PROD-01,Magna Steyr,47,20.0
+ORD-108,PROD-02,Apex Motors,54,24.0
+ORD-109,PROD-01,Rivian Fleet Ops,21,28.0
+ORD-110,PROD-02,Nidec Industrial,28,32.0
+ORD-111,PROD-01,Magna Steyr,35,36.0
+ORD-112,PROD-02,Apex Motors,42,40.0
+ORD-113,PROD-01,Rivian Fleet Ops,49,44.0
+ORD-114,PROD-02,Nidec Industrial,56,48.0
+ORD-115,PROD-01,Magna Steyr,23,52.0
+ORD-116,PROD-02,Apex Motors,30,56.0
+ORD-117,PROD-01,Rivian Fleet Ops,37,8.0
+ORD-118,PROD-02,Nidec Industrial,44,12.0
+ORD-119,PROD-01,Magna Steyr,51,16.0
+ORD-120,PROD-02,Apex Motors,18,20.0
+ORD-121,PROD-01,Rivian Fleet Ops,25,24.0
+ORD-122,PROD-02,Nidec Industrial,32,28.0
+ORD-123,PROD-01,Magna Steyr,39,32.0
+ORD-124,PROD-02,Apex Motors,46,36.0
+ORD-125,PROD-01,Rivian Fleet Ops,53,40.0
+ORD-126,PROD-02,Nidec Industrial,20,44.0
+ORD-127,PROD-01,Magna Steyr,27,48.0
+ORD-128,PROD-02,Apex Motors,34,52.0
+ORD-129,PROD-01,Rivian Fleet Ops,41,56.0
+ORD-130,PROD-02,Nidec Industrial,48,8.0

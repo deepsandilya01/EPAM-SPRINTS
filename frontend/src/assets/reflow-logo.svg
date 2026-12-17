@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 140 1000 540" width="1000" height="540">
+<defs>
+<linearGradient id="g-navy" gradientUnits="userSpaceOnUse" x1="-320" y1="0" x2="320" y2="0"><stop offset="0" stop-color="#a9bfdc"/><stop offset="1" stop-color="#1b4a86"/></linearGradient>
+<clipPath id="fr"><rect x="-400" y="0" width="800" height="300"/></clipPath>
+<clipPath id="cl"><polygon points="0,-2 30,-2 30,0 36,18 27,32 35,47 31,66 0,66"/></clipPath>
+<clipPath id="cr"><polygon points="30,-2 30,0 36,18 27,32 35,47 31,66 66,66 66,-2"/></clipPath>
+<mask id="mask-mark" maskUnits="userSpaceOnUse" x="-10" y="-10" width="84" height="84">
+<rect x="-10" y="-10" width="84" height="84" fill="white"/>
+<path d="M15 30 L47 33" stroke="black" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+<path d="M24.5 31 L31.5 32" stroke="white" stroke-width="4.4"/>
+<circle cx="15" cy="30" r="4" fill="black"/><circle cx="47" cy="33" r="4" fill="black"/>
+</mask>
+<symbol id="mark" viewBox="0 0 64 64">
+<g mask="url(#mask-mark)">
+<g transform="translate(-2 0)"><circle cx="32" cy="32" r="28" fill="#111111" clip-path="url(#cl)"/></g>
+<g transform="translate(2 3)"><circle cx="32" cy="29" r="28" fill="#111111" clip-path="url(#cr)"/></g>
+<g stroke="#1b4a86" stroke-width="2.4" stroke-linecap="round"><path d="M34 15.5 L37.5 15.5"/><path d="M33 50 L35.5 50"/></g>
+<path d="M24.5 31 L31.5 32" stroke="#111111" stroke-width="4.4"/>
+</g>
+</symbol>
+<g id="plane-half">
+<path d="M34 -8 L-20 -88 L-42 -88 L-22 -8Z"/>
+<rect x="-4" y="-56" width="36" height="13" rx="6.5"/>
+<path d="M-64 -8 L-90 -34 L-102 -34 L-88 -8Z"/>
+</g>
+<mask id="mask-plane" maskUnits="userSpaceOnUse" x="-120" y="-110" width="240" height="220">
+<rect x="-120" y="-110" width="240" height="220" fill="white"/>
+<g stroke="black" stroke-width="2.4" stroke-linecap="round" fill="none">
+<path d="M-6 -12 L-30 -78"/><path d="M-6 12 L-30 78"/><path d="M-78 0 H46"/>
+<path d="M-70 -9 L-84 -26"/><path d="M-70 9 L-84 26"/>
+</g>
+<path d="M62 -6 L76 -5 L84 0 L76 5 L62 6Z" fill="black"/>
+</mask>
+<symbol id="plane" viewBox="-110 -100 220 200" overflow="visible">
+<g fill="#111111" mask="url(#mask-plane)">
+<use href="#plane-half"/>
+<use href="#plane-half" transform="scale(1 -1)"/>
+<path d="M-98 -5 Q-98 -10 -90 -10 L40 -10 Q80 -10 98 0 Q80 10 40 10 L-90 10 Q-98 10 -98 5Z"/>
+</g>
+</symbol>
+<symbol id="plane-halo" viewBox="-110 -100 220 200" overflow="visible">
+<g fill="black" stroke="black" stroke-width="3" stroke-linejoin="round">
+<use href="#plane-half"/>
+<use href="#plane-half" transform="scale(1 -1)"/>
+<path d="M-98 -5 Q-98 -10 -90 -10 L40 -10 Q80 -10 98 0 Q80 10 40 10 L-90 10 Q-98 10 -98 5Z"/>
+</g>
+</symbol>
+<mask id="mask-orbit-back" maskUnits="userSpaceOnUse" x="0" y="140" width="1000" height="540">
+<rect x="0" y="140" width="1000" height="540" fill="white"/>
+<g transform="translate(500 410) rotate(-28)"><g clip-path="url(#fr)"><ellipse rx="320" ry="125" fill="none" stroke="black" stroke-width="32"/></g></g>
+<g transform="rotate(-15 790 262)"><use href="#plane-halo" x="685" y="162" width="210" height="200"/></g>
+</mask>
+<mask id="mask-truck-halo" maskUnits="userSpaceOnUse" x="0" y="140" width="1000" height="540">
+<rect x="0" y="140" width="1000" height="540" fill="white"/>
+<g transform="translate(235 590) scale(.62) translate(-254 -620)"><rect x="96" y="530" width="320" height="180" rx="80" fill="black"/></g>
+</mask>
+<mask id="mask-truck-cutouts" maskUnits="userSpaceOnUse" x="80" y="520" width="350" height="210">
+<rect x="80" y="520" width="350" height="210" fill="white"/>
+<path d="M311 595 H350 L372 628 H311Z" fill="black"/>
+<circle cx="171" cy="675" r="28" fill="black"/>
+<circle cx="336" cy="675" r="28" fill="black"/>
+<circle cx="171" cy="675" r="17" fill="white"/>
+<circle cx="336" cy="675" r="17" fill="white"/>
+</mask>
+</defs>
+<g>
+<g mask="url(#mask-truck-halo)">
+<g mask="url(#mask-orbit-back)">
+<g transform="translate(500 410) rotate(-28)"><ellipse rx="320" ry="125" fill="none" stroke="url(#g-navy)" stroke-width="12" stroke-linecap="round" stroke-dasharray="5 23"><animate attributeName="stroke-dashoffset" from="0" to="28" dur="0.9s" repeatCount="indefinite"/></ellipse></g>
+<use href="#mark" x="311" y="221" width="378" height="378"/>
+</g>
+<g transform="translate(500 410) rotate(-28)"><g clip-path="url(#fr)"><ellipse rx="320" ry="125" fill="none" stroke="url(#g-navy)" stroke-width="12" stroke-linecap="round" stroke-dasharray="5 23"><animate attributeName="stroke-dashoffset" from="0" to="28" dur="0.9s" repeatCount="indefinite"/></ellipse></g></g>
+</g>
+<!-- truck -->
+<g transform="translate(235 590) scale(.62) translate(-254 -620)" mask="url(#mask-truck-cutouts)">
+<rect x="118" y="553" width="172" height="97" rx="10" fill="#111111"/>
+<path d="M290 578 H360 L390 628 V650 H290Z" fill="#111111"/>
+<rect x="118" y="650" width="272" height="15" fill="#1b4a86"/>
+<circle cx="171" cy="675" r="17" fill="#111111"/>
+<circle cx="336" cy="675" r="17" fill="#111111"/>
+</g>
+<!-- ship -->
+<g transform="translate(805 595) scale(.62) translate(-924 -526)">
+<path d="M780 548 H1068 L1028 602 H820Z" fill="#111111"/>
+<rect x="994" y="481" width="39" height="67" fill="#111111"/><rect x="1009" y="451" width="10" height="30" fill="#111111"/>
+<rect x="834" y="470" width="50" height="36" fill="#1b4a86"/><rect x="805" y="510" width="50" height="34" fill="#1b4a86"/>
+<rect x="863" y="510" width="50" height="34" fill="#1b4a86"/><rect x="922" y="510" width="50" height="34" fill="#111111"/></g>
+<g transform="rotate(-15 790 262)"><use href="#plane" x="685" y="162" width="210" height="200"/></g>
+</g>
+</svg>

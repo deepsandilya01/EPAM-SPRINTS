@@ -2,51 +2,41 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, RefreshCw, ShieldCheck } from "lucide-react";
+import { Menu, RefreshCw } from "lucide-react";
 
-import { Badge } from "@/shared/components/Badge";
+import { Button } from "@/shared/components/Button";
+import { StatusIndicator } from "@/shared/components/StatusIndicator";
 import { useAppSelector } from "@/store";
 
 interface TopNavProps {
+  mobileMenuOpen: boolean;
   onOpenMobileMenu: () => void;
   onRefreshBackend: () => void;
 }
 
-const ROUTE_META: Record<string, { title: string; breadcrumb: string }> = {
-  "/": { title: "Operational Dashboard", breadcrumb: "Dashboard" },
-  "/dashboard": { title: "Operational Dashboard", breadcrumb: "Dashboard" },
-  "/simulation": {
-    title: "Disruption Simulation",
-    breadcrumb: "Disruption Simulation",
-  },
-  "/recovery": {
-    title: "Recovery Engine",
-    breadcrumb: "Recovery Engine",
-  },
-  "/import": {
-    title: "Data Import",
-    breadcrumb: "Data Import",
-  },
-  "/overview": {
-    title: "Supply Chain Overview",
-    breadcrumb: "Supply Chain Overview",
-  },
-  "/settings": {
-    title: "System Settings",
-    breadcrumb: "Settings",
-  },
+const ROUTE_META: Record<string, { group: string; breadcrumb: string }> = {
+  "/": { group: "Workspace", breadcrumb: "Dashboard" },
+  "/dashboard": { group: "Workspace", breadcrumb: "Dashboard" },
+  "/overview": { group: "Workspace", breadcrumb: "Network" },
+  "/import": { group: "Workspace", breadcrumb: "Data Import" },
+  "/simulation": { group: "Analysis", breadcrumb: "Simulation" },
+  "/recovery": { group: "Analysis", breadcrumb: "Recovery" },
+  "/settings": { group: "System", breadcrumb: "Settings" },
 };
 
-export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
+export function TopNav({
+  mobileMenuOpen,
+  onOpenMobileMenu,
+  onRefreshBackend,
+}: TopNavProps) {
   const pathname = usePathname();
   const { connectionStatus, health, graphLoading } = useAppSelector(
     (state) => state.dashboard
   );
-  const executionState = useAppSelector((state) => state.simulation.executionState);
 
   const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
   const meta = ROUTE_META[normalizedPath] ?? {
-    title: "RE:Flow",
+    group: "Workspace",
     breadcrumb: "Workspace",
   };
 
@@ -69,32 +59,38 @@ export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
           : "Checking Backend";
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-hairline bg-surface px-4 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-hairline bg-surface px-4 sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="rounded-sm border border-hairline p-1.5 text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950 lg:hidden"
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-nav-drawer"
+          className="rounded border border-hairline bg-surface p-1.5 text-ink hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
         >
-          <Menu className="h-4 w-4" />
+          <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
 
-        <div className="min-w-0">
-          <nav
-            aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 text-[11px] text-ink-muted"
+        <nav
+          aria-label="Breadcrumb"
+          className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted"
+        >
+          <Link
+            href="/dashboard"
+            className="font-medium text-ink hover:underline focus-visible:outline-none focus-visible:underline"
           >
-            <Link href="/dashboard" className="hover:text-ink">
-              RE:Flow
-            </Link>
-            <span aria-hidden="true">/</span>
-            <span className="truncate font-medium text-ink">{meta.breadcrumb}</span>
-          </nav>
-          <h1 className="truncate text-sm font-semibold tracking-tight text-ink">
-            {meta.title}
-          </h1>
-        </div>
+            RE:Flow
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="hidden sm:inline">{meta.group}</span>
+          <span className="hidden sm:inline" aria-hidden="true">
+            /
+          </span>
+          <span className="truncate font-medium text-ink">
+            {meta.breadcrumb}
+          </span>
+        </nav>
       </div>
 
       <div className="flex items-center gap-2.5">
@@ -110,34 +106,32 @@ export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
                     : "bg-ink-muted"
             }`}
           />
-          {connectionLabel}
-        </Badge>
 
-        <div className="hidden items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2.5 py-1 text-[11px] text-ink-muted md:flex">
-          <ShieldCheck className="h-3.5 w-3.5 text-ink" aria-hidden="true" />
-          <span className="font-mono uppercase">
-            {health
-              ? `${health.node_count}N · ${health.edge_count}E · ${executionState}`
-              : `System: ${executionState}`}
-          </span>
+          {health ? (
+            <>
+              <span className="h-3.5 w-px bg-hairline hidden md:block" aria-hidden="true" />
+              <span className="hidden text-[11px] tabular-nums text-ink-muted md:inline">
+                {health.node_count}N · {health.edge_count}E
+              </span>
+            </>
+          ) : null}
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onRefreshBackend}
           disabled={graphLoading}
-          title="Sync backend health and graph"
-          aria-label="Sync backend status"
-          className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-canvas disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+          title="Refresh connection and graph"
+          aria-label="Refresh connection and graph"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${graphLoading ? "animate-spin" : ""}`}
             aria-hidden="true"
           />
           <span className="hidden sm:inline">Sync</span>
-        </button>
+        </Button>
       </div>
     </header>
   );
 }
-

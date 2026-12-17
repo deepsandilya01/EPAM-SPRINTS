@@ -1,7 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, RotateCcw, Server } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  RotateCcw,
+  Server,
+  Terminal,
+} from "lucide-react";
 
 import {
   fetchDatabaseHealthThunk,
@@ -9,12 +18,14 @@ import {
 import { resetRecoveryState } from "@/features/recovery/slices/recoverySlice";
 import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { Badge } from "@/shared/components/Badge";
+import { Button } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { FormField, Input } from "@/shared/components/FormControls";
+import { MetricStrip } from "@/shared/components/MetricStrip";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { HelpTip } from "@/shared/components/Tooltip";
 import { useBackendSync } from "@/shared/hooks/useBackendSync";
-import {
-  getApiBaseUrl,
-  setApiBaseUrl,
-} from "@/shared/services/api/axiosInstance";
+import { getApiBaseUrl, setApiBaseUrl } from "@/shared/services/api/axiosInstance";
 import { API_BASE_URL } from "@/shared/utils/constants";
 import { useAppDispatch, useAppSelector } from "@/store";
 
@@ -26,26 +37,30 @@ export function SettingsPage() {
   const [urlInput, setUrlInput] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
-  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [stateNotice, setStateNotice] = useState<string | null>(null);
+  const [showAdvancedDebug, setShowAdvancedDebug] = useState(false);
 
-  useEffect(() => {
-    setUrlInput(getApiBaseUrl());
-    return () => {
-      if (noticeTimerRef.current) {
-        clearTimeout(noticeTimerRef.current);
-      }
-    };
-  }, []);
+  const hasOverride = effectiveUrl !== API_BASE_URL;
 
-  const handleSaveEndpoint = (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = urlInput.trim();
-    if (trimmed !== "" && !/^https?:\/\/.+/i.test(trimmed)) {
-      setUrlError("API Base URL must start with http:// or https://, or be left blank for same-origin.");
+  const triggerStateNotice = (message: string) => {
+    setStateNotice(message);
+    setTimeout(() => setStateNotice(null), 2500);
+  };
+
+  const handleSaveEndpoint = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const validationError = validateBackendUrl(urlInput);
+    if (validationError) {
+      setUrlError(validationError);
       return;
     }
+
+    const normalized = urlInput.trim().replace(/\/+$/, "");
+    setApiBaseUrl(normalized);
+    setEffectiveUrl(normalized);
+    setUrlInput(normalized);
     setUrlError(null);
-    setApiBaseUrl(trimmed);
     setSavedNotice(true);
     refreshBackendData();
     if (noticeTimerRef.current) {
@@ -61,10 +76,79 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        title="Settings"
+        actions={
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={graphLoading}
+            onClick={refreshBackendData}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${graphLoading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {graphLoading ? "Syncing…" : "Test & Sync"}
+          </Button>
+        }
+      />
+
+      {graphError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded border border-status-critical-border bg-status-critical-bg px-4 py-3 text-xs text-status-critical"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{graphError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={graphLoading}
+            onClick={refreshBackendData}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
+      <MetricStrip
+        items={[
+          {
+            label: "Connection",
+            value:
+              connectionStatus === "connected"
+                ? "Connected"
+                : connectionStatus === "checking"
+                  ? "Checking…"
+                  : "Offline",
+          },
+          {
+            label: "Version",
+            value: health ? `v${health.version}` : "—",
+          },
+          {
+            label: "Storage",
+            value: health
+              ? health.database_backed
+                ? "PostgreSQL"
+                : "JSON / Memory"
+              : "Unknown",
+          },
+          {
+            label: "Network",
+            value: hasLoadedGraph ? `${nodes.length}N · ${edges.length}E` : "Not loaded",
+          },
+        ]}
+      />
+
       <Card>
         <CardHeader
-          title="FastAPI Backend Integration"
-          subtitle="Configure the Axios base URL for RE:Flow REST API communication"
+          title="Server Connection"
           action={
             <Badge
               tone={
@@ -81,67 +165,178 @@ export function SettingsPage() {
             </Badge>
           }
         />
-        <CardBody className="space-y-4">
-          <form onSubmit={handleSaveEndpoint} className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[260px] flex-1">
-              <label
-                htmlFor="api-base-url"
-                className="mb-1.5 block text-xs font-medium text-ink"
-              >
-                API Base URL (Default from NEXT_PUBLIC_API_BASE_URL:{" "}
-                {API_BASE_URL || "same-origin proxy"})
-              </label>
-              <input
+        <CardBody>
+          <form
+            onSubmit={handleSaveEndpoint}
+            noValidate
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          >
+            <div className="flex-1">
+              <FormField
                 id="api-base-url"
-                type="text"
-                placeholder="Leave blank for same-origin (/api/v1) or enter http(s)://host:port"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                className="w-full rounded-sm border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-carbon-950 focus:outline-none focus:ring-1 focus:ring-carbon-950"
-              />
+                label="API URL"
+                helpText="Optional http:// or https:// endpoint override for this browser session. Leave blank for same-origin routing."
+                error={urlError}
+              >
+                <Input
+                  id="api-base-url"
+                  type="url"
+                  placeholder="Same-origin or http://localhost:5001"
+                  value={urlInput}
+                  hasError={Boolean(urlError)}
+                  aria-invalid={urlError ? "true" : "false"}
+                  aria-describedby={urlError ? "api-base-url-error" : undefined}
+                  onChange={(e) => {
+                    setUrlInput(e.target.value);
+                    if (urlError) setUrlError(null);
+                  }}
+                />
+              </FormField>
             </div>
 
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-sm border border-carbon-950 bg-carbon-950 px-4 py-2 text-xs font-semibold text-white hover:bg-carbon-800"
-            >
-              {savedNotice ? (
-                <>
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  Applied &amp; Synced
-                </>
-              ) : (
-                <>
-                  <Server className="h-3.5 w-3.5" aria-hidden="true" />
-                  Apply &amp; Test Connection
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2 sm:pb-[2px]">
+              {hasOverride ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label="Reset API URL to default"
+                  onClick={handleResetEndpoint}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reset
+                </Button>
+              ) : null}
+              <Button type="submit" variant="primary" size="sm">
+                {savedNotice ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Saved
+                  </>
+                ) : (
+                  <>
+                    <Server className="h-3.5 w-3.5" aria-hidden="true" />
+                    Save &amp; Test
+                  </>
+                )}
+              </Button>
+            </div>
           </form>
+        </CardBody>
+      </Card>
 
-          {urlError ? (
-            <p role="alert" className="text-xs text-status-breached">
-              {urlError}
+      <Card>
+        <CardHeader
+          title="Session Cache"
+          helpText="Clears in-browser simulation or recovery results without altering saved network data."
+        />
+        <CardBody className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="flex items-center justify-between gap-3 rounded border border-hairline bg-canvas/50 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-ink">Simulation</span>
+                <Badge tone={hasActiveSim ? "info" : "neutral"}>
+                  {hasActiveSim
+                    ? `${simRunCount} run${simRunCount === 1 ? "" : "s"}`
+                    : "Empty"}
+                </Badge>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  dispatch(resetSimulationState());
+                  triggerStateNotice("Simulation session cache cleared.");
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded border border-hairline bg-canvas/50 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-ink">Recovery</span>
+                <Badge tone={recoveryPlanId ? "info" : "neutral"}>
+                  {recoveryPlanId
+                    ? `${recoveryOptionsCount} option${recoveryOptionsCount === 1 ? "" : "s"}`
+                    : "Empty"}
+                </Badge>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  dispatch(resetRecoveryState());
+                  triggerStateNotice("Recovery session cache cleared.");
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            </div>
+          </div>
+
+          {stateNotice ? (
+            <p
+              role="status"
+              className="rounded border border-status-feasible-border bg-status-feasible-bg px-3.5 py-2 text-xs text-status-feasible"
+            >
+              {stateNotice}
             </p>
           ) : null}
+        </CardBody>
+      </Card>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-sm border border-hairline bg-canvas p-3">
-              <span className="text-[11px] text-ink-muted">Graph Endpoint</span>
-              <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                GET /api/v1/graph
+      <div className="rounded border border-hairline bg-surface">
+        <div className="flex items-center gap-2 px-4 py-3 transition-colors hover:bg-canvas">
+          <button
+            type="button"
+            aria-expanded={showAdvancedDebug}
+            onClick={() => setShowAdvancedDebug((prev) => !prev)}
+            className="flex flex-1 items-center justify-between text-left text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Terminal className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+              <span>Advanced / Debug</span>
+            </span>
+            {showAdvancedDebug ? (
+              <ChevronUp className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+            )}
+          </button>
+          <HelpTip content="Runtime diagnostics, effective endpoint URL, sync timestamps, and active API paths." />
+        </div>
+
+        {showAdvancedDebug ? (
+          <div className="grid grid-cols-1 gap-3 border-t border-hairline p-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded border border-hairline bg-canvas/60 p-3 text-xs">
+              <span className="text-[11px] font-medium text-ink-muted">
+                Effective Base URL
+              </span>
+              <p className="mt-1 break-all font-medium text-ink">
+                {effectiveUrl || "Same-origin (/api/v1)"}
               </p>
             </div>
-            <div className="rounded-sm border border-hairline bg-canvas p-3">
-              <span className="text-[11px] text-ink-muted">Simulation Endpoint</span>
-              <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                POST /api/v1/simulation/disrupt
+            <div className="rounded border border-hairline bg-canvas/60 p-3 text-xs">
+              <span className="text-[11px] font-medium text-ink-muted">
+                Build-Time URL
+              </span>
+              <p className="mt-1 break-all font-medium text-ink">
+                {API_BASE_URL || "Same-origin"}
               </p>
             </div>
-            <div className="rounded-sm border border-hairline bg-canvas p-3">
-              <span className="text-[11px] text-ink-muted">Recovery Endpoint</span>
-              <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                POST /api/v1/recovery/recommend
+            <div className="rounded border border-hairline bg-canvas/60 p-3 text-xs">
+              <span className="text-[11px] font-medium text-ink-muted">
+                Service &amp; Source
+              </span>
+              <p className="mt-1 font-medium text-ink">
+                {health
+                  ? `${health.service} · ${health.data_source ?? health.status}`
+                  : "Offline"}
               </p>
             </div>
             <div className="rounded-sm border border-hairline bg-canvas p-3">
@@ -160,33 +355,8 @@ export function SettingsPage() {
               </p>
             </div>
           </div>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Client State Controls"
-          subtitle="Clear Redux simulation and recovery state cached in this browser session"
-        />
-        <CardBody className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => dispatch(resetSimulationState())}
-            className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset Simulation State
-          </button>
-          <button
-            type="button"
-            onClick={() => dispatch(resetRecoveryState())}
-            className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset Recovery State
-          </button>
-        </CardBody>
-      </Card>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { Network, RotateCcw, Trash2, Undo2, X } from "lucide-react";
+import {
+  Focus,
+  Maximize2,
+  Network,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 
 import { dashboardApi } from "@/features/dashboard/services/dashboardApi";
 import {
@@ -11,8 +21,13 @@ import {
   undoGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
 import { Badge } from "@/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { Button } from "@/shared/components/Button";
+import { Card, CardBody } from "@/shared/components/Card";
+import { ConfirmDialog } from "@/shared/components/Dialog";
+import { Drawer } from "@/shared/components/Drawer";
 import { EmptyState } from "@/shared/components/EmptyState";
+import { ErrorAlert } from "@/shared/components/LoadingState";
+import { Tooltip } from "@/shared/components/Tooltip";
 import type { GraphEdge, GraphNode } from "@/shared/types/graph";
 import type { SimulationResponse } from "@/shared/types/simulation";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -21,12 +36,53 @@ interface SupplyChainGraphProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
   simulation?: SimulationResponse | null;
+  selectedNodeId?: string | null;
+  onSelectedNodeChange?: (nodeId: string | null) => void;
+  highlightedNodeIds?: Set<string> | null;
+  filterActive?: boolean;
 }
 
 interface PositionedNode {
   node: GraphNode;
+  tier: "supplier" | "part" | "product" | "order";
   x: number;
   y: number;
+}
+
+type GraphTier = "supplier" | "part" | "product" | "order";
+
+function extractIdSortKey(id: string): number {
+  const match = id.match(/(\d+)/);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+function compareNodeIds(a: GraphNode, b: GraphNode): number {
+  const diff = extractIdSortKey(a.id) - extractIdSortKey(b.id);
+  return diff !== 0 ? diff : a.id.localeCompare(b.id);
+}
+
+function getTierSubColumns(tier: GraphTier, count: number): number {
+  if (count <= 0) return 1;
+  if (tier === "order") {
+    if (count <= 12) return 1;
+    if (count <= 32) return 2;
+    if (count <= 60) return 3;
+    return 4;
+  }
+  if (tier === "part") {
+    if (count <= 9) return 1;
+    if (count <= 22) return 2;
+    return 3;
+  }
+  if (count <= 10) return 1;
+  if (count <= 24) return 2;
+  return 3;
+}
+
+function getNodeHalfWidth(tier: GraphTier, compact: boolean): number {
+  if (tier === "supplier") return compact ? 19 : 21;
+  if (tier === "product") return compact ? 20 : 22;
+  return compact ? 14 : 17;
 }
 
 interface HoverTooltipState {
@@ -36,18 +92,11 @@ interface HoverTooltipState {
   node: GraphNode | null;
 }
 
-const TIER_ORDER: Record<string, number> = {
-  supplier: 0,
-  part: 1,
-  product: 2,
-  order: 3,
-};
-
 const TIER_LABELS = [
   "Tier 1 · Suppliers",
   "Tier 2 · BOM Parts",
-  "Tier 3 · Finished Products",
-  "Tier 4 · Customer Orders",
+  "Tier 3 · Products",
+  "Tier 4 · Orders",
 ];
 
 function getNodeTier(node: GraphNode): "supplier" | "part" | "product" | "order" {
@@ -61,29 +110,129 @@ function getNodeTier(node: GraphNode): "supplier" | "part" | "product" | "order"
   return "order";
 }
 
+function formatCompactId(id: string): string {
+  const compact = id
+    .replace("PART-", "P")
+    .replace("PROD-", "PR")
+    .replace("ORD-", "O");
+  return compact.length > 7 ? `${compact.slice(0, 6)}…` : compact;
+}
+
 export function SupplyChainGraph({
   nodes,
   edges,
   simulation = null,
+  selectedNodeId: controlledSelectedId,
+  onSelectedNodeChange,
+  highlightedNodeIds = null,
+  filterActive = false,
 }: SupplyChainGraphProps) {
   const dispatch = useAppDispatch();
-  const { canUndo, graphLoading, connectionStatus } = useAppSelector(
+  const { canUndo, graphLoading, connectionStatus, graphError } = useAppSelector(
     (state) => state.dashboard
   );
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const zoomTransformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+  const prevAutoFitCountRef = useRef<number>(0);
 
-  const [dimensions, setDimensions] = useState({ width: 920, height: 470 });
-  const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
+  const [dimensions, setDimensions] = useState({ width: 920, height: 480 });
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
   const [downstreamIds, setDownstreamIds] = useState<string[]>([]);
   const [loadingDownstream, setLoadingDownstream] = useState(false);
+  const [downstreamError, setDownstreamError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [operationNotice, setOperationNotice] = useState<{
+    tone: "feasible" | "neutral";
+    message: string;
+    canQuickUndo?: boolean;
+  } | null>(null);
+  const [isXlDesktop, setIsXlDesktop] = useState(true);
   const [tooltip, setTooltip] = useState<HoverTooltipState>({
     visible: false,
     x: 0,
     y: 0,
     node: null,
   });
+
+  const activeSelectedId =
+    controlledSelectedId !== undefined ? controlledSelectedId : internalSelectedId;
+
+  const setSelectedId = useCallback(
+    (nextId: string | null) => {
+      if (controlledSelectedId === undefined) {
+        setInternalSelectedId(nextId);
+      }
+      onSelectedNodeChange?.(nextId);
+    },
+    [controlledSelectedId, onSelectedNodeChange]
+  );
+
+  const selectedNode = useMemo(
+    () => (activeSelectedId ? nodes.find((n) => n.id === activeSelectedId) ?? null : null),
+    [activeSelectedId, nodes]
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const sync = () => setIsXlDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  // Fetch downstream reachable nodes whenever selected node changes
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeSelectedId || !nodes.some((n) => n.id === activeSelectedId)) {
+      setDownstreamIds([]);
+      setDownstreamError(null);
+      setLoadingDownstream(false);
+      return;
+    }
+
+    setLoadingDownstream(true);
+    setDownstreamError(null);
+    void dashboardApi
+      .getDownstream(activeSelectedId)
+      .then((res) => {
+        if (!cancelled) {
+          setDownstreamIds(res.downstream ?? []);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDownstreamIds([]);
+          setDownstreamError(
+            err instanceof Error ? err.message : "Unable to trace downstream dependencies."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDownstream(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSelectedId, nodes]);
+
+  const upstreamIds = useMemo(() => {
+    if (!selectedNode) return [];
+    const ids = new Set<string>();
+    for (const edge of edges) {
+      if (edge.target === selectedNode.id) {
+        ids.add(edge.source);
+      }
+    }
+    return Array.from(ids).sort();
+  }, [edges, selectedNode]);
 
   const simulationOverlay = useMemo(() => {
     if (!simulation) {
@@ -126,6 +275,33 @@ export function SupplyChainGraph({
     };
   }, [simulation]);
 
+  const tierDistribution = useMemo(() => {
+    const counts: Record<GraphTier, number> = {
+      supplier: 0,
+      part: 0,
+      product: 0,
+      order: 0,
+    };
+    for (const n of nodes) {
+      counts[getNodeTier(n)] += 1;
+    }
+    const maxRowsInSubCol = Math.max(
+      Math.ceil(counts.supplier / getTierSubColumns("supplier", counts.supplier)),
+      Math.ceil(counts.part / getTierSubColumns("part", counts.part)),
+      Math.ceil(counts.product / getTierSubColumns("product", counts.product)),
+      Math.ceil(counts.order / getTierSubColumns("order", counts.order)),
+      1
+    );
+    const totalSubCols =
+      getTierSubColumns("supplier", counts.supplier) +
+      getTierSubColumns("part", counts.part) +
+      getTierSubColumns("product", counts.product) +
+      getTierSubColumns("order", counts.order);
+    return { counts, maxRowsInSubCol, totalSubCols };
+  }, [nodes]);
+
+  const compactNodes = tierDistribution.maxRowsInSubCol > 10 || nodes.length > 40;
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -133,9 +309,15 @@ export function SupplyChainGraph({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0) {
+        const minDesktop = rect.width < 640 ? 440 : 580;
+        const desiredPitch = compactNodes ? 42 : 54;
+        const dynamicHeight = Math.min(
+          740,
+          Math.max(minDesktop, tierDistribution.maxRowsInSubCol * desiredPitch + 88)
+        );
         setDimensions({
-          width: Math.max(540, Math.floor(rect.width)),
-          height: rect.width < 640 ? 430 : 470,
+          width: Math.max(360, Math.floor(rect.width)),
+          height: dynamicHeight,
         });
       }
     };
@@ -144,10 +326,10 @@ export function SupplyChainGraph({
     const observer = new ResizeObserver(updateSize);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [nodes.length]);
+  }, [compactNodes, tierDistribution.maxRowsInSubCol]);
 
-  const positions = useMemo(() => {
-    const groups: Record<"supplier" | "part" | "product" | "order", GraphNode[]> = {
+  const layout = useMemo(() => {
+    const groups: Record<GraphTier, GraphNode[]> = {
       supplier: [],
       part: [],
       product: [],
@@ -157,29 +339,131 @@ export function SupplyChainGraph({
       groups[getNodeTier(n)].push(n);
     }
 
-    const pad = { top: 46, bottom: 24, left: 72, right: 72 };
-    const usableW = dimensions.width - pad.left - pad.right;
-    const usableH = dimensions.height - pad.top - pad.bottom;
-    const colW = usableW / 3;
+    // Topological parent-barycenter ordering minimizes edge crossings across tiers
+    groups.supplier.sort(compareNodeIds);
+    const rankMap = new Map<string, number>();
+    groups.supplier.forEach((n, idx) => rankMap.set(n.id, idx));
 
-    const map = new Map<string, PositionedNode>();
-    (Object.keys(groups) as Array<keyof typeof groups>).forEach((tier) => {
-      const list = groups[tier];
-      const colIdx = TIER_ORDER[tier] ?? 0;
-      const x = pad.left + colIdx * colW;
-      const gap = usableH / (list.length + 1);
-      list.forEach((node, index) => {
-        map.set(node.id, {
-          node,
-          x,
-          y: pad.top + gap * (index + 1),
-        });
+    const parentMap = new Map<string, string[]>();
+    for (const edge of edges) {
+      const list = parentMap.get(edge.target);
+      if (list) list.push(edge.source);
+      else parentMap.set(edge.target, [edge.source]);
+    }
+
+    const sortByParentBarycenter = (list: GraphNode[]) => {
+      list.sort((a, b) => {
+        const aParents = (parentMap.get(a.id) ?? [])
+          .map((pid) => rankMap.get(pid))
+          .filter((v): v is number => typeof v === "number");
+        const bParents = (parentMap.get(b.id) ?? [])
+          .map((pid) => rankMap.get(pid))
+          .filter((v): v is number => typeof v === "number");
+        const aRank =
+          aParents.length > 0
+            ? aParents.reduce((sum, v) => sum + v, 0) / aParents.length
+            : Number.MAX_SAFE_INTEGER;
+        const bRank =
+          bParents.length > 0
+            ? bParents.reduce((sum, v) => sum + v, 0) / bParents.length
+            : Number.MAX_SAFE_INTEGER;
+        if (Math.abs(aRank - bRank) > 0.01) return aRank - bRank;
+        return compareNodeIds(a, b);
       });
+      list.forEach((n, idx) => rankMap.set(n.id, idx));
+    };
+
+    sortByParentBarycenter(groups.part);
+    sortByParentBarycenter(groups.product);
+    sortByParentBarycenter(groups.order);
+
+    const tiers: GraphTier[] = ["supplier", "part", "product", "order"];
+    const subColCounts: Record<GraphTier, number> = {
+      supplier: getTierSubColumns("supplier", groups.supplier.length),
+      part: getTierSubColumns("part", groups.part.length),
+      product: getTierSubColumns("product", groups.product.length),
+      order: getTierSubColumns("order", groups.order.length),
+    };
+
+    const pad = { top: 54, bottom: 32, left: 48, right: 86 };
+    const subColMinWidth: Record<GraphTier, number> = {
+      supplier: 82,
+      part: 96,
+      product: 90,
+      order: 112,
+    };
+
+    const tierDesiredWidth = tiers.map(
+      (tier) => Math.max(1, subColCounts[tier]) * subColMinWidth[tier] + 44
+    );
+    const totalDesiredWidth = tierDesiredWidth.reduce((s, w) => s + w, 0);
+    const usableW = Math.max(
+      totalDesiredWidth,
+      dimensions.width - pad.left - pad.right
+    );
+    const usableH = Math.max(280, dimensions.height - pad.top - pad.bottom);
+
+    const positions = new Map<string, PositionedNode>();
+    const tierHeaders: Array<{ label: string; centerX: number; dividerX: number | null }> =
+      [];
+
+    let cursorX = pad.left;
+    tiers.forEach((tier, tierIdx) => {
+      const desiredW = tierDesiredWidth[tierIdx] ?? 120;
+      const bandWidth = (desiredW / totalDesiredWidth) * usableW;
+      const bandCenter = cursorX + bandWidth / 2;
+      const subCols = subColCounts[tier];
+      const list = groups[tier];
+      const rowsPerCol = Math.max(1, Math.ceil(list.length / subCols));
+
+      const subColSpan =
+        subCols === 1 ? 0 : Math.min(bandWidth * 0.72, (subCols - 1) * subColMinWidth[tier]);
+      const firstSubX = bandCenter - subColSpan / 2 - (tier === "order" ? 16 : 0);
+      const subStepX = subCols > 1 ? subColSpan / (subCols - 1) : 0;
+
+      list.forEach((node, idx) => {
+        const subColIdx = Math.floor(idx / rowsPerCol);
+        const rowIdx = idx % rowsPerCol;
+        const rowsInThisCol =
+          subColIdx === subCols - 1
+            ? list.length - subColIdx * rowsPerCol
+            : rowsPerCol;
+        const colPitchY = usableH / (Math.max(rowsPerCol, rowsInThisCol) + 1);
+        // Gentle half-row stagger on multi-column tiers keeps cross-column curves clear of nodes
+        const staggerY =
+          subCols > 1 && subColIdx % 2 === 1 ? Math.min(18, colPitchY * 0.38) : 0;
+        const x = firstSubX + subColIdx * subStepX;
+        const y = pad.top + colPitchY * (rowIdx + 1) + staggerY;
+
+        positions.set(node.id, { node, tier, x, y });
+      });
+
+      tierHeaders.push({
+        label: TIER_LABELS[tierIdx] ?? "",
+        centerX: bandCenter,
+        dividerX: tierIdx < 3 ? cursorX + bandWidth : null,
+      });
+
+      cursorX += bandWidth;
     });
 
-    return map;
-  }, [dimensions.height, dimensions.width, nodes]);
+    return {
+      positions,
+      tierHeaders,
+      virtualWidth: Math.max(dimensions.width, cursorX + pad.right),
+    };
+  }, [dimensions.height, dimensions.width, edges, nodes]);
 
+  const positions = layout.positions;
+
+  const handleSelectNodeById = useCallback(
+    (nodeId: string | null) => {
+      setSelectedId(nodeId);
+    },
+    [setSelectedId]
+  );
+
+  // D3 rendering & zoom/pan
   useEffect(() => {
     const svgEl = svgRef.current;
     if (!svgEl) return;
@@ -196,62 +480,79 @@ export function SupplyChainGraph({
       .attr("height", height);
 
     const defs = svg.append("defs");
-
     const addMarker = (id: string, color: string) => {
       defs
         .append("marker")
         .attr("id", id)
         .attr("viewBox", "0 0 10 10")
-        .attr("refX", 26)
+        .attr("refX", 9)
         .attr("refY", 5)
-        .attr("markerWidth", 6)
-        .attr("markerHeight", 6)
+        .attr("markerWidth", 5)
+        .attr("markerHeight", 5)
         .attr("orient", "auto")
         .append("path")
-        .attr("d", "M0,1 L10,5 L0,9 Z")
+        .attr("d", "M0,1.5 L9.5,5 L0,8.5 Z")
         .attr("fill", color);
     };
 
-    addMarker("arrow-default", "#A3A3A3");
-    addMarker("arrow-active", "#111111");
-    addMarker("arrow-affected", "#D97706");
-    addMarker("arrow-breached", "#991B1B");
+    addMarker("arrow-default", "rgba(0, 0, 0, 0.32)");
+    addMarker("arrow-selected", "#0447FF");
+    addMarker("arrow-affected", "#FF4704");
+    addMarker("arrow-breached", "#B91C1C");
 
-    const padLeft = 72;
-    const colW = (width - 144) / 3;
-    const headerGroup = svg.append("g").attr("class", "tier-headers");
-    TIER_LABELS.forEach((label, idx) => {
-      const cx = padLeft + idx * colW;
+    const viewport = svg.append("g").attr("class", "zoom-viewport");
+
+    const zoom = d3
+      .zoom<SVGSVGElement, unknown>()
+      .scaleExtent([0.35, 2.5])
+      .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
+        zoomTransformRef.current = event.transform;
+        viewport.attr("transform", event.transform.toString());
+      });
+
+    zoomBehaviorRef.current = zoom;
+    svg.call(zoom).call(zoom.transform, zoomTransformRef.current);
+
+    // Tier swimlane headers & subtle dividers
+    const headerGroup = viewport.append("g").attr("class", "tier-headers");
+
+    layout.tierHeaders.forEach(({ label, centerX, dividerX }) => {
       headerGroup
         .append("text")
-        .attr("x", cx)
-        .attr("y", 20)
+        .attr("x", centerX)
+        .attr("y", 24)
         .attr("text-anchor", "middle")
-        .attr("fill", "#777777")
+        .attr("fill", "#777169")
         .attr("font-size", "10px")
-        .attr("font-weight", "600")
-        .attr("font-family", "var(--font-geist-mono)")
-        .text(label.toUpperCase());
+        .attr("font-weight", "500")
+        .attr("font-family", "var(--font-sans)")
+        .text(label);
 
-      if (idx < 3) {
+      if (dividerX !== null) {
         headerGroup
           .append("line")
-          .attr("x1", cx + colW / 2)
-          .attr("x2", cx + colW / 2)
-          .attr("y1", 32)
+          .attr("x1", dividerX)
+          .attr("x2", dividerX)
+          .attr("y1", 36)
           .attr("y2", height - 16)
-          .attr("stroke", "#EFEFEF")
+          .attr("stroke", "rgba(0, 0, 0, 0.08)")
           .attr("stroke-dasharray", "3,3");
       }
     });
 
-    const activeHighlightSet = selectedNode
-      ? new Set([selectedNode.id, ...downstreamIds])
-      : simulationOverlay.active
-        ? simulationOverlay.impactedNodes
-        : null;
+    const selectionSet = selectedNode
+      ? new Set([selectedNode.id, ...downstreamIds, ...upstreamIds])
+      : null;
 
-    const edgeLayer = svg.append("g").attr("class", "edges");
+    const activeHighlightSet = selectionSet
+      ? selectionSet
+      : filterActive && highlightedNodeIds
+        ? highlightedNodeIds
+        : simulationOverlay.active
+          ? simulationOverlay.impactedNodes
+          : null;
+
+    const edgeLayer = viewport.append("g").attr("class", "edges");
     edgeLayer
       .selectAll("path")
       .data(edges)
@@ -262,8 +563,11 @@ export function SupplyChainGraph({
         const s = positions.get(e.source);
         const t = positions.get(e.target);
         if (!s || !t) return "";
-        const dx = t.x - s.x;
-        return `M${s.x},${s.y} C${s.x + dx * 0.45},${s.y} ${t.x - dx * 0.45},${t.y} ${t.x},${t.y}`;
+        const sx = s.x + getNodeHalfWidth(s.tier, compactNodes);
+        const tx = t.x - getNodeHalfWidth(t.tier, compactNodes);
+        const dx = Math.max(32, tx - sx);
+        const ctrl = Math.min(dx * 0.48, 120);
+        return `M${sx},${s.y} C${sx + ctrl},${s.y} ${tx - ctrl},${t.y} ${tx},${t.y}`;
       })
       .attr("stroke", (e) => {
         if (
@@ -274,27 +578,33 @@ export function SupplyChainGraph({
             e.source === simulationOverlay.criticalPart ||
             simulationOverlay.breachedOrders.has(e.target))
         ) {
-          return "#991B1B";
+          return "#B91C1C";
+        }
+        if (selectionSet) {
+          if (selectionSet.has(e.source) && selectionSet.has(e.target)) {
+            return "#0447FF";
+          }
+          return "rgba(0, 0, 0, 0.08)";
         }
         if (activeHighlightSet) {
           if (activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)) {
-            return simulationOverlay.active && !selectedNode ? "#D97706" : "#111111";
+            return simulationOverlay.active && !filterActive ? "#FF4704" : "#0447FF";
           }
-          return "#E5E5E5";
+          return "rgba(0, 0, 0, 0.08)";
         }
-        return "#CCCCCC";
+        return "rgba(0, 0, 0, 0.22)";
       })
       .attr("stroke-width", (e) => {
-        if (!activeHighlightSet) return 1.3;
+        if (!activeHighlightSet) return edges.length > 35 ? 1.05 : 1.3;
         return activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)
-          ? 2
-          : 1;
+          ? 2.1
+          : 0.9;
       })
       .attr("opacity", (e) => {
-        if (!activeHighlightSet) return 0.9;
+        if (!activeHighlightSet) return edges.length > 35 ? 0.55 : 0.85;
         return activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)
           ? 1
-          : 0.35;
+          : 0.25;
       })
       .attr("marker-end", (e) => {
         if (
@@ -312,103 +622,143 @@ export function SupplyChainGraph({
           activeHighlightSet.has(e.source) &&
           activeHighlightSet.has(e.target)
         ) {
-          return simulationOverlay.active && !selectedNode
+          return simulationOverlay.active && !selectedNode && !filterActive
             ? "url(#arrow-affected)"
-            : "url(#arrow-active)";
+            : "url(#arrow-selected)";
         }
         return "url(#arrow-default)";
       });
 
-    const nodeLayer = svg.append("g").attr("class", "nodes");
+    const nodeLayer = viewport.append("g").attr("class", "nodes");
     const nodeGroups = nodeLayer
       .selectAll("g")
       .data(Array.from(positions.values()))
       .enter()
       .append("g")
       .attr("transform", (d) => `translate(${d.x},${d.y})`)
+      .attr("role", "button")
+      .attr("tabindex", "0")
+      .attr("aria-pressed", (d) => (selectedNode?.id === d.node.id ? "true" : "false"))
+      .attr(
+        "aria-label",
+        (d) => `${d.node.id} ${d.node.name ?? d.node.label ?? ""}, ${d.tier}`
+      )
       .style("cursor", "pointer")
+      .style("outline", "none")
       .attr("opacity", (d) => {
         if (!activeHighlightSet) return 1;
-        return activeHighlightSet.has(d.node.id) ? 1 : 0.28;
+        return activeHighlightSet.has(d.node.id) ? 1 : 0.24;
       });
 
-    nodeGroups
-      .append("circle")
-      .attr("r", (d) => {
-        const tier = getNodeTier(d.node);
-        return tier === "supplier" ? 21 : tier === "product" ? 20 : 17;
-      })
-      .attr("fill", (d) => {
-        if (selectedNode?.id === d.node.id) return "#111111";
-        if (
-          simulationOverlay.active &&
-          d.node.id === simulationOverlay.disruptedSupplier
-        ) {
-          return "#991B1B";
-        }
-        if (
-          simulationOverlay.active &&
-          (simulationOverlay.breachedOrders.has(d.node.id) ||
-            d.node.id === simulationOverlay.criticalPart)
-        ) {
-          return "#FEF2F2";
-        }
-        if (
-          simulationOverlay.active &&
-          d.node.id !== simulationOverlay.disruptedSupplier &&
-          simulationOverlay.impactedNodes.has(d.node.id)
-        ) {
-          const tier = getNodeTier(d.node);
-          return tier === "product" ? "#451A03" : "#FFFBEB";
-        }
-        const tier = getNodeTier(d.node);
-        if (tier === "supplier") return "#181818";
-        if (tier === "part") return "#F5F5F5";
-        if (tier === "product") return "#222222";
-        return "#FFFFFF";
-      })
-      .attr("stroke", (d) => {
-        if (
-          simulationOverlay.active &&
-          (simulationOverlay.breachedOrders.has(d.node.id) ||
-            d.node.id === simulationOverlay.criticalPart ||
-            d.node.id === simulationOverlay.disruptedSupplier)
-        ) {
-          return "#991B1B";
-        }
-        if (
-          simulationOverlay.active &&
-          simulationOverlay.impactedNodes.has(d.node.id)
-        ) {
-          return "#D97706";
-        }
-        return "#111111";
-      })
-      .attr("stroke-width", (d) => {
-        if (selectedNode?.id === d.node.id) return 2.8;
-        if (
-          simulationOverlay.active &&
-          (d.node.id === simulationOverlay.disruptedSupplier ||
-            d.node.id === simulationOverlay.criticalPart ||
-            simulationOverlay.breachedOrders.has(d.node.id))
-        ) {
-          return 2.4;
-        }
-        if (
-          simulationOverlay.active &&
-          simulationOverlay.impactedNodes.has(d.node.id)
-        ) {
-          return 1.9;
-        }
-        return 1.5;
-      });
+    const getNodeFill = (d: PositionedNode): string => {
+      if (selectedNode?.id === d.node.id) return "#0447FF";
+      if (
+        simulationOverlay.active &&
+        d.node.id === simulationOverlay.disruptedSupplier
+      ) {
+        return "#B91C1C";
+      }
+      if (
+        simulationOverlay.active &&
+        (simulationOverlay.breachedOrders.has(d.node.id) ||
+          d.node.id === simulationOverlay.criticalPart)
+      ) {
+        return "#FEF2F2";
+      }
+      if (
+        simulationOverlay.active &&
+        d.node.id !== simulationOverlay.disruptedSupplier &&
+        simulationOverlay.impactedNodes.has(d.node.id)
+      ) {
+        return d.tier === "product" ? "#C93600" : "#FFF5F0";
+      }
+      if (d.tier === "supplier") return "#000000";
+      if (d.tier === "part") return "#F5F3F1";
+      if (d.tier === "product") return "#44403B";
+      return "#FFFFFF";
+    };
+
+    const getNodeStroke = (d: PositionedNode): string => {
+      if (selectedNode?.id === d.node.id) return "#052F70";
+      if (
+        simulationOverlay.active &&
+        (simulationOverlay.breachedOrders.has(d.node.id) ||
+          d.node.id === simulationOverlay.criticalPart ||
+          d.node.id === simulationOverlay.disruptedSupplier)
+      ) {
+        return "#B91C1C";
+      }
+      if (
+        simulationOverlay.active &&
+        simulationOverlay.impactedNodes.has(d.node.id)
+      ) {
+        return "#FF4704";
+      }
+      if (selectionSet && selectionSet.has(d.node.id)) return "#0447FF";
+      return "rgba(0, 0, 0, 0.25)";
+    };
+
+    const getNodeStrokeWidth = (d: PositionedNode): number => {
+      if (selectedNode?.id === d.node.id) return 2.6;
+      if (
+        simulationOverlay.active &&
+        (d.node.id === simulationOverlay.disruptedSupplier ||
+          d.node.id === simulationOverlay.criticalPart ||
+          simulationOverlay.breachedOrders.has(d.node.id))
+      ) {
+        return 2.2;
+      }
+      if (selectionSet && selectionSet.has(d.node.id)) return 2;
+      return 1.4;
+    };
+
+    // Distinct shape encoding by tier for clarity:
+    // Suppliers: rounded rect; Products: capsule/pill; Parts & Orders: circles
+    nodeGroups.each(function (d) {
+      const g = d3.select(this);
+      const fill = getNodeFill(d);
+      const stroke = getNodeStroke(d);
+      const strokeWidth = getNodeStrokeWidth(d);
+
+      if (d.tier === "supplier") {
+        const w = compactNodes ? 38 : 42;
+        const h = compactNodes ? 30 : 34;
+        g.append("rect")
+          .attr("x", -w / 2)
+          .attr("y", -h / 2)
+          .attr("width", w)
+          .attr("height", h)
+          .attr("rx", 6)
+          .attr("fill", fill)
+          .attr("stroke", stroke)
+          .attr("stroke-width", strokeWidth);
+      } else if (d.tier === "product") {
+        const w = compactNodes ? 40 : 44;
+        const h = compactNodes ? 28 : 32;
+        g.append("rect")
+          .attr("x", -w / 2)
+          .attr("y", -h / 2)
+          .attr("width", w)
+          .attr("height", h)
+          .attr("rx", h / 2)
+          .attr("fill", fill)
+          .attr("stroke", stroke)
+          .attr("stroke-width", strokeWidth);
+      } else {
+        g.append("circle")
+          .attr("r", compactNodes ? 14 : 17)
+          .attr("fill", fill)
+          .attr("stroke", stroke)
+          .attr("stroke-width", strokeWidth);
+      }
+    });
 
     nodeGroups
       .append("text")
       .attr("dy", "0.35em")
       .attr("text-anchor", "middle")
-      .attr("font-family", "var(--font-geist-mono)")
-      .attr("font-size", "9px")
+      .attr("font-family", "var(--font-sans)")
+      .attr("font-size", compactNodes ? "8px" : "9px")
       .attr("font-weight", "600")
       .attr("fill", (d) => {
         if (selectedNode?.id === d.node.id) return "#FFFFFF";
@@ -423,37 +773,27 @@ export function SupplyChainGraph({
           (simulationOverlay.breachedOrders.has(d.node.id) ||
             d.node.id === simulationOverlay.criticalPart)
         ) {
-          return "#991B1B";
+          return "#B91C1C";
         }
-        const tier = getNodeTier(d.node);
         if (
           simulationOverlay.active &&
           d.node.id !== simulationOverlay.disruptedSupplier &&
           simulationOverlay.impactedNodes.has(d.node.id)
         ) {
-          return tier === "product" ? "#FEF3C7" : "#92400E";
+          return d.tier === "product" ? "#FFFFFF" : "#C93600";
         }
-        return tier === "supplier" || tier === "product" ? "#FFFFFF" : "#111111";
+        return d.tier === "supplier" || d.tier === "product" ? "#FFFFFF" : "#000000";
       })
-      .text((d) => {
-        const compact = d.node.id
-          .replace("PART-", "P")
-          .replace("PROD-", "PR")
-          .replace("ORD-", "O");
-        return compact.length > 7 ? `${compact.slice(0, 6)}…` : compact;
-      });
+      .text((d) => formatCompactId(d.node.id));
 
     nodeGroups
       .append("text")
-      .attr("y", (d) => {
-        const tier = getNodeTier(d.node);
-        return tier === "order" ? 4 : 29;
-      })
-      .attr("x", (d) => (getNodeTier(d.node) === "order" ? 24 : 0))
-      .attr("text-anchor", (d) => (getNodeTier(d.node) === "order" ? "start" : "middle"))
-      .attr("font-family", "var(--font-geist-mono)")
-      .attr("font-size", "9px")
-      .attr("fill", "#525252")
+      .attr("y", (d) => (d.tier === "order" ? 3.5 : compactNodes ? 23 : 29))
+      .attr("x", (d) => (d.tier === "order" ? (compactNodes ? 19 : 24) : 0))
+      .attr("text-anchor", (d) => (d.tier === "order" ? "start" : "middle"))
+      .attr("font-family", "var(--font-sans)")
+      .attr("font-size", compactNodes ? "8px" : "9px")
+      .attr("fill", "#44403B")
       .text((d) => d.node.id);
 
     nodeGroups
@@ -481,282 +821,643 @@ export function SupplyChainGraph({
       })
       .on("click", (event: MouseEvent, d) => {
         event.stopPropagation();
-        void handleSelectNode(d.node);
+        handleSelectNodeById(d.node.id);
+      })
+      .on("keydown", (event: KeyboardEvent, d) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          handleSelectNodeById(d.node.id);
+        } else if (event.key === " ") {
+          event.preventDefault();
+        }
+      })
+      .on("keyup", (event: KeyboardEvent, d) => {
+        if (event.key === " ") {
+          event.preventDefault();
+          handleSelectNodeById(d.node.id);
+        }
       });
 
-    svg.on("click", () => {
-      setSelectedNode(null);
-      setDownstreamIds([]);
+    svg.on("click", (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      handleSelectNodeById(null);
     });
+
+    // Auto-fit when graph density/dimensions require scaling or node count changes
+    if (
+      positions.size > 0 &&
+      (layout.virtualWidth > width + 8 || prevAutoFitCountRef.current !== nodes.length)
+    ) {
+      prevAutoFitCountRef.current = nodes.length;
+      const coords = Array.from(positions.values());
+      const minX = Math.min(...coords.map((c) => c.x)) - 44;
+      const maxX = Math.max(...coords.map((c) => c.x)) + 78;
+      const minY = Math.min(...coords.map((c) => c.y)) - 42;
+      const maxY = Math.max(...coords.map((c) => c.y)) + 34;
+      const boundsW = Math.max(1, maxX - minX);
+      const boundsH = Math.max(1, maxY - minY);
+      const scale = Math.min(
+        1.05,
+        Math.max(0.35, 0.92 * Math.min(width / boundsW, height / boundsH))
+      );
+      const tx = width / 2 - scale * ((minX + maxX) / 2);
+      const ty = height / 2 - scale * ((minY + maxY) / 2);
+      const fitTransform = d3.zoomIdentity.translate(tx, ty).scale(scale);
+      zoomTransformRef.current = fitTransform;
+      svg.call(zoom.transform, fitTransform);
+    }
 
     return () => {
       svg.selectAll("*").remove();
     };
-  }, [dimensions, downstreamIds, edges, nodes.length, positions, selectedNode, simulationOverlay]);
+  }, [
+    compactNodes,
+    dimensions,
+    downstreamIds,
+    edges,
+    filterActive,
+    handleSelectNodeById,
+    highlightedNodeIds,
+    layout.tierHeaders,
+    layout.virtualWidth,
+    nodes.length,
+    positions,
+    selectedNode,
+    simulationOverlay,
+    upstreamIds,
+  ]);
 
-  const handleSelectNode = async (node: GraphNode) => {
-    setSelectedNode(node);
-    setLoadingDownstream(true);
-    try {
-      const res = await dashboardApi.getDownstream(node.id);
-      setDownstreamIds(res.downstream ?? []);
-    } catch {
+  const handleZoomIn = () => {
+    const svgEl = svgRef.current;
+    const zoom = zoomBehaviorRef.current;
+    if (!svgEl || !zoom) return;
+    d3.select(svgEl).transition().duration(180).call(zoom.scaleBy, 1.25);
+  };
+
+  const handleZoomOut = () => {
+    const svgEl = svgRef.current;
+    const zoom = zoomBehaviorRef.current;
+    if (!svgEl || !zoom) return;
+    d3.select(svgEl).transition().duration(180).call(zoom.scaleBy, 0.8);
+  };
+
+  const handleResetView = () => {
+    const svgEl = svgRef.current;
+    const zoom = zoomBehaviorRef.current;
+    if (!svgEl || !zoom) return;
+    zoomTransformRef.current = d3.zoomIdentity;
+    d3.select(svgEl).transition().duration(180).call(zoom.transform, d3.zoomIdentity);
+  };
+
+  const handleFitToScreen = () => {
+    const svgEl = svgRef.current;
+    const zoom = zoomBehaviorRef.current;
+    if (!svgEl || !zoom || positions.size === 0) return;
+
+    const coords = Array.from(positions.values());
+    const minX = Math.min(...coords.map((c) => c.x)) - 44;
+    const maxX = Math.max(...coords.map((c) => c.x)) + 74;
+    const minY = Math.min(...coords.map((c) => c.y)) - 36;
+    const maxY = Math.max(...coords.map((c) => c.y)) + 36;
+
+    const boundsW = Math.max(1, maxX - minX);
+    const boundsH = Math.max(1, maxY - minY);
+    const scale = Math.min(
+      1.15,
+      Math.max(0.35, 0.9 * Math.min(dimensions.width / boundsW, dimensions.height / boundsH))
+    );
+    const tx = dimensions.width / 2 - scale * ((minX + maxX) / 2);
+    const ty = dimensions.height / 2 - scale * ((minY + maxY) / 2);
+    const transform = d3.zoomIdentity.translate(tx, ty).scale(scale);
+    zoomTransformRef.current = transform;
+    d3.select(svgEl).transition().duration(180).call(zoom.transform, transform);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!selectedNode) return;
+    const deletedId = selectedNode.id;
+    const cascadeCount = downstreamIds.length;
+    const result = await dispatch(deleteGraphNodeThunk(deletedId));
+    setConfirmDeleteOpen(false);
+    if (deleteGraphNodeThunk.fulfilled.match(result)) {
+      setSelectedId(null);
       setDownstreamIds([]);
-    } finally {
-      setLoadingDownstream(false);
+      setOperationNotice({
+        tone: "neutral",
+        message: `Removed ${deletedId}${
+          cascadeCount > 0 ? ` and ${cascadeCount} downstream node(s)` : ""
+        } from active graph.`,
+        canQuickUndo: true,
+      });
     }
   };
 
-  const handleDeleteSelected = async () => {
-    if (!selectedNode) return;
-    await dispatch(deleteGraphNodeThunk(selectedNode.id));
-    setSelectedNode(null);
-    setDownstreamIds([]);
-  };
-
   const handleUndo = async () => {
-    await dispatch(undoGraphThunk());
-    setSelectedNode(null);
-    setDownstreamIds([]);
+    const result = await dispatch(undoGraphThunk());
+    if (undoGraphThunk.fulfilled.match(result)) {
+      setSelectedId(null);
+      setDownstreamIds([]);
+      setOperationNotice({
+        tone: "feasible",
+        message: "Restored previous graph snapshot.",
+      });
+    }
   };
 
-  const handleReset = async () => {
-    await dispatch(resetGraphThunk());
-    setSelectedNode(null);
-    setDownstreamIds([]);
+  const handleConfirmReset = async () => {
+    const result = await dispatch(resetGraphThunk());
+    setConfirmResetOpen(false);
+    if (resetGraphThunk.fulfilled.match(result)) {
+      setSelectedId(null);
+      setDownstreamIds([]);
+      handleResetView();
+      setOperationNotice({
+        tone: "feasible",
+        message: "Graph restored to baseline state.",
+      });
+    }
+  };
+
+  const renderInspectorBody = (node: GraphNode) => {
+    const tier = getNodeTier(node);
+    const isDisrupted =
+      simulationOverlay.active && node.id === simulationOverlay.disruptedSupplier;
+    const isCritical =
+      simulationOverlay.active &&
+      (node.id === simulationOverlay.criticalPart ||
+        simulationOverlay.breachedOrders.has(node.id));
+    const isDownstreamAffected =
+      simulationOverlay.active &&
+      !isDisrupted &&
+      !isCritical &&
+      simulationOverlay.impactedNodes.has(node.id);
+
+    return (
+      <div className="flex h-full flex-col justify-between gap-4">
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone="dark">{tier}</Badge>
+                {isDisrupted ? <Badge tone="breached">Disrupted</Badge> : null}
+                {isCritical ? <Badge tone="breached">Stockout / Breached</Badge> : null}
+                {isDownstreamAffected ? <Badge tone="critical">Affected</Badge> : null}
+              </div>
+              <h3 className="mt-2 font-mono text-sm font-semibold text-ink">
+                {node.id}
+              </h3>
+              <p className="text-xs text-ink-muted">{node.name ?? node.label}</p>
+            </div>
+            {isXlDesktop ? (
+              <button
+                type="button"
+                onClick={() => handleSelectNodeById(null)}
+                aria-label="Close node inspector"
+                className="rounded p-1 text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5 rounded border border-hairline bg-canvas p-3 text-xs">
+            <p className="text-[11px] font-medium text-ink-muted">
+              Upstream ({upstreamIds.length})
+            </p>
+            {upstreamIds.length === 0 ? (
+              <p className="text-[11px] text-ink-subtle">None</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {upstreamIds.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleSelectNodeById(id)}
+                    className="rounded border border-hairline bg-surface px-2 py-0.5 text-[11px] font-medium text-ink hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {id}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1.5 rounded border border-hairline bg-canvas p-3 text-xs">
+            <p className="text-[11px] font-medium text-ink-muted">
+              Downstream ({loadingDownstream ? "…" : downstreamIds.length})
+            </p>
+            {downstreamError ? (
+              <p className="text-[11px] text-status-danger">{downstreamError}</p>
+            ) : loadingDownstream ? (
+              <p className="text-[11px] text-ink-muted">Loading…</p>
+            ) : downstreamIds.length === 0 ? (
+              <p className="text-[11px] text-ink-subtle">None</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {downstreamIds.map((id) => {
+                  const breached =
+                    simulationOverlay.breachedOrders.has(id) ||
+                    id === simulationOverlay.criticalPart;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleSelectNodeById(id)}
+                      className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        breached
+                          ? "border-status-danger-border bg-status-danger-bg text-status-danger"
+                          : "border-hairline bg-surface text-ink hover:border-accent"
+                      }`}
+                    >
+                      {id}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <dl className="divide-y divide-hairline rounded border border-hairline bg-surface px-3 text-xs">
+            {node.location ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Location</dt>
+                <dd className="font-medium text-ink">{node.location}</dd>
+              </div>
+            ) : null}
+            {typeof node.recovery_lead_time_hours === "number" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Recovery Lead Time</dt>
+                <dd className="font-mono font-medium tabular-nums">
+                  {node.recovery_lead_time_hours}h
+                </dd>
+              </div>
+            ) : null}
+            {typeof node.initial_stock_units === "number" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Initial Stock</dt>
+                <dd className="font-mono font-medium tabular-nums">
+                  {node.initial_stock_units} units
+                </dd>
+              </div>
+            ) : null}
+            {typeof node.hourly_consumption_units === "number" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Hourly Burn</dt>
+                <dd className="font-mono font-medium tabular-nums">
+                  {node.hourly_consumption_units}/hr
+                </dd>
+              </div>
+            ) : null}
+            {typeof node.days_of_supply === "number" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Days of Supply</dt>
+                <dd className="font-mono font-medium tabular-nums">
+                  {node.days_of_supply}d
+                </dd>
+              </div>
+            ) : null}
+            {node.parts_needed ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">BOM Components</dt>
+                <dd className="text-right font-mono text-[11px] font-medium">
+                  {node.parts_needed}
+                </dd>
+              </div>
+            ) : null}
+            {node.customer ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Customer</dt>
+                <dd className="font-medium text-ink">{node.customer}</dd>
+              </div>
+            ) : null}
+            {node.product_id && tier === "order" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Product</dt>
+                <dd className="font-mono font-medium">{node.product_id}</dd>
+              </div>
+            ) : null}
+            {typeof node.quantity === "number" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Order Quantity</dt>
+                <dd className="font-mono font-medium tabular-nums">{node.quantity}</dd>
+              </div>
+            ) : null}
+            {typeof node.delivery_deadline_hours === "number" ? (
+              <div className="flex justify-between gap-3 py-2">
+                <dt className="text-ink-muted">Delivery Deadline</dt>
+                <dd className="font-mono font-medium tabular-nums">
+                  Hour {node.delivery_deadline_hours}
+                </dd>
+              </div>
+            ) : null}
+            {node.note ? (
+              <div className="py-2">
+                <dt className="text-ink-muted">Note</dt>
+                <dd className="mt-0.5 text-ink">{node.note}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </div>
+
+        <div className="border-t border-hairline pt-3">
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={graphLoading || loadingDownstream}
+            onClick={() => setConfirmDeleteOpen(true)}
+            className="w-full"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Cascade Delete {node.id}
+          </Button>
+        </div>
+      </div>
+    );
   };
 
   return (
-    <Card>
-      <CardHeader
-        title="Supply-Chain Dependency Graph (4-Tier DAG)"
-        subtitle="Dynamic NetworkX graph from FastAPI — click any node to trace downstream blast radius or delete"
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {simulationOverlay.active ? (
-              <Badge tone="breached">
-                Impact: {simulationOverlay.affectedParts.size} Parts ·{" "}
-                {simulationOverlay.breachedOrders.size} Breached
-              </Badge>
-            ) : null}
-            <Badge tone="neutral">
-              {nodes.length} Nodes · {edges.length} Edges
-            </Badge>
-            <button
-              type="button"
-              disabled={!canUndo || graphLoading}
-              onClick={() => void handleUndo()}
-              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Undo2 className="h-3 w-3" aria-hidden="true" />
-              Undo
-            </button>
-            <button
-              type="button"
-              disabled={graphLoading}
-              onClick={() => void handleReset()}
-              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-canvas disabled:opacity-40"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Reset
-            </button>
-          </div>
-        }
-      />
-      <CardBody>
-        {nodes.length === 0 ? (
-          <EmptyState
-            icon={<Network className="h-8 w-8" />}
-            title={
-              connectionStatus === "connected"
-                ? "All Graph Nodes Removed (0 Nodes)"
-                : "Supply-Chain Graph Unavailable"
-            }
-            description={
-              connectionStatus === "connected"
-                ? "All nodes have been deleted from the active graph. Click Reset above to restore the baseline network."
-                : "Connect to the FastAPI backend to render the 4-tier NetworkX DAG."
-            }
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+    <>
+      <Card>
+        <CardBody className="space-y-3 p-3.5 sm:p-4">
+          {operationNotice ? (
             <div
-              ref={containerRef}
-              className={`relative overflow-x-auto rounded-sm border border-hairline bg-surface ${
-                selectedNode ? "xl:col-span-8" : "xl:col-span-12"
-              }`}
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-canvas px-3.5 py-2 text-xs text-ink"
             >
-              <svg
-                ref={svgRef}
-                role="img"
-                aria-label="4-tier supply chain dependency graph showing suppliers, BOM parts, finished products, and customer orders"
-                className="block h-auto min-w-[540px] w-full select-none"
-              />
-
-              {tooltip.visible && tooltip.node ? (
-                <div
-                  className="pointer-events-none absolute z-20 max-w-[230px] rounded-sm border border-carbon-800 bg-carbon-950 px-3 py-2 text-[11px] text-white shadow-md"
-                  style={{
-                    left: Math.min(dimensions.width - 240, Math.max(8, tooltip.x + 14)),
-                    top: Math.max(8, tooltip.y - 12),
-                  }}
+              <span>{operationNotice.message}</span>
+              <div className="flex items-center gap-2">
+                {operationNotice.canQuickUndo && canUndo ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={graphLoading}
+                    onClick={() => void handleUndo()}
+                  >
+                    <Undo2 className="h-3 w-3" aria-hidden="true" />
+                    Undo
+                  </Button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setOperationNotice(null)}
+                  aria-label="Dismiss notification"
+                  className="rounded p-1 text-ink-muted hover:bg-subtle hover:text-ink"
                 >
-                  <p className="font-mono font-semibold">{tooltip.node.id}</p>
-                  <p className="mt-0.5 text-[#D4D4D8]">
-                    {tooltip.node.name ?? tooltip.node.label}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[10px] uppercase text-[#A3A3A3]">
-                    Tier: {getNodeTier(tooltip.node)}
-                  </p>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {graphError ? (
+            <ErrorAlert
+              title="Operation Failed"
+              message={graphError}
+            />
+          ) : null}
+
+          {nodes.length === 0 ? (
+            <EmptyState
+              icon={<Network className="h-7 w-7" />}
+              title={
+                connectionStatus === "connected"
+                  ? "0 Nodes Remaining"
+                  : "Graph Unavailable"
+              }
+              action={
+                connectionStatus === "connected" ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={graphLoading}
+                    onClick={() => setConfirmResetOpen(true)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Restore Baseline
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              <div
+                ref={containerRef}
+                className={`relative min-h-[440px] sm:min-h-[580px] overflow-hidden rounded border border-hairline bg-canvas/60 ${
+                  selectedNode && isXlDesktop ? "xl:col-span-8" : "xl:col-span-12"
+                }`}
+              >
+                {/* Floating Left Status Badge */}
+                {simulationOverlay.active ? (
+                  <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5">
+                    <Badge tone="breached">
+                      {simulationOverlay.affectedParts.size} Parts ·{" "}
+                      {simulationOverlay.breachedOrders.size} Breached
+                    </Badge>
+                  </div>
+                ) : null}
+
+                {/* Floating Graph Controls Toolbar (bottom-right avoids Tier 4 header overlap) */}
+                <div
+                  role="toolbar"
+                  aria-label="Graph controls"
+                  className="absolute bottom-3 right-3 z-10 flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface/95 p-1"
+                >
+                  <Tooltip content="Zoom in">
+                    <Button
+                      variant="tertiary"
+                      size="icon"
+                      disabled={nodes.length === 0}
+                      onClick={handleZoomIn}
+                      aria-label="Zoom in"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="Zoom out">
+                    <Button
+                      variant="tertiary"
+                      size="icon"
+                      disabled={nodes.length === 0}
+                      onClick={handleZoomOut}
+                      aria-label="Zoom out"
+                    >
+                      <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="Fit to view">
+                    <Button
+                      variant="tertiary"
+                      size="icon"
+                      disabled={nodes.length === 0}
+                      onClick={handleFitToScreen}
+                      aria-label="Fit to view"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="Reset view">
+                    <Button
+                      variant="tertiary"
+                      size="icon"
+                      disabled={nodes.length === 0}
+                      onClick={handleResetView}
+                      aria-label="Reset view"
+                    >
+                      <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+
+                  <span className="mx-0.5 h-4 w-px bg-hairline" aria-hidden="true" />
+
+                  <Tooltip content="Undo last deletion">
+                    <Button
+                      variant="tertiary"
+                      size="icon"
+                      disabled={!canUndo || graphLoading}
+                      onClick={() => void handleUndo()}
+                      aria-label="Undo"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                  <Tooltip content="Reset graph data">
+                    <Button
+                      variant="tertiary"
+                      size="icon"
+                      disabled={graphLoading}
+                      onClick={() => setConfirmResetOpen(true)}
+                      aria-label="Reset graph"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
                 </div>
+
+                <svg
+                  ref={svgRef}
+                  role="region"
+                  aria-label="Supply chain dependency graph"
+                  className="block h-auto w-full select-none"
+                />
+
+                {tooltip.visible && tooltip.node ? (
+                  <div
+                    className="pointer-events-none absolute z-20 max-w-[230px] rounded border border-carbon-800 bg-carbon-950 px-3 py-2 text-[11px] text-white shadow-md"
+                    style={{
+                      left: Math.min(dimensions.width - 240, Math.max(8, tooltip.x + 14)),
+                      top: Math.max(8, tooltip.y - 12),
+                    }}
+                  >
+                    <p className="font-semibold">{tooltip.node.id}</p>
+                    <p className="mt-0.5 text-[#F5F3F1]">
+                      {tooltip.node.name ?? tooltip.node.label}
+                    </p>
+                    <p className="mt-0.5 text-[10px] uppercase text-[#A59F97]">
+                      {getNodeTier(tooltip.node)}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+
+              {selectedNode && isXlDesktop ? (
+                <aside
+                  aria-label={`Entity inspector for ${selectedNode.id}`}
+                  className="rounded border border-hairline bg-surface p-4 xl:col-span-4"
+                >
+                  {renderInspectorBody(selectedNode)}
+                </aside>
               ) : null}
             </div>
+          )}
 
-            {selectedNode ? (
-              <div className="flex flex-col justify-between rounded-sm border border-hairline bg-canvas p-4 xl:col-span-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <Badge tone="dark">{getNodeTier(selectedNode)}</Badge>
-                      <h3 className="mt-1.5 font-mono text-sm font-bold text-ink">
-                        {selectedNode.id}
-                      </h3>
-                      <p className="text-xs text-ink-muted">
-                        {selectedNode.name ?? selectedNode.label}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedNode(null);
-                        setDownstreamIds([]);
-                      }}
-                      aria-label="Close node inspector"
-                      className="rounded-sm p-1 text-ink-muted hover:bg-surface hover:text-ink"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="rounded-sm border border-hairline bg-surface p-3 text-xs">
-                    <span className="text-[11px] font-medium text-ink-muted">
-                      Downstream Reachable Nodes ({loadingDownstream ? "…" : downstreamIds.length})
-                    </span>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {loadingDownstream ? (
-                        <span className="text-[11px] text-ink-muted">
-                          Computing BFS cascade…
-                        </span>
-                      ) : downstreamIds.length === 0 ? (
-                        <span className="text-[11px] text-ink-muted">
-                          Leaf node (0 downstream dependencies)
-                        </span>
-                      ) : (
-                        downstreamIds.map((id) => (
-                          <Badge
-                            key={id}
-                            tone={
-                              simulationOverlay.breachedOrders.has(id) ||
-                              id === simulationOverlay.criticalPart
-                                ? "breached"
-                                : "neutral"
-                            }
-                          >
-                            {id}
-                          </Badge>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <dl className="space-y-1.5 rounded-sm border border-hairline bg-surface p-3 text-xs">
-                    {typeof selectedNode.recovery_lead_time_hours === "number" ? (
-                      <div className="flex justify-between">
-                        <dt className="text-ink-muted">Recovery Lead Time</dt>
-                        <dd className="font-mono font-medium">
-                          {selectedNode.recovery_lead_time_hours}h
-                        </dd>
-                      </div>
-                    ) : null}
-                    {typeof selectedNode.initial_stock_units === "number" ? (
-                      <div className="flex justify-between">
-                        <dt className="text-ink-muted">Initial Stock</dt>
-                        <dd className="font-mono font-medium">
-                          {selectedNode.initial_stock_units} units
-                        </dd>
-                      </div>
-                    ) : null}
-                    {typeof selectedNode.hourly_consumption_units === "number" ? (
-                      <div className="flex justify-between">
-                        <dt className="text-ink-muted">Hourly Burn</dt>
-                        <dd className="font-mono font-medium">
-                          {selectedNode.hourly_consumption_units}/hr
-                        </dd>
-                      </div>
-                    ) : null}
-                    {typeof selectedNode.delivery_deadline_hours === "number" ? (
-                      <div className="flex justify-between">
-                        <dt className="text-ink-muted">Delivery Deadline</dt>
-                        <dd className="font-mono font-medium">
-                          Hour {selectedNode.delivery_deadline_hours}
-                        </dd>
-                      </div>
-                    ) : null}
-                    {selectedNode.location ? (
-                      <div className="flex justify-between">
-                        <dt className="text-ink-muted">Location</dt>
-                        <dd className="font-medium">{selectedNode.location}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </div>
-
-                <div className="mt-4 border-t border-hairline pt-3">
-                  <button
-                    type="button"
-                    disabled={graphLoading}
-                    onClick={() => void handleDeleteSelected()}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-sm border border-status-breached-border bg-status-breached-bg px-3 py-2 text-xs font-semibold text-status-breached hover:opacity-90 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Cascade Delete {selectedNode.id}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        )}
-
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4 border-t border-hairline pt-2.5 text-[11px] text-ink-muted">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-carbon-900" />
-              Supplier / Product
+              <span className="h-2.5 w-3 rounded-sm bg-ink" />
+              Supplier
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-carbon-950 bg-canvas" />
-              BOM Part
+              <span className="h-2.5 w-2.5 rounded-full border border-hairline-strong bg-rail" />
+              Part
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-carbon-950 bg-surface" />
-              Customer Order
+              <span className="h-2.5 w-3.5 rounded-full bg-ink-deep" />
+              Product
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#991B1B]" />
-              Disrupted Supplier
+              <span className="h-2.5 w-2.5 rounded-full border border-hairline-strong bg-surface" />
+              Order
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-[#D97706] bg-[#FFFBEB]" />
-              Downstream Affected
+              <span className="h-2.5 w-2.5 rounded-full bg-signal-blue" />
+              Selected
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-status-breached bg-status-breached-bg" />
-              Critical Stockout / Breached Order
+              <span className="h-2.5 w-2.5 rounded-full border border-signal-orange bg-status-warning-bg" />
+              Affected
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full border border-status-danger bg-status-danger-bg" />
+              Breached
             </span>
           </div>
-          <span>Click any node to inspect downstream dependencies or cascade delete</span>
-        </div>
-      </CardBody>
-    </Card>
+        </CardBody>
+      </Card>
+
+      {selectedNode && !isXlDesktop ? (
+        <Drawer
+          open={Boolean(selectedNode)}
+          onClose={() => handleSelectNodeById(null)}
+          title={`${selectedNode.id} — ${selectedNode.name ?? selectedNode.label ?? ""}`}
+          subtitle={`Tier: ${getNodeTier(selectedNode)}`}
+        >
+          {renderInspectorBody(selectedNode)}
+        </Drawer>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => void handleConfirmDelete()}
+        destructive
+        loading={graphLoading}
+        title={`Cascade Delete ${selectedNode?.id ?? ""}?`}
+        description="Removes this entity and all downstream dependencies."
+        confirmLabel="Confirm Cascade Delete"
+      >
+        {selectedNode ? (
+          <div className="space-y-2.5">
+            <p className="text-xs text-ink-secondary">
+              Entity:{" "}
+              <span className="font-semibold text-ink">
+                {selectedNode.id}
+              </span>{" "}
+              ({selectedNode.name ?? selectedNode.label})
+            </p>
+            <div className="rounded border border-status-danger-border bg-status-danger-bg p-3 text-status-danger">
+              <p className="font-semibold">
+                {downstreamIds.length === 0
+                  ? "0 downstream entities affected."
+                  : `${downstreamIds.length} downstream entities will also be deleted:`}
+              </p>
+              {downstreamIds.length > 0 ? (
+                <p className="mt-1 text-[11px] leading-relaxed">
+                  {downstreamIds.join(", ")}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onClose={() => setConfirmResetOpen(false)}
+        onConfirm={() => void handleConfirmReset()}
+        loading={graphLoading}
+        title="Reset Graph?"
+        description="Restores the baseline supply network and clears undo history."
+        confirmLabel="Reset Graph"
+      />
+    </>
   );
 }

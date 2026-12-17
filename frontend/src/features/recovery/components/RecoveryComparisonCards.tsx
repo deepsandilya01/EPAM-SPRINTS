@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   AlertTriangle,
   Award,
@@ -11,8 +12,11 @@ import {
 } from "lucide-react";
 
 import { Badge, type BadgeTone } from "@/shared/components/Badge";
+import { buttonClasses } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import { EmptyState } from "@/shared/components/EmptyState";
+import { MetricStrip } from "@/shared/components/MetricStrip";
+import { StatusIndicator } from "@/shared/components/StatusIndicator";
 import type {
   RankedRecoveryOption,
   RecoveryPlanResponse,
@@ -26,7 +30,7 @@ interface RecoveryComparisonCardsProps {
   options: RankedRecoveryOption[];
   selectedOptionId: string | null;
   stockoutHour: number | null;
-  onRunDefault?: () => void;
+  hasSimulation: boolean;
 }
 
 function formatCurrency(amount: number | null | undefined): string {
@@ -53,7 +57,7 @@ export function RecoveryComparisonCards({
   options,
   selectedOptionId,
   stockoutHour,
-  onRunDefault,
+  hasSimulation,
 }: RecoveryComparisonCardsProps) {
   if (status === "IDLE") {
     return (
@@ -86,18 +90,22 @@ export function RecoveryComparisonCards({
 
   if (status === "INSUFFICIENT_DATA") {
     return (
-      <Card>
-        <CardBody>
-          <EmptyState
-            icon={<AlertTriangle className="h-8 w-8 text-ink-muted" aria-hidden="true" />}
-            title="Insufficient data for optimization"
-            description={
-              result?.message ??
-              "Affected customer orders and alternate supplier options are required before generating a recovery plan."
-            }
-          />
-        </CardBody>
-      </Card>
+      <EmptyState
+        icon={
+          <AlertTriangle className="h-6 w-6 text-status-warning" aria-hidden="true" />
+        }
+        title="Insufficient data"
+        action={
+          !hasSimulation ? (
+            <Link
+              href="/simulation"
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
+            >
+              Run Simulation
+            </Link>
+          ) : undefined
+        }
+      />
     );
   }
 
@@ -105,49 +113,39 @@ export function RecoveryComparisonCards({
     return (
       <Card>
         <CardHeader
-          title="No Feasible Recovery Option Found"
-          subtitle="Hard material, capacity, or order-deadline constraints could not be satisfied."
-          action={<Badge tone="breached">NO FEASIBLE SOLUTION</Badge>}
+          title="No Feasible Plan"
+          action={<Badge tone="breached">Infeasible</Badge>}
         />
         <CardBody className="space-y-4">
-          <div className="flex items-start gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">Optimization terminated without a valid plan</p>
-              <p className="mt-1 leading-relaxed">
-                {result?.message ??
-                  "No candidate satisfied stockout and deadline constraints. Infeasible options are never fabricated."}
-              </p>
-            </div>
+          <div className="flex items-center gap-2.5 rounded border border-status-breached-border bg-status-breached-bg px-3.5 py-2.5 text-xs text-status-breached">
+            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="font-medium">
+              {result?.message ?? "No candidate met deadline and capacity constraints."}
+            </span>
           </div>
 
           {result?.rejected_candidates && result.rejected_candidates.length > 0 ? (
-            <div className="space-y-2">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                Rejected Candidates ({result.rejected_candidates.length})
-              </p>
-              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                {result.rejected_candidates.map((cand, idx) => (
-                  <div
-                    key={`${cand.supplier_id}-${cand.transport_mode}-${idx}`}
-                    className="rounded-sm border border-hairline bg-canvas/60 p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-ink">
-                        {cand.supplier_id} · {cand.transport_mode}
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {cand.reason_codes.map((code) => (
-                          <Badge key={code} tone="breached">
-                            {code}
-                          </Badge>
-                        ))}
-                      </div>
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {result.rejected_candidates.map((cand, idx) => (
+                <div
+                  key={`${cand.supplier_id}-${cand.transport_mode}-${idx}`}
+                  className="rounded border border-hairline bg-canvas/60 p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-ink tabular-nums">
+                      {cand.supplier_id} · {cand.transport_mode}
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {cand.reason_codes.map((code) => (
+                        <Badge key={code} tone="breached">
+                          {code}
+                        </Badge>
+                      ))}
                     </div>
-                    <p className="mt-1.5 text-ink-muted">{cand.message}</p>
                   </div>
-                ))}
-              </div>
+                  <p className="mt-1 text-ink-muted">{cand.message}</p>
+                </div>
+              ))}
             </div>
           ) : null}
         </CardBody>
@@ -177,103 +175,121 @@ export function RecoveryComparisonCards({
       ? effectiveStockout - activeOption.expected_arrival_hour
       : null;
 
+  const isRecommended =
+    activeOption.recommended ||
+    activeOption.option_id === result?.recommended_option_id ||
+    activeOption.rank === 1;
+
+  const maxCost = Math.max(...options.map((opt) => opt.total_cost), 1);
+  const maxArrival = Math.max(...options.map((opt) => opt.expected_arrival_hour), 1);
+
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <Card className="border-carbon-950/30">
-        <CardBody className="p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-ink-muted">
-              {activeOption.recommended ||
-              activeOption.option_id === result?.recommended_option_id ||
-              activeOption.rank === 1
-                ? "Recommended (#1)"
-                : `Selected Option (#${activeOption.rank})`}
-            </span>
-            <Badge tone={getOptionBadgeTone(activeOption)}>
-              {activeOption.status}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-ink">
+            {isRecommended
+              ? `Recommended (#1 · ${activeOption.supplier_id})`
+              : `Option #${activeOption.rank} · ${activeOption.supplier_id}`}
+          </span>
+          <Badge tone={getOptionBadgeTone(activeOption)}>{activeOption.status}</Badge>
+          {activeOption.levers.map((lever) => (
+            <Badge key={lever} tone="neutral">
+              {lever.replace(/_/g, " ")}
             </Badge>
-          </div>
-          <p className="mt-2 font-mono text-base font-semibold text-ink">
-            {activeOption.supplier_id} · {activeOption.transport_mode}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1">
-            {activeOption.levers.map((lever) => (
-              <Badge key={lever} tone="neutral">
-                {lever.replace(/_/g, " ")}
-              </Badge>
-            ))}
-          </div>
-        </CardBody>
-      </Card>
+          ))}
+        </div>
+        <StatusIndicator
+          tone="feasible"
+          label={`${result?.total_feasible_options ?? options.length} feasible`}
+        />
+      </div>
 
-      <Card>
-        <CardBody className="p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-ink-muted">
-              Cost Comparison
-            </span>
-            <DollarSign className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-base font-semibold text-ink">
-            {formatCurrency(activeOption.total_cost)}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Lowest option:{" "}
-            <span className="font-mono font-medium text-ink">
-              {formatCurrency(lowestCostOption.total_cost)}
-            </span>{" "}
-            ({lowestCostOption.option_id})
-          </p>
-        </CardBody>
-      </Card>
+      <MetricStrip
+        items={[
+          {
+            label: "Sourcing",
+            value: `${activeOption.supplier_id} · ${activeOption.transport_mode}`,
+            icon: <Award className="h-3.5 w-3.5" aria-hidden="true" />,
+          },
+          {
+            label: "Cost",
+            value: formatCurrency(activeOption.total_cost),
+            detail: `Lowest: ${formatCurrency(lowestCostOption.total_cost)}`,
+            icon: <DollarSign className="h-3.5 w-3.5" aria-hidden="true" />,
+          },
+          {
+            label: "Arrival",
+            value: `${formatNumber(activeOption.expected_arrival_hour)}h`,
+            detail:
+              bufferHours !== null
+                ? `${formatNumber(bufferHours)}h margin`
+                : `Fastest: ${formatNumber(fastestOption.expected_arrival_hour)}h`,
+            icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
+          },
+          {
+            label: "Fulfillment",
+            value: `${Math.round(activeOption.fulfillment_rate * 100)}%`,
+            detail: `${activeOption.units_fulfilled} / ${activeOption.units_requested} units`,
+            icon: <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />,
+          },
+        ]}
+      />
 
-      <Card>
-        <CardBody className="p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-ink-muted">
-              Delivery Timing & Buffer
-            </span>
-            <Clock className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-base font-semibold text-ink">
-            {formatNumber(activeOption.expected_arrival_hour)}h arrival
-          </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            {bufferHours !== null
-              ? `${formatNumber(bufferHours)}h before ${formatNumber(effectiveStockout)}h stockout`
-              : `Fastest: ${fastestOption.option_id} (${formatNumber(fastestOption.expected_arrival_hour)}h)`}
-          </p>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardBody className="p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-ink-muted">
-              Order & Unit Coverage
-            </span>
-            {activeOption.at_risk_order_ids.length === 0 ? (
-              <PackageCheck className="h-3.5 w-3.5 text-status-feasible" aria-hidden="true" />
-            ) : (
-              <Award className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-            )}
-          </div>
-          <p className="mt-2 font-mono text-base font-semibold text-ink">
-            {activeOption.units_fulfilled} / {activeOption.units_requested} units (
-            {Math.round(activeOption.fulfillment_rate * 100)}%)
-          </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Fulfilled:{" "}
-            <span className="font-mono font-medium text-ink">
-              {activeOption.fulfilled_order_ids.length}
-            </span>{" "}
-            · At Risk:{" "}
-            <span className="font-mono font-medium text-ink">
-              {activeOption.at_risk_order_ids.length}
-            </span>
-          </p>
-        </CardBody>
-      </Card>
+      {options.length > 1 ? (
+        <Card>
+          <CardHeader title="Cost & Arrival Comparison" />
+          <CardBody className="space-y-3">
+            {options.map((opt) => {
+              const isSelected = opt.option_id === activeOption.option_id;
+              const costWidth = Math.max(6, Math.round((opt.total_cost / maxCost) * 100));
+              const arrivalWidth = Math.max(
+                6,
+                Math.round((opt.expected_arrival_hour / maxArrival) * 100)
+              );
+              return (
+                <div
+                  key={opt.option_id}
+                  className={`rounded border px-3.5 py-2.5 text-xs ${
+                    isSelected
+                      ? "border-accent-border bg-accent-soft/60"
+                      : "border-hairline bg-canvas/50"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                    <span className="font-medium text-ink">
+                      #{opt.rank} {opt.supplier_id} · {opt.transport_mode}
+                    </span>
+                    <span className="text-ink-muted">
+                      {formatCurrency(opt.total_cost)} · {formatNumber(opt.expected_arrival_hour)}h
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-12 shrink-0 text-[11px] text-ink-muted">Cost</span>
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full bg-ink"
+                          style={{ width: `${costWidth}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-12 shrink-0 text-[11px] text-ink-muted">Arrival</span>
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full bg-signal-blue"
+                          style={{ width: `${arrivalWidth}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </CardBody>
+        </Card>
+      ) : null}
     </div>
   );
 }
