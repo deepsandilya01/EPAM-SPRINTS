@@ -4,62 +4,215 @@
 
 @layer base {
   :root {
-    --font-geist-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    /* Single-font Inter policy with suitable offline system fallbacks */
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-serif: var(--font-sans);
+    --font-mono: var(--font-sans);
+    --font-geist-sans: var(--font-sans);
+    --font-geist-mono: var(--font-sans);
+
+    /* Surface & Canvas tokens (ElevenLabs-inspired monochromatic palette) */
+    --color-canvas: #FDFCFC;
+    --color-surface: #FFFFFF;
+    --color-rail: #F5F3F1;
+    --color-subtle: #F5F3F1;
+    --color-subtle-hover: #EAE7E3;
+
+    /* Ink & Text tokens */
+    --color-ink: #000000;
+    --color-ink-secondary: #777169;
+    --color-ink-muted: #777169;
+    --color-ink-subtle: #A59F97;
+    --color-deep-neutral: #44403B;
+
+    /* Border & Separator tokens */
+    --color-hairline: rgba(0, 0, 0, 0.08);
+    --color-border-strong: rgba(0, 0, 0, 0.16);
+
+    /* Primary Monochrome Action */
+    --color-accent: #000000;
+    --color-accent-hover: #2A2825;
+    --color-accent-active: #44403B;
+    --color-accent-soft: #F5F3F1;
+    --color-accent-border: rgba(0, 0, 0, 0.14);
+
+    /* Deep Neutral Compatibility Scale */
+    --color-carbon-950: #000000;
+    --color-carbon-900: #1C1B19;
+    --color-carbon-800: #44403B;
+
+    /* Restrained Signal Accent References */
+    --color-signal-orange: #FF4704;
+    --color-signal-blue: #0447FF;
+    --color-deep-blue: #052F70;
+
+    /* Semantic Status tokens (accessible contrast for operational telemetry) */
+    --color-feasible: #15803D;
+    --color-feasible-bg: #F0FDF4;
+    --color-feasible-border: #BBF7D0;
+
+    --color-warning: #FF4704;
+    --color-warning-ink: #C93600;
+    --color-warning-bg: #FFF5F0;
+    --color-warning-border: #FFD4C2;
+
+    --color-danger: #DC2626;
+    --color-danger-ink: #B91C1C;
+    --color-danger-bg: #FEF2F2;
+    --color-danger-border: #FECACA;
+
+    --color-info: #0447FF;
+    --color-info-ink: #052F70;
+    --color-info-bg: #F0F4FF;
+    --color-info-border: #C4D4FF;
+
+    /* Focus ring */
+    --ring-focus: #000000;
   }
 
   * {
     box-sizing: border-box;
-    border-color: #e5e5e5;
+    border-color: var(--color-hairline);
   }
 
   html,
   body {
     margin: 0;
     padding: 0;
-    background-color: #f5f5f5;
-    color: #171717;
-    font-family: var(--font-geist-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--ring-focus);
+    outline-offset: 2px;
+  }
 }
 
-/* Custom restrained range slider for Hour 0-72 Scrubber */
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-editorial {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+  }
+}
+
+/* Native <dialog> modal scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.36);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Brand-consistent accessible range slider for Hour Timeline Scrubber (Modern Web Guidance) */
 input[type="range"].reflow-slider {
+  --slider-track-size: 0.375rem;
+  --slider-thumb-size: 1.125rem;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 4px;
+  --slider-track-color: rgba(0, 0, 0, 0.14);
+  --slider-fill-color: var(--color-accent);
+  --slider-thumb-color: var(--color-accent);
+  --slider-direction: to right;
+  --attr-min: 0;
+  --attr-max: 72;
+  --control-value: 0;
+  --slider-progress: calc(
+    progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+  );
+
   -webkit-appearance: none;
   appearance: none;
-  width: 100%;
-  height: 6px;
-  background: #e5e5e5;
-  border-radius: 3px;
-  outline: none;
+  inline-size: 100%;
+  block-size: 2.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type="range"].reflow-slider {
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+      max(1, (var(--attr-max) - var(--attr-min))) * 100%
+    );
+  }
+}
+
+input[type="range"].reflow-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
 }
 
 input[type="range"].reflow-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 2px;
-  background: #111111;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc(
+    (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+  );
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 1px 2px rgba(41, 40, 36, 0.25);
   cursor: pointer;
 }
 
+input[type="range"].reflow-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].reflow-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
 input[type="range"].reflow-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 2px;
-  background: #111111;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 1px 2px rgba(41, 40, 36, 0.25);
   cursor: pointer;
 }
 
 input[type="range"].reflow-slider:focus-visible {
-  outline: 2px solid #111111;
-  outline-offset: 4px;
+  outline: 2px solid var(--ring-focus);
+  outline-offset: 2px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,9 +1,20 @@
 "use client";
 
-import { Eye, History, RefreshCw, X } from "lucide-react";
+import { Eye, FileClock, RefreshCw } from "lucide-react";
 
-import { Badge, type BadgeTone } from "@/shared/components/Badge";
+import { Badge } from "@/shared/components/Badge";
+import { Button } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from "@/shared/components/DataTable";
+import { Dialog } from "@/shared/components/Dialog";
 import { EmptyState } from "@/shared/components/EmptyState";
 import type {
   ImportErrorsResponse,
@@ -11,194 +22,223 @@ import type {
   ImportJobStatus,
 } from "@/shared/types/importing";
 
+function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 interface ImportHistoryTableProps {
-  history: ImportHistoryItem[];
+  items: ImportHistoryItem[];
   loading: boolean;
-  inspectedErrors: ImportErrorsResponse | null;
-  errorsLoading: boolean;
   onRefresh: () => void;
   onInspectErrors: (importId: string) => void;
+  inspectedErrors: ImportErrorsResponse | null;
+  errorsLoading: boolean;
   onCloseErrors: () => void;
 }
 
-function statusTone(status: ImportJobStatus): BadgeTone {
-  if (status === "COMMITTED") return "feasible";
-  if (status === "VALIDATED") return "dark";
-  if (status === "VALIDATION_FAILED" || status === "FAILED" || status === "ROLLED_BACK") {
-    return "breached";
-  }
-  return "neutral";
-}
-
-function formatTimestamp(iso: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
-}
+const STATUS_DISPLAY: Record<
+  ImportJobStatus,
+  { label: string; tone: "feasible" | "critical" | "breached" | "neutral" | "info" }
+> = {
+  COMMITTED: { label: "Committed", tone: "feasible" },
+  VALIDATED: { label: "Validated", tone: "info" },
+  STAGED: { label: "Staged", tone: "neutral" },
+  VALIDATION_FAILED: { label: "Validation Failed", tone: "breached" },
+  ROLLED_BACK: { label: "Rolled Back", tone: "critical" },
+  FAILED: { label: "Failed", tone: "breached" },
+};
 
 export function ImportHistoryTable({
-  history,
+  items,
   loading,
-  inspectedErrors,
-  errorsLoading,
   onRefresh,
   onInspectErrors,
+  inspectedErrors,
+  errorsLoading,
   onCloseErrors,
 }: ImportHistoryTableProps) {
   return (
-    <Card>
-      <CardHeader
-        title="Step 4 · Import Audit History"
-        subtitle="Execution log from GET /api/v1/import/history (mode, status, row counts, and graph sync)"
-        action={
-          <button
-            type="button"
-            disabled={loading}
-            onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-canvas disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Refresh
-          </button>
-        }
-      />
-      <CardBody className="space-y-4">
-        {history.length === 0 ? (
-          <EmptyState
-            icon={<History className="h-8 w-8" />}
-            title="No Import History Yet"
-            description="Uploaded and committed CSV/XLSX imports in this session will appear here with row metrics and error details."
-          />
-        ) : (
-          <div className="overflow-x-auto rounded-sm border border-hairline">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-hairline bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  <th className="px-3.5 py-2.5">Import ID</th>
-                  <th className="px-3.5 py-2.5">File</th>
-                  <th className="px-3.5 py-2.5">Mode</th>
-                  <th className="px-3.5 py-2.5">Status</th>
-                  <th className="px-3.5 py-2.5">Changes (+ / ~ / -)</th>
-                  <th className="px-3.5 py-2.5">Issues</th>
-                  <th className="px-3.5 py-2.5">Graph</th>
-                  <th className="px-3.5 py-2.5">Executed At</th>
-                  <th className="px-3.5 py-2.5">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline bg-surface">
-                {history.map((item) => (
-                  <tr key={item.import_id} className="hover:bg-canvas/60">
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-ink">
-                      {item.import_id}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-ink">
-                      <span className="font-medium">{item.filename}</span>
-                      <span className="ml-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                        ({item.file_type})
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono">
-                      {item.mode ?? "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5">
-                      <Badge tone={statusTone(item.status)}>{item.status}</Badge>
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono">
-                      +{item.rows_inserted} / ~{item.rows_updated} / -{item.rows_deleted}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono">
-                      <span className={item.blocking_error_count > 0 ? "text-status-breached" : ""}>
-                        {item.blocking_error_count} err
-                      </span>
-                      {" · "}
-                      <span className={item.warning_count > 0 ? "text-status-critical" : ""}>
-                        {item.warning_count} warn
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5">
-                      {item.graph_refreshed ? (
-                        <Badge tone="feasible">Refreshed</Badge>
-                      ) : (
-                        <Badge tone="neutral">Unchanged</Badge>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 text-[11px] text-ink-muted">
-                      {formatTimestamp(item.executed_at ?? item.uploaded_at)}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5">
-                      <button
-                        type="button"
-                        disabled={errorsLoading}
-                        onClick={() => onInspectErrors(item.import_id)}
-                        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-canvas"
-                      >
-                        <Eye className="h-3 w-3" aria-hidden="true" />
-                        Inspect
-                      </button>
-                    </td>
+    <>
+      <Card>
+        <CardHeader
+          title="Import History"
+          action={
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={loading}
+              onClick={onRefresh}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              Refresh
+            </Button>
+          }
+        />
+        <CardBody>
+          {items.length === 0 ? (
+            <EmptyState
+              icon={<FileClock className="h-5 w-5" />}
+              title="No import history recorded"
+            />
+          ) : (
+            <TableContainer label="Import history">
+              <Table>
+                <TableHead>
+                  <tr>
+                    <TableHeaderCell>File</TableHeaderCell>
+                    <TableHeaderCell>Mode</TableHeaderCell>
+                    <TableHeaderCell>Status</TableHeaderCell>
+                    <TableHeaderCell align="right">Rows</TableHeaderCell>
+                    <TableHeaderCell align="right">Changes</TableHeaderCell>
+                    <TableHeaderCell align="right">Issues</TableHeaderCell>
+                    <TableHeaderCell>Timestamp</TableHeaderCell>
+                    <TableHeaderCell align="right">Details</TableHeaderCell>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </TableHead>
+                <TableBody>
+                  {items.map((item) => {
+                    const statusMeta = STATUS_DISPLAY[item.status] ?? {
+                      label: item.status,
+                      tone: "neutral" as const,
+                    };
+                    const totalChanges =
+                      item.rows_inserted + item.rows_updated + item.rows_deleted;
+                    const issueCount = item.blocking_error_count + item.warning_count;
 
-        {inspectedErrors ? (
-          <div className="rounded-sm border border-hairline bg-canvas p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="font-mono text-xs font-semibold text-ink">
-                  Validation Report · {inspectedErrors.import_id} ({inspectedErrors.status})
-                </p>
-                <p className="text-[11px] text-ink-muted">
-                  {inspectedErrors.blocking_error_count} blocking errors ·{" "}
-                  {inspectedErrors.warning_count} warnings
-                </p>
+                    return (
+                      <TableRow key={item.import_id}>
+                        <TableCell className="font-medium">{item.filename}</TableCell>
+                        <TableCell className="text-ink-secondary">
+                          {item.mode ?? "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                        </TableCell>
+                        <TableCell numeric>
+                          {item.valid_rows}/{item.total_rows}
+                        </TableCell>
+                        <TableCell numeric>
+                          {totalChanges > 0
+                            ? `+${item.rows_inserted} · ~${item.rows_updated} · -${item.rows_deleted}`
+                            : "—"}
+                        </TableCell>
+                        <TableCell numeric>
+                          {issueCount > 0 ? (
+                            <span
+                              className={
+                                item.blocking_error_count > 0
+                                  ? "text-status-critical font-semibold"
+                                  : "text-status-critical font-semibold"
+                              }
+                            >
+                              {item.blocking_error_count}E · {item.warning_count}W
+                            </span>
+                          ) : (
+                            "0"
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-ink-secondary tabular-nums">
+                          {formatTimestamp(item.executed_at ?? item.uploaded_at)}
+                        </TableCell>
+                        <TableCell numeric>
+                          {issueCount > 0 ? (
+                            <Button
+                              type="button"
+                              variant="tertiary"
+                              size="sm"
+                              disabled={errorsLoading}
+                              onClick={() => onInspectErrors(item.import_id)}
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              Issues
+                            </Button>
+                          ) : (
+                            <span className="text-ink-muted">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardBody>
+      </Card>
+
+      <Dialog
+        open={Boolean(inspectedErrors)}
+        onClose={onCloseErrors}
+        title="Import Validation Issues"
+        className="max-w-3xl"
+        footer={
+          <Button type="button" variant="secondary" size="sm" onClick={onCloseErrors}>
+            Close
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          {inspectedErrors ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="breached">
+                  {inspectedErrors.blocking_error_count} Errors
+                </Badge>
+                <Badge tone="critical">{inspectedErrors.warning_count} Warnings</Badge>
               </div>
-              <button
-                type="button"
-                onClick={onCloseErrors}
-                aria-label="Close validation report"
-                className="rounded-sm p-1 text-ink-muted hover:bg-surface hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            {inspectedErrors.errors.length === 0 && inspectedErrors.warnings.length === 0 ? (
-              <p className="text-xs text-status-feasible">
-                Zero validation errors or warnings recorded for this import.
-              </p>
-            ) : (
-              <ul className="space-y-1.5 text-xs">
-                {inspectedErrors.errors.map((err, idx) => (
-                  <li
-                    key={`err-${idx}`}
-                    className="rounded-sm border border-status-breached-border bg-status-breached-bg px-3 py-2 text-status-breached"
-                  >
-                    <span className="font-mono font-semibold">[{err.code}]</span>{" "}
-                    {err.sheet_name}
-                    {err.row_number ? ` row ${err.row_number}` : ""}: {err.message}
-                  </li>
-                ))}
-                {inspectedErrors.warnings.map((warn, idx) => (
-                  <li
-                    key={`warn-${idx}`}
-                    className="rounded-sm border border-status-critical-border bg-status-critical-bg px-3 py-2 text-status-critical"
-                  >
-                    <span className="font-mono font-semibold">[{warn.code}]</span>{" "}
-                    {warn.sheet_name}
-                    {warn.row_number ? ` row ${warn.row_number}` : ""}: {warn.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ) : null}
-      </CardBody>
-    </Card>
+              <TableContainer label="Historical import issues">
+                <Table>
+                  <TableHead>
+                    <tr>
+                      <TableHeaderCell>Severity</TableHeaderCell>
+                      <TableHeaderCell>Sheet</TableHeaderCell>
+                      <TableHeaderCell align="right">Row</TableHeaderCell>
+                      <TableHeaderCell>Field</TableHeaderCell>
+                      <TableHeaderCell>Message</TableHeaderCell>
+                    </tr>
+                  </TableHead>
+                  <TableBody>
+                    {[...inspectedErrors.errors, ...inspectedErrors.warnings].map(
+                      (issue, idx) => (
+                        <TableRow key={`${issue.code}-${idx}`}>
+                          <TableCell>
+                            <Badge
+                              tone={
+                                issue.severity === "BLOCKING" ? "breached" : "critical"
+                              }
+                            >
+                              {issue.severity === "BLOCKING" ? "Error" : "Warning"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>{issue.sheet_name}</TableCell>
+                          <TableCell numeric>{issue.row_number ?? "—"}</TableCell>
+                          <TableCell mono>{issue.field ?? "—"}</TableCell>
+                          <TableCell className="text-ink-secondary">
+                            {issue.message}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
+          ) : null}
+        </div>
+      </Dialog>
+    </>
   );
 }

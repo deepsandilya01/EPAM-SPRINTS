@@ -1,0 +1,31 @@
+order_id,product_id,customer,quantity,delivery_deadline_hours
+ORD-01,PROD-01,Siemens Energy,27,8.0
+ORD-02,PROD-02,Hyundai Mobis,34,9.0
+ORD-03,PROD-03,Rivian Fleet Ops,41,10.0
+ORD-04,PROD-04,ZF Friedrichshafen,48,11.0
+ORD-05,PROD-05,Tata EV Mobility,55,12.0
+ORD-06,PROD-06,Nidec Industrial,62,7.0
+ORD-07,PROD-01,Denso Systems,24,8.0
+ORD-08,PROD-02,Continental Drive,31,9.0
+ORD-09,PROD-03,Magna Steyr,38,10.0
+ORD-10,PROD-04,Bosch Powertrain,45,11.0
+ORD-11,PROD-05,ABB Robotics,52,31.0
+ORD-12,PROD-06,Apex Motors,59,16.0
+ORD-13,PROD-01,Siemens Energy,21,19.0
+ORD-14,PROD-02,Hyundai Mobis,28,22.0
+ORD-15,PROD-03,Rivian Fleet Ops,35,25.0
+ORD-16,PROD-04,ZF Friedrichshafen,42,28.0
+ORD-17,PROD-05,Tata EV Mobility,49,31.0
+ORD-18,PROD-06,Nidec Industrial,56,16.0
+ORD-19,PROD-01,Denso Systems,63,19.0
+ORD-20,PROD-02,Continental Drive,25,22.0
+ORD-21,PROD-03,Magna Steyr,32,57.0
+ORD-22,PROD-04,Bosch Powertrain,39,62.0
+ORD-23,PROD-05,ABB Robotics,46,39.0
+ORD-24,PROD-06,Apex Motors,53,44.0
+ORD-25,PROD-01,Siemens Energy,60,49.0
+ORD-26,PROD-02,Hyundai Mobis,22,54.0
+ORD-27,PROD-03,Rivian Fleet Ops,29,59.0
+ORD-28,PROD-04,ZF Friedrichshafen,36,36.0
+ORD-29,PROD-05,Tata EV Mobility,43,41.0
+ORD-30,PROD-06,Nidec Industrial,50,46.0

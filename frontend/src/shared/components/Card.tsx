@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { HelpTip } from "@/shared/components/Tooltip";
 import { cn } from "@/shared/utils/format";
 
 interface CardProps {
@@ -11,7 +12,7 @@ export function Card({ children, className }: CardProps) {
   return (
     <section
       className={cn(
-        "min-w-0 rounded-md border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]",
+        "min-w-0 rounded-md border border-hairline bg-surface",
         className
       )}
     >
@@ -22,22 +23,22 @@ export function Card({ children, className }: CardProps) {
 
 interface CardHeaderProps {
   title: string;
-  subtitle?: string;
+  helpText?: string;
   action?: ReactNode;
   className?: string;
 }
 
-export function CardHeader({ title, subtitle, action, className }: CardHeaderProps) {
+export function CardHeader({ title, helpText, action, className }: CardHeaderProps) {
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3.5",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3",
         className
       )}
     >
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold tracking-tight text-ink">{title}</h2>
-        {subtitle ? <p className="mt-0.5 text-xs text-ink-muted">{subtitle}</p> : null}
+      <div className="min-w-0 flex items-center gap-1.5">
+        <h2 className="text-sm font-medium tracking-[-0.015em] text-ink">{title}</h2>
+        {helpText ? <HelpTip content={helpText} label={`${title} info`} /> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
@@ -48,3 +49,15 @@ export function CardBody({ children, className }: CardProps) {
   return <div className={cn("min-w-0 p-5", className)}>{children}</div>;
 }
 
+export function CardFooter({ children, className }: CardProps) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-3 border-t border-hairline bg-subtle/40 px-5 py-3",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}

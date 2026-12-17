@@ -1,10 +1,8 @@
 "use client";
 
-import { Clock, Minus, Plus, RotateCcw } from "lucide-react";
+import type { CSSProperties } from "react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 
-import { Badge } from "@/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/shared/components/Card";
-import { TIMELINE_MAX_HOUR, TIMELINE_MIN_HOUR } from "@/shared/utils/constants";
 import {
   selectDepletionTimeline,
   selectSelectedTimelineHour,
@@ -12,6 +10,10 @@ import {
   selectStockoutHour,
 } from "@/features/simulation/slices/simulationSelectors";
 import { setSelectedTimelineHour } from "@/features/simulation/slices/simulationSlice";
+import { Badge } from "@/shared/components/Badge";
+import { Button } from "@/shared/components/Button";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { TIMELINE_MAX_HOUR, TIMELINE_MIN_HOUR } from "@/shared/utils/constants";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 export function TimelineScrubber() {
@@ -22,122 +24,123 @@ export function TimelineScrubber() {
   const stockoutHour = useAppSelector(selectStockoutHour);
 
   const hasTimeline = timeline.length > 0;
+  const minHour = hasTimeline
+    ? Math.min(...timeline.map((pt) => pt.hour))
+    : TIMELINE_MIN_HOUR;
+  const maxHour = hasTimeline
+    ? Math.max(...timeline.map((pt) => pt.hour))
+    : TIMELINE_MAX_HOUR;
 
   const updateHour = (hour: number) => {
-    dispatch(setSelectedTimelineHour(hour));
+    const clamped = Math.max(minHour, Math.min(maxHour, Math.round(hour)));
+    dispatch(setSelectedTimelineHour(clamped));
   };
+
+  const ticks = Array.from(new Set([0, 12, 24, 36, 48, 60, maxHour]))
+    .filter((h) => h >= minHour && h <= maxHour)
+    .sort((a, b) => a - b);
+
+  const sliderStyle = {
+    "--attr-min": String(minHour),
+    "--attr-max": String(maxHour),
+    "--control-value": String(selectedHour),
+  } as CSSProperties;
 
   return (
     <Card>
       <CardHeader
-        title="Hour 0–72 Timeline Scrubber"
-        subtitle="Inspect warehouse inventory state hour-by-hour (client-side sync, zero extra API calls)"
+        title={`Timeline (${minHour}–${maxHour}h)`}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {stockoutHour !== null ? (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={!hasTimeline}
                 onClick={() => updateHour(Math.round(stockoutHour))}
-                className="rounded-sm border border-status-breached-border bg-status-breached-bg px-2.5 py-1 font-mono text-[11px] font-medium text-status-breached hover:opacity-90 disabled:opacity-40"
+                className="border-status-breached-border bg-status-breached-bg text-status-breached hover:bg-status-breached-bg/80 tabular-nums"
               >
-                Jump to T_stockout ({stockoutHour.toFixed(0)}h)
-              </button>
+                Stockout ({stockoutHour.toFixed(0)}h)
+              </Button>
             ) : null}
-            <button
+            <Button
               type="button"
-              disabled={!hasTimeline || selectedHour === 0}
-              onClick={() => updateHour(0)}
-              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-canvas disabled:opacity-40"
+              variant="secondary"
+              size="sm"
+              disabled={!hasTimeline || selectedHour === minHour}
+              onClick={() => updateHour(minHour)}
+              className="tabular-nums"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              0h
-            </button>
+              {minHour}h
+            </Button>
           </div>
         }
       />
-      <CardBody className="space-y-4">
+      <CardBody className="space-y-3.5">
         <div className="flex items-center gap-3">
-          <button
+          <Button
             type="button"
-            disabled={!hasTimeline || selectedHour <= TIMELINE_MIN_HOUR}
+            variant="secondary"
+            size="icon"
+            disabled={!hasTimeline || selectedHour <= minHour}
             onClick={() => updateHour(selectedHour - 1)}
             aria-label="Previous hour"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-hairline bg-surface text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Minus className="h-3.5 w-3.5" />
-          </button>
+            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
 
           <div className="flex-1">
+            <label htmlFor="hour-timeline-slider" className="sr-only">
+              Timeline hour ({minHour} to {maxHour})
+            </label>
             <input
               id="hour-timeline-slider"
               type="range"
-              min={TIMELINE_MIN_HOUR}
-              max={TIMELINE_MAX_HOUR}
+              min={minHour}
+              max={maxHour}
               step={1}
               disabled={!hasTimeline}
               value={selectedHour}
               onChange={(e) => updateHour(Number(e.target.value))}
-              aria-label="Simulation timeline hour scrubber (0 to 72)"
+              style={sliderStyle}
+              aria-valuetext={`Hour ${selectedHour}${selectedPoint ? `, ${selectedPoint.stock_units.toFixed(2)} units remaining` : ""}`}
               className="reflow-slider disabled:cursor-not-allowed disabled:opacity-40"
             />
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-ink-muted">
-              <span>0h</span>
-              <span>12h</span>
-              <span>24h</span>
-              <span>36h</span>
-              <span>48h</span>
-              <span>60h</span>
-              <span>72h</span>
+            <div className="flex justify-between text-[11px] text-ink-muted tabular-nums">
+              {ticks.map((h) => (
+                <span key={h}>{h}h</span>
+              ))}
             </div>
           </div>
 
-          <button
+          <Button
             type="button"
-            disabled={!hasTimeline || selectedHour >= TIMELINE_MAX_HOUR}
+            variant="secondary"
+            size="icon"
+            disabled={!hasTimeline || selectedHour >= maxHour}
             onClick={() => updateHour(selectedHour + 1)}
             aria-label="Next hour"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-hairline bg-surface text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-sm border border-hairline bg-canvas px-3.5 py-2.5">
-            <p className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              Selected Hour
-            </p>
-            <p className="mt-1 font-mono text-lg font-semibold text-ink">
-              Hour {selectedHour}
-            </p>
-          </div>
-
-          <div className="rounded-sm border border-hairline bg-canvas px-3.5 py-2.5">
-            <p className="text-[11px] text-ink-muted">Remaining Stock</p>
-            <p className="mt-1 font-mono text-lg font-semibold text-ink">
-              {selectedPoint ? `${selectedPoint.stock_units.toFixed(2)} units` : "—"}
-            </p>
-          </div>
-
-          <div className="rounded-sm border border-hairline bg-canvas px-3.5 py-2.5">
-            <p className="text-[11px] text-ink-muted">Inbound Supply Status</p>
-            <div className="mt-1.5">
-              {selectedPoint ? (
-                selectedPoint.supply_blocked ? (
-                  <Badge tone="breached">Supply Blocked</Badge>
-                ) : (
-                  <Badge tone="feasible">Supply Window Cleared</Badge>
-                )
-              ) : (
-                <Badge tone="neutral">Awaiting Simulation</Badge>
-              )}
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-xs tabular-nums">
+          <span className="font-medium text-ink">Hour {selectedHour}</span>
+          <span className="font-medium text-ink">
+            {selectedPoint ? `${selectedPoint.stock_units.toFixed(2)} units` : "—"}
+          </span>
+          {!selectedPoint ? (
+            <Badge tone="neutral">No timeline</Badge>
+          ) : selectedPoint.supply_blocked ? (
+            <Badge tone="breached">Supply Blocked</Badge>
+          ) : (
+            <Badge tone="feasible">Resumed</Badge>
+          )}
         </div>
       </CardBody>
     </Card>
   );
 }
-
