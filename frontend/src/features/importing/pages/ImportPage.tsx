@@ -1,15 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
   Network,
   RefreshCw,
+  XCircle,
 } from "lucide-react";
+
+import {
+  fetchBackendHealthThunk,
+  fetchSupplyChainGraphThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 
 import { FileUploadDropzone } from "@/features/importing/components/FileUploadDropzone";
 import { ImportHistoryTable } from "@/features/importing/components/ImportHistoryTable";
@@ -139,23 +146,19 @@ function ImportStepper({
 
 export function ImportPage() {
   const dispatch = useAppDispatch();
+  const { refreshBackendData } = useBackendSync();
+  const importing = useAppSelector((state) => state.importing);
   const {
     phase,
-    stagedImportId,
     pendingRefreshImportId,
     refreshingGraph,
-    preview,
     executeResult,
-    selectedMode,
-    replaceScope,
-    strictWarnings,
-    history,
-    historyLoading,
-    inspectedErrors,
-    errorsLoading,
     error,
     errorDetails,
-  } = useAppSelector((state) => state.importing);
+  } = importing;
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [entityType, setEntityType] = useState("");
 
   useEffect(() => {
     void dispatch(fetchImportHistoryThunk());
@@ -168,8 +171,6 @@ export function ImportPage() {
     refreshingGraph;
   const isRefreshPending =
     phase === "committed_refresh_pending" && Boolean(pendingRefreshImportId);
-  const isCommitted =
-    (phase === "committed" && Boolean(executeResult?.committed)) || isRefreshPending;
 
   const handleRetryGraphRefresh = () => {
     if (!pendingRefreshImportId || refreshingGraph) return;
@@ -278,7 +279,7 @@ export function ImportPage() {
             onClick={() => dispatch(clearImportError())}
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       ) : null}
 

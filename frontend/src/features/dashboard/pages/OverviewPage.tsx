@@ -8,13 +8,9 @@ import {
   fetchBackendHealthThunk,
   fetchBackendReadinessThunk,
   fetchSupplyChainGraphThunk,
-} from "@/features/dashboard/slices/dashboardSlice";
-import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
-import {
-  fetchBackendHealthThunk,
-  fetchSupplyChainGraphThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
+import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { Badge } from "@/shared/components/Badge";
 import { Button, buttonClasses } from "@/shared/components/Button";
@@ -29,16 +25,24 @@ import {
   TableRow,
 } from "@/shared/components/DataTable";
 import { EmptyState } from "@/shared/components/EmptyState";
-import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
+import { SearchInput } from "@/shared/components/FormControls";
+import { ErrorAlert, LoadingState } from "@/shared/components/LoadingState";
+import { PageHeader } from "@/shared/components/PageHeader";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 type TierFilter = "all" | "supplier" | "part" | "product" | "order";
 
 export function OverviewPage() {
   const dispatch = useAppDispatch();
-  const { nodes, edges, graphLoading, graphError, graphErrorDetails } = useAppSelector(
-    (state) => state.dashboard
-  );
+  const {
+    nodes,
+    edges,
+    connectionStatus,
+    hasLoadedGraph,
+    graphLoading,
+    graphError,
+    graphErrorDetails,
+  } = useAppSelector((state) => state.dashboard);
   const latestResponse = useAppSelector(selectLatestResponse);
 
   const [tierFilter, setTierFilter] = useState<TierFilter>("all");
@@ -93,6 +97,7 @@ export function OverviewPage() {
 
   const handleRetrySync = () => {
     void dispatch(fetchBackendHealthThunk());
+    void dispatch(fetchBackendReadinessThunk());
     void dispatch(fetchSupplyChainGraphThunk());
   };
 
@@ -142,38 +147,21 @@ export function OverviewPage() {
 
       {graphError && nodes.length > 0 ? (
         <ErrorAlert
-          title="Sync Warning"
-          message={graphError}
+          title={
+            graphErrorDetails?.code
+              ? `Sync Warning (${graphErrorDetails.code})`
+              : "Sync Warning"
+          }
+          message={`${graphError}${
+            graphErrorDetails?.requestId ? ` · Req ${graphErrorDetails.requestId}` : ""
+          }`}
           action={
             <Button variant="secondary" size="sm" onClick={handleRetrySync}>
-              Retry
+              Retry Sync
             </Button>
           }
         />
-        <CardBody className="space-y-4">
-          {graphError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
-            >
-              <span>
-                {graphErrorDetails?.code ? `${graphErrorDetails.code}: ` : ""}
-                {graphError}
-                {graphErrorDetails?.requestId ? ` · Req ${graphErrorDetails.requestId}` : ""}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  void dispatch(fetchBackendHealthThunk());
-                  void dispatch(fetchBackendReadinessThunk());
-                  void dispatch(fetchSupplyChainGraphThunk());
-                }}
-                className="font-semibold underline hover:opacity-80"
-              >
-                Retry Sync
-              </button>
-            </div>
-          ) : null}
+      ) : null}
 
       {isInitialLoading ? (
         <LoadingState label="Loading supply network…" />
