@@ -360,7 +360,7 @@ def test_e2e_import_commit_gates_graph_refresh_and_feeds_simulation(phase8_engin
     """Graph refresh triggers ONLY after commit; committed DB hydrates NetworkX for simulation."""
     # Seed canonical baseline first and hydrate baseline graph
     seed_report = run_scenario_seed(engine=phase8_engine)
-    assert seed_report.inserted == 49
+    assert seed_report.inserted == 52
 
     with Session(phase8_engine) as s:
         active_graph: nx.DiGraph = build_graph(_project_committed_db_to_graph_payload(s))

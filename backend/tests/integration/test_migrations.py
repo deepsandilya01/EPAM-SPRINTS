@@ -30,17 +30,24 @@ EXPECTED_TABLES = {
     "production_units",
     "import_jobs",
     "import_errors",
+    "staged_imports",
+    "recovery_options",
+    "recovery_plans",
+    "recovery_plan_options",
 }
 
 
-def test_alembic_revision_chain_reaches_0002():
-    """Migration chain must cleanly progress from 0001 baseline to single head 0002."""
+def test_alembic_revision_chain_reaches_0003():
+    """Migration chain must cleanly progress from 0001 -> 0002 -> 0003."""
     cfg = Config(str(ALEMBIC_INI))
     scripts = ScriptDirectory.from_config(cfg)
-    assert scripts.get_heads() == ["0002"]
+    assert scripts.get_heads() == ["0003"]
     rev_0002 = scripts.get_revision("0002")
     assert rev_0002 is not None
     assert rev_0002.down_revision == "0001"
+    rev_0003 = scripts.get_revision("0003")
+    assert rev_0003 is not None
+    assert rev_0003.down_revision == "0002"
 
 
 def test_postgresql_offline_ddl_generation(monkeypatch, capsys):
@@ -72,6 +79,7 @@ def test_postgresql_offline_ddl_generation(monkeypatch, capsys):
     ) in ddl
     assert "order_line_code VARCHAR(64) NOT NULL" in ddl
     assert "CONSTRAINT uq_order_lines_order_line_number UNIQUE (order_id, line_number)" in ddl
+    assert "CONSTRAINT uq_recovery_options_material_supplier UNIQUE (material_id, supplier_code)" in ddl
     assert "ON DELETE RESTRICT" in ddl
     assert "ON DELETE CASCADE" in ddl
 
@@ -84,7 +92,7 @@ def test_sqlite_local_upgrade_downgrade_compatibility(tmp_path):
     cfg = Config(str(ALEMBIC_INI))
     cfg.set_main_option("sqlalchemy.url", sqlite_url)
 
-    # Upgrade to head (0002)
+    # Upgrade to head (0003)
     command.upgrade(cfg, "head")
 
     engine = create_engine(sqlite_url)
@@ -97,6 +105,16 @@ def test_sqlite_local_upgrade_downgrade_compatibility(tmp_path):
 
     inspector = inspect(engine)
     assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
+    sm_cols = {c["name"] for c in inspector.get_columns("supplier_materials")}
+    assert {
+        "lead_time_hours",
+        "available_quantity",
+        "capacity_units",
+        "recovery_unit_cost",
+        "express_available",
+        "express_lead_time_hours",
+        "express_unit_cost",
+    }.issubset(sm_cols)
     order_line_cols = {c["name"] for c in inspector.get_columns("order_lines")}
     assert {
         "order_line_code",
@@ -106,6 +124,22 @@ def test_sqlite_local_upgrade_downgrade_compatibility(tmp_path):
         "deadline_date",
         "delivery_deadline_hours",
     }.issubset(order_line_cols)
+    with engine.connect() as conn:
+        ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert ver == "0003"
+    engine.dispose()
+
+    # Downgrade cleanly from 0003 -> 0002
+    command.downgrade(cfg, "0002")
+    engine = create_engine(sqlite_url)
+    inspector = inspect(engine)
+    tables_0002 = set(inspector.get_table_names())
+    assert {
+        "recovery_options",
+        "recovery_plans",
+        "recovery_plan_options",
+        "staged_imports",
+    }.isdisjoint(tables_0002)
     with engine.connect() as conn:
         ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
         assert ver == "0002"
@@ -122,7 +156,7 @@ def test_sqlite_local_upgrade_downgrade_compatibility(tmp_path):
         assert ver == "0001"
     engine.dispose()
 
-    # Re-upgrade back to head (0002)
+    # Re-upgrade back to head (0003)
     command.upgrade(cfg, "head")
 
 
@@ -140,5 +174,7 @@ def test_local_postgresql_upgrade_downgrade_when_configured():
     cfg = Config(str(ALEMBIC_INI))
     cfg.set_main_option("sqlalchemy.url", test_pg_url)
     command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0002")
+    command.upgrade(cfg, "0003")
     command.downgrade(cfg, "0001")
     command.upgrade(cfg, "head")

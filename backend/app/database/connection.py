@@ -44,6 +44,17 @@ class DatabaseConnectionError(ReflowException):
         super().__init__(message, code="DATABASE_CONNECTION_ERROR", details=details)
 
 
+class DatabaseEmptyError(ReflowException):
+    """Raised when PostgreSQL is reachable but contains no usable canonical graph data."""
+
+    def __init__(
+        self,
+        message: str = "PostgreSQL database contains no usable supply-chain graph records.",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code="DATABASE_EMPTY", details=details)
+
+
 def mask_database_url(url: str) -> str:
     """Return a log-safe connection string with any password masked."""
     if not url:
@@ -207,6 +218,7 @@ def verify_database_connection(engine: Engine | None = None) -> dict[str, Any]:
 __all__ = [
     "DatabaseConfigError",
     "DatabaseConnectionError",
+    "DatabaseEmptyError",
     "build_engine",
     "get_engine",
     "mask_database_url",

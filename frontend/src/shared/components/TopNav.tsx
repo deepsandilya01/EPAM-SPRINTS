@@ -53,16 +53,20 @@ export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
   const connectionTone =
     connectionStatus === "connected"
       ? "feasible"
-      : connectionStatus === "disconnected"
-        ? "breached"
-        : "neutral";
+      : connectionStatus === "not_ready"
+        ? "critical"
+        : connectionStatus === "disconnected"
+          ? "breached"
+          : "neutral";
 
   const connectionLabel =
     connectionStatus === "connected"
-      ? "Backend Connected"
-      : connectionStatus === "disconnected"
-        ? "Backend Offline"
-        : "Checking Backend";
+      ? "Backend Ready"
+      : connectionStatus === "not_ready"
+        ? "DB Not Ready"
+        : connectionStatus === "disconnected"
+          ? "Backend Offline"
+          : "Checking Backend";
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-hairline bg-surface px-4 sm:px-6">
@@ -99,9 +103,11 @@ export function TopNav({ onOpenMobileMenu, onRefreshBackend }: TopNavProps) {
             className={`h-1.5 w-1.5 rounded-full ${
               connectionStatus === "connected"
                 ? "bg-status-feasible"
-                : connectionStatus === "disconnected"
-                  ? "bg-status-breached"
-                  : "bg-ink-muted"
+                : connectionStatus === "not_ready"
+                  ? "bg-status-critical"
+                  : connectionStatus === "disconnected"
+                    ? "bg-status-breached"
+                    : "bg-ink-muted"
             }`}
           />
           {connectionLabel}

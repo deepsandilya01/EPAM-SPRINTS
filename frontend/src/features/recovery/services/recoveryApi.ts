@@ -73,10 +73,24 @@ export const recoveryApi = {
     }
   },
 
+  async getRecoveryPlan(planId: string): Promise<RecoveryFetchResponse> {
+    try {
+      const response = await axiosInstance.get<RecoveryPlanResponse>(
+        `/api/v1/recovery/${encodeURIComponent(planId.trim())}`
+      );
+      return {
+        result: normalizeRecoveryPlanResponse(response.data),
+        source: "live",
+      };
+    } catch (err) {
+      throw extractErrorMessage(err);
+    }
+  },
+
   async compareRecoveryPlan(planId: string): Promise<RecoveryCompareResponse> {
     try {
       const response = await axiosInstance.get<RecoveryCompareResponse>(
-        `/api/v1/recovery/${encodeURIComponent(planId)}/compare`
+        `/api/v1/recovery/${encodeURIComponent(planId.trim())}/compare`
       );
       return response.data;
     } catch (err) {

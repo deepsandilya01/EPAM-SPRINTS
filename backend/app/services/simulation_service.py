@@ -35,6 +35,7 @@ class SimulationService:
         graph_service: Optional[GraphService] = None,
     ) -> None:
         target_gs = graph_service or service_instance
+        self._graph_service = target_gs
         self._graph = graph or target_gs.get_graph()
         self._scenario = scenario or target_gs.get_scenario_data()
         self._sim_config = self._scenario.get("simulation", {})
@@ -79,6 +80,14 @@ class SimulationService:
                 simulation_horizon_hours=simulation_horizon_hours,
             )
 
+    def _get_valid_supplier_ids(self) -> set[str]:
+        """Collect active supplier node IDs from the authoritative active graph."""
+        return {
+            str(n)
+            for n, attrs in self._graph.nodes(data=True)
+            if attrs.get("kind") == "supplier"
+        }
+
     def simulate_from_params(
         self,
         supplier_id: str,
@@ -90,17 +99,13 @@ class SimulationService:
     ) -> Dict[str, Any]:
         """Create a DisruptionEvent from raw request parameters and run the simulation."""
         dtype = DisruptionType(disruption_type)
-        valid_suppliers = {
-            str(n)
-            for n, attrs in self._graph.nodes(data=True)
-            if attrs.get("kind") == "supplier"
-        }
+        valid_suppliers = self._get_valid_supplier_ids()
         event = create_disruption_event(
             supplier_id=supplier_id,
             disruption_type=dtype,
             delay_duration_hours=delay_duration_hours,
             description=description,
-            valid_supplier_ids=valid_suppliers or None,
+            valid_supplier_ids=valid_suppliers,
         )
         return self.simulate(
             event,
@@ -123,11 +128,13 @@ class SimulationService:
         disruption_hours = float(
             self._sim_config.get("disruption_duration_hours", 8.0)
         )
+        valid_suppliers = self._get_valid_supplier_ids()
         event = create_disruption_event(
             supplier_id="SUP-01",
             disruption_type=DisruptionType.SUPPLIER_DELAY,
             delay_duration_hours=disruption_hours,
             description="Benchmark scenario — 8-hour supplier delay at SUP-01",
+            valid_supplier_ids=valid_suppliers,
         )
         return self.simulate(event)
 
@@ -146,7 +153,7 @@ class SimulationService:
     def refresh_from_committed_data(self, raw_payload: Dict[str, Any]) -> None:
         """Synchronize graph and scenario nodes/edges after a committed dataset import."""
         with _SIM_LOCK:
-            self._graph = service_instance.get_graph()
+            self._graph = self._graph_service.get_graph()
             refreshed_scenario = dict(self._scenario)
             refreshed_scenario["nodes"] = raw_payload.get("nodes", refreshed_scenario.get("nodes", {}))
             refreshed_scenario["edges"] = raw_payload.get("edges", refreshed_scenario.get("edges", {}))
@@ -160,8 +167,8 @@ class SimulationService:
     def reset_to_baseline(self) -> None:
         """Restore scenario and graph reference back to the active GraphService baseline."""
         with _SIM_LOCK:
-            self._graph = service_instance.get_graph()
-            self._scenario = service_instance.get_scenario_data()
+            self._graph = self._graph_service.get_graph()
+            self._scenario = self._graph_service.get_scenario_data()
             self._sim_config = self._scenario.get("simulation", {})
 
 

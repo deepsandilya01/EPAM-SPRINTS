@@ -13,32 +13,45 @@ BASE_DIR = pathlib.Path(__file__).resolve().parent
 BACKEND_DIR = BASE_DIR.parent.parent
 
 CANONICAL_DATASET_PATH = BASE_DIR / "datasets" / "scenario_dataset.json"
+FIXTURES_DIR = BACKEND_DIR / "tests" / "fixtures"
+SAMPLE_FIXTURE_PATH = FIXTURES_DIR / "sample_scenario.json"
 
 
-def get_data_file_path(custom_path: str | pathlib.Path | None = None) -> pathlib.Path:
+def get_data_file_path(
+    custom_path: str | pathlib.Path | None = None,
+    *,
+    allow_fixture_fallback: bool = False,
+) -> pathlib.Path:
     """
-    Resolve scenario dataset location.
-    Defaults directly to the canonical backend dataset: backend/app/data/datasets/scenario_dataset.json.
+    Resolve explicit JSON scenario dataset location without silent production fallback.
+
+    When ``custom_path`` is supplied, it is returned directly so missing paths fail
+    explicitly rather than switching silently to another dataset. Falling back to
+    ``sample_scenario.json`` is disabled by default and requires
+    ``allow_fixture_fallback=True``.
     """
-    if custom_path:
-        p = pathlib.Path(custom_path)
-        if p.exists():
-            return p
+    if custom_path is not None:
+        return pathlib.Path(custom_path)
 
     if CANONICAL_DATASET_PATH.exists():
         return CANONICAL_DATASET_PATH
 
-    # Fallback to test fixture if running in isolated test directory
-    fixture_path = BACKEND_DIR / "tests" / "fixtures" / "sample_scenario.json"
-    if fixture_path.exists():
-        return fixture_path
+    if allow_fixture_fallback and SAMPLE_FIXTURE_PATH.exists():
+        return SAMPLE_FIXTURE_PATH
 
     return CANONICAL_DATASET_PATH
 
 
-def load_scenario_dataset(data_path: str | pathlib.Path | None = None) -> dict[str, Any]:
-    """Load and parse the scenario JSON dataset from disk."""
-    file_path = get_data_file_path(data_path)
+def load_scenario_dataset(
+    data_path: str | pathlib.Path | None = None,
+    *,
+    allow_fixture_fallback: bool = False,
+) -> dict[str, Any]:
+    """Explicitly load and parse a JSON scenario dataset from disk (for fixtures, seeds, or tools)."""
+    file_path = get_data_file_path(
+        data_path,
+        allow_fixture_fallback=allow_fixture_fallback,
+    )
     if not file_path.exists():
         raise FileNotFoundError(f"Scenario dataset not found at {file_path}")
 
@@ -149,6 +162,21 @@ def get_recovery_orders(
     return recovery_orders
 
 # Aliases for compatibility with original PHOTON source code
+def load_fixture_dataset(
+    fixture_name: str | None = None,
+    *,
+    data_path: str | pathlib.Path | None = None,
+) -> dict[str, Any]:
+    """Explicitly load a JSON test fixture or canonical reference dataset by name or path."""
+    if data_path is not None:
+        return load_scenario_dataset(data_path=data_path)
+    if fixture_name:
+        if fixture_name == "scenario_dataset.json":
+            return load_scenario_dataset(CANONICAL_DATASET_PATH)
+        return load_scenario_dataset(FIXTURES_DIR / fixture_name)
+    return load_scenario_dataset(CANONICAL_DATASET_PATH)
+
+
 _load_raw_data = load_scenario_dataset
 get_dataset_path = get_data_file_path
-DATA_FILE = get_data_file_path()
+DATA_FILE = CANONICAL_DATASET_PATH

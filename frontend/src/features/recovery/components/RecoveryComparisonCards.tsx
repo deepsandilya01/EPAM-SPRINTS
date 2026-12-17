@@ -29,7 +29,10 @@ interface RecoveryComparisonCardsProps {
   onRunDefault?: () => void;
 }
 
-function formatCurrency(amount: number): string {
+function formatCurrency(amount: number | null | undefined): string {
+  if (typeof amount !== "number" || !Number.isFinite(amount)) {
+    return "N/A";
+  }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -59,7 +62,11 @@ export function RecoveryComparisonCards({
           <EmptyState
             icon={<Sparkles className="h-8 w-8" aria-hidden="true" />}
             title="No recovery evaluation executed yet"
-            description="Run a disruption simulation first or click 'Generate Recovery Plan' above to compute ranked OR-Tools recovery options."
+            description={
+              onRunDefault
+                ? "Run a disruption simulation first or click 'Generate Recovery Plan' above to compute ranked OR-Tools recovery options."
+                : "Select an active backend supplier or run a disruption simulation first to compute ranked OR-Tools recovery options."
+            }
             action={
               onRunDefault ? (
                 <button
@@ -67,7 +74,7 @@ export function RecoveryComparisonCards({
                   onClick={onRunDefault}
                   className="inline-flex items-center gap-2 rounded-sm bg-carbon-950 px-3.5 py-2 text-xs font-medium text-white hover:bg-carbon-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
                 >
-                  Evaluate Benchmark Recovery
+                  Evaluate Recovery Plan
                 </button>
               ) : undefined
             }

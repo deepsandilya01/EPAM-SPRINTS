@@ -17,12 +17,15 @@ import {
 
 import {
   fetchBackendHealthThunk,
+  fetchBackendReadinessThunk,
+  fetchSupplyChainGraphThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
 import { Badge } from "@/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import { EmptyState } from "@/shared/components/EmptyState";
 import { formatDeltaT, formatNumber } from "@/shared/utils/format";
+import { hasCanonicalBenchmarkInputs } from "@/shared/utils/suppliers";
 import { InterventionGauge } from "@/features/simulation/components/InterventionGauge";
 import {
   selectDeltaT,
@@ -38,9 +41,15 @@ import { useAppDispatch, useAppSelector } from "@/store";
 
 export function DashboardPage() {
   const dispatch = useAppDispatch();
-  const { nodes, edges, connectionStatus, health, graphError } = useAppSelector(
-    (state) => state.dashboard
-  );
+  const {
+    nodes,
+    edges,
+    connectionStatus,
+    health,
+    readiness,
+    graphError,
+    graphErrorDetails,
+  } = useAppSelector((state) => state.dashboard);
   const latestResponse = useAppSelector(selectLatestResponse);
   const executionState = useAppSelector(selectExecutionState);
   const stockoutHour = useAppSelector(selectStockoutHour);
@@ -52,6 +61,10 @@ export function DashboardPage() {
   const supplierCount = nodes.filter(
     (n) => n.kind === "supplier" || n.tier === "supplier"
   ).length;
+  const canonicalBenchmarkAvailable = hasCanonicalBenchmarkInputs(nodes);
+  const latestRunIsBenchmark = useAppSelector(
+    (state) => state.simulation.latestRunIsBenchmark
+  );
 
   const isRunning = executionState === "running" || executionState === "validating";
 
@@ -157,16 +170,20 @@ export function DashboardPage() {
                 tone={
                   connectionStatus === "connected"
                     ? "feasible"
-                    : connectionStatus === "disconnected"
-                      ? "breached"
-                      : "neutral"
+                    : connectionStatus === "not_ready"
+                      ? "critical"
+                      : connectionStatus === "disconnected"
+                        ? "breached"
+                        : "neutral"
                 }
               >
                 {connectionStatus === "connected"
-                  ? `FastAPI v${health?.version ?? "2.0.0"} Online`
-                  : connectionStatus === "disconnected"
-                    ? "FastAPI Offline"
-                    : "Connecting..."}
+                  ? `FastAPI v${health?.version ?? "2.0.0"} Ready`
+                  : connectionStatus === "not_ready"
+                    ? `Backend Not Ready (${readiness?.error_code ?? "DB_UNAVAILABLE"})`
+                    : connectionStatus === "disconnected"
+                      ? "FastAPI Offline"
+                      : "Connecting..."}
               </Badge>
               {health?.data_source ? (
                 <Badge tone={health.database_backed ? "feasible" : "neutral"}>
@@ -200,7 +217,16 @@ export function DashboardPage() {
 
             <button
               type="button"
-              disabled={isRunning || connectionStatus === "disconnected" || supplierCount === 0}
+              disabled={
+                isRunning ||
+                connectionStatus !== "connected" ||
+                !canonicalBenchmarkAvailable
+              }
+              title={
+                canonicalBenchmarkAvailable
+                  ? "Execute canonical 8-hour SUP-01 / PART-05 benchmark"
+                  : "Canonical 8-hour benchmark requires SUP-01 and PART-05 in active PostgreSQL data"
+              }
               onClick={() => void dispatch(runBenchmarkSimulationThunk())}
               className="inline-flex items-center gap-2 rounded-sm border border-carbon-950 bg-carbon-950 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -227,12 +253,33 @@ export function DashboardPage() {
         </CardBody>
       </Card>
 
-      {graphError ? (
+      {graphError || connectionStatus === "not_ready" ? (
         <div
           role="alert"
-          className="rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
         >
-          <span className="font-semibold">Backend Connection Error:</span> {graphError}
+          <div>
+            <span className="font-semibold">
+              {connectionStatus === "not_ready"
+                ? `Application Not Ready (${readiness?.error_code ?? "NOT_READY"}): `
+                : `Backend Error${graphErrorDetails?.code ? ` (${graphErrorDetails.code})` : ""}: `}
+            </span>
+            {readiness?.status === "not_ready" && readiness.error
+              ? readiness.error
+              : graphError}
+            {graphErrorDetails?.requestId ? ` · Req ${graphErrorDetails.requestId}` : ""}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void dispatch(fetchBackendHealthThunk());
+              void dispatch(fetchBackendReadinessThunk());
+              void dispatch(fetchSupplyChainGraphThunk());
+            }}
+            className="font-semibold underline hover:opacity-80"
+          >
+            Retry Sync
+          </button>
         </div>
       ) : null}
 
@@ -272,7 +319,12 @@ export function DashboardPage() {
               subtitle="Latest supplier disruption event & downstream ripple cascade"
               action={
                 latestResponse ? (
-                  <Badge tone="dark">{latestResponse.event.supplier_id}</Badge>
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone="neutral">
+                      {latestRunIsBenchmark ? "Canonical 8h Benchmark" : "Standard Simulation"}
+                    </Badge>
+                    <Badge tone="dark">{latestResponse.event.supplier_id}</Badge>
+                  </div>
                 ) : null
               }
             />

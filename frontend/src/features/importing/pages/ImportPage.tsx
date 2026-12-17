@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, Network } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Network,
+  RefreshCw,
+} from "lucide-react";
 
 import {
   fetchBackendHealthThunk,
@@ -19,6 +26,7 @@ import {
   fetchImportErrorsThunk,
   fetchImportHistoryThunk,
   resetStagedImport,
+  retryImportGraphRefreshThunk,
   revalidateImportThunk,
   setReplaceScope,
   setSelectedImportMode,
@@ -35,6 +43,8 @@ export function ImportPage() {
   const {
     phase,
     stagedImportId,
+    pendingRefreshImportId,
+    refreshingGraph,
     preview,
     executeResult,
     selectedMode,
@@ -45,14 +55,33 @@ export function ImportPage() {
     inspectedErrors,
     errorsLoading,
     error,
+    errorDetails,
   } = useAppSelector((state) => state.importing);
 
   useEffect(() => {
     void dispatch(fetchImportHistoryThunk());
   }, [dispatch]);
 
-  const isBusy = phase === "uploading" || phase === "validating" || phase === "executing";
-  const isCommitted = phase === "committed" && Boolean(executeResult?.committed);
+  const isBusy =
+    phase === "uploading" ||
+    phase === "validating" ||
+    phase === "executing" ||
+    refreshingGraph;
+  const isRefreshPending =
+    phase === "committed_refresh_pending" && Boolean(pendingRefreshImportId);
+  const isCommitted =
+    (phase === "committed" && Boolean(executeResult?.committed)) || isRefreshPending;
+
+  const handleRetryGraphRefresh = () => {
+    if (!pendingRefreshImportId || refreshingGraph) return;
+    void dispatch(retryImportGraphRefreshThunk(pendingRefreshImportId)).then((res) => {
+      if (retryImportGraphRefreshThunk.fulfilled.match(res)) {
+        void dispatch(fetchSupplyChainGraphThunk());
+        void dispatch(fetchBackendHealthThunk());
+      }
+      void dispatch(fetchImportHistoryThunk());
+    });
+  };
 
   const handleUpload = (file: File, entityType?: string) => {
     void dispatch(
@@ -143,7 +172,12 @@ export function ImportPage() {
           <div className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Import Operation Error</p>
+              <p className="font-semibold">
+                Import Operation Error
+                {errorDetails?.code ? ` (${errorDetails.code})` : ""}
+                {errorDetails?.statusCode ? ` · HTTP ${errorDetails.statusCode}` : ""}
+                {errorDetails?.requestId ? ` · Req ${errorDetails.requestId}` : ""}
+              </p>
               <p className="mt-0.5">{error}</p>
             </div>
           </div>
@@ -153,6 +187,38 @@ export function ImportPage() {
             className="text-[11px] font-medium underline hover:opacity-80"
           >
             Dismiss
+          </button>
+        </div>
+      ) : null}
+
+      {isRefreshPending ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-critical-border bg-status-critical-bg px-4 py-3 text-xs text-ink"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-breached" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                Database Committed · Graph Refresh Pending ({pendingRefreshImportId})
+              </p>
+              <p className="mt-0.5 text-ink-muted">
+                Your PostgreSQL import transaction committed cleanly (not rolled back), but post-commit NetworkX graph refresh did not complete. Retry graph refresh without re-running the import.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={refreshingGraph}
+            onClick={handleRetryGraphRefresh}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-carbon-950 bg-carbon-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshingGraph ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {refreshingGraph ? "Retrying Refresh…" : "Retry Graph Refresh"}
           </button>
         </div>
       ) : null}

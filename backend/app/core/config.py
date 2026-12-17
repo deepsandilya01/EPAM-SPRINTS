@@ -13,8 +13,7 @@ BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
 REPO_ROOT = BASE_DIR.parent.parent
 
 if load_dotenv is not None:
-    _existing_db_url = os.getenv("DATABASE_URL", "").strip().lower()
-    load_dotenv(REPO_ROOT / ".env", override=_existing_db_url.startswith("mysql"))
+    load_dotenv(REPO_ROOT / ".env", override=False)
 
 
 def _env_bool(name: str, default: bool = False) -> bool:

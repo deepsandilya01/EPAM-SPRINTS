@@ -180,9 +180,9 @@ def test_alembic_config_and_base_metadata_discovery():
 
     scripts = ScriptDirectory.from_config(cfg)
     revisions = {rev.revision for rev in scripts.walk_revisions()}
-    assert "0001" in revisions
+    assert {"0001", "0002", "0003"}.issubset(revisions)
     heads = scripts.get_heads()
-    assert heads == ["0002"]
+    assert heads == ["0003"]
 
 
 def test_fastapi_existing_health_and_db_health_endpoints(monkeypatch):
@@ -221,3 +221,88 @@ def test_fastapi_existing_health_and_db_health_endpoints(monkeypatch):
                 "driver": "psycopg",
                 "connected": True,
             }
+
+
+def test_environment_database_url_precedence_over_dotenv_including_mysql_rejection():
+    """Explicit environment DATABASE_URL takes precedence over .env (no silent MySQL override)."""
+    import os
+    import subprocess
+    import sys
+
+    # 1. Valid PostgreSQL env override takes precedence over .env
+    env_pg = os.environ.copy()
+    env_pg["DATABASE_URL"] = "postgresql+psycopg://u:SecretPass99!@localhost:5432/custom_env_db"
+    res_pg = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from backend.app.core.config import get_database_url; "
+                "assert get_database_url().endswith('/custom_env_db'); "
+                "print('PG_OVERRIDE_OK')"
+            ),
+        ],
+        cwd=str(REPO_ROOT),
+        env=env_pg,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res_pg.returncode == 0, res_pg.stderr
+    assert "PG_OVERRIDE_OK" in res_pg.stdout
+
+    # 2. Explicit mysql:// env var is NOT overwritten by .env and raises DatabaseConfigError cleanly
+    env_mysql = os.environ.copy()
+    env_mysql["DATABASE_URL"] = "mysql://u:SecretPass99!@localhost:3306/legacy_db"
+    res_mysql = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from backend.app.core.config import get_database_url\n"
+                "from backend.app.database.connection import DatabaseConfigError, normalize_database_url\n"
+                "url = get_database_url()\n"
+                "assert url.startswith('mysql://')\n"
+                "try:\n"
+                "    normalize_database_url(url)\n"
+                "    raise AssertionError('Expected DatabaseConfigError')\n"
+                "except DatabaseConfigError as exc:\n"
+                "    assert 'SecretPass99!' not in exc.message\n"
+                "    print('MYSQL_REJECTED_OK')\n"
+            ),
+        ],
+        cwd=str(REPO_ROOT),
+        env=env_mysql,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res_mysql.returncode == 0, res_mysql.stderr
+    assert "MYSQL_REJECTED_OK" in res_mysql.stdout
+
+    # 3. Empty env DATABASE_URL remains empty and rejects cleanly without falling back silently
+    env_empty = os.environ.copy()
+    env_empty["DATABASE_URL"] = ""
+    res_empty = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from backend.app.core.config import get_database_url\n"
+                "from backend.app.database.connection import DatabaseConfigError, normalize_database_url\n"
+                "assert get_database_url() == ''\n"
+                "try:\n"
+                "    normalize_database_url(get_database_url())\n"
+                "    raise AssertionError('Expected DatabaseConfigError')\n"
+                "except DatabaseConfigError:\n"
+                "    print('EMPTY_REJECTED_OK')\n"
+            ),
+        ],
+        cwd=str(REPO_ROOT),
+        env=env_empty,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert res_empty.returncode == 0, res_empty.stderr
+    assert "EMPTY_REJECTED_OK" in res_empty.stdout

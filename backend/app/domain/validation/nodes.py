@@ -231,7 +231,7 @@ def validate_node_records(
                             suggested_action="Specify a quantity greater than zero.",
                         )
                     )
-                if not node.get("deadline"):
+                if not node.get("deadline") and node.get("delivery_deadline_hours") is None:
                     errors.append(
                         ValidationError(
                             code="ERR_MISSING_DEADLINE",

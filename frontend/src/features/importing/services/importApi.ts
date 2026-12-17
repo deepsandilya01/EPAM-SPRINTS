@@ -131,6 +131,17 @@ export const importApi = {
     }
   },
 
+  async retryGraphRefresh(importId: string): Promise<ImportExecuteResponse> {
+    try {
+      const response = await axiosInstance.post<ImportExecuteResponse>(
+        `/api/v1/import/${encodeURIComponent(importId)}/refresh`
+      );
+      return response.data;
+    } catch (err) {
+      throw extractErrorMessage(err);
+    }
+  },
+
   async getHistory(): Promise<ImportHistoryResponse> {
     try {
       const response = await axiosInstance.get<ImportHistoryResponse>(

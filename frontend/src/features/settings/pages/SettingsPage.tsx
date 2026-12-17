@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, RotateCcw, Server } from "lucide-react";
 
+import {
+  fetchDatabaseHealthThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 import { resetRecoveryState } from "@/features/recovery/slices/recoverySlice";
 import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { Badge } from "@/shared/components/Badge";
@@ -13,11 +16,13 @@ import {
   setApiBaseUrl,
 } from "@/shared/services/api/axiosInstance";
 import { API_BASE_URL } from "@/shared/utils/constants";
-import { useAppDispatch } from "@/store";
+import { useAppDispatch, useAppSelector } from "@/store";
 
 export function SettingsPage() {
   const dispatch = useAppDispatch();
-  const { connectionStatus, health, refreshBackendData } = useBackendSync();
+  const { connectionStatus, health, readiness, refreshBackendData } =
+    useBackendSync();
+  const dbHealth = useAppSelector((state) => state.dashboard.dbHealth);
   const [urlInput, setUrlInput] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -47,7 +52,12 @@ export function SettingsPage() {
       clearTimeout(noticeTimerRef.current);
     }
     noticeTimerRef.current = setTimeout(() => setSavedNotice(false), 2500);
+    void dispatch(fetchDatabaseHealthThunk());
   };
+
+  useEffect(() => {
+    void dispatch(fetchDatabaseHealthThunk());
+  }, [dispatch]);
 
   return (
     <div className="space-y-6">
@@ -60,9 +70,11 @@ export function SettingsPage() {
               tone={
                 connectionStatus === "connected"
                   ? "feasible"
-                  : connectionStatus === "disconnected"
-                    ? "breached"
-                    : "neutral"
+                  : connectionStatus === "not_ready"
+                    ? "critical"
+                    : connectionStatus === "disconnected"
+                      ? "breached"
+                      : "neutral"
               }
             >
               {connectionStatus}
@@ -133,11 +145,18 @@ export function SettingsPage() {
               </p>
             </div>
             <div className="rounded-sm border border-hairline bg-canvas p-3">
-              <span className="text-[11px] text-ink-muted">Backend Service</span>
+              <span className="text-[11px] text-ink-muted">Backend Service &amp; Readiness</span>
               <p className="mt-1 font-mono text-xs font-semibold text-ink">
                 {health
-                  ? `v${health.version} (${health.data_source ?? "active"})`
+                  ? `v${health.version} · ${readiness?.status ?? health.status} (${health.data_source ?? "active"})`
                   : "Not connected"}
+              </p>
+              <p className="mt-1 text-[11px] text-ink-muted">
+                {dbHealth
+                  ? `DB Probe: ${dbHealth.connected ? "Connected" : dbHealth.error_code ?? "Unavailable"}`
+                  : readiness
+                    ? `DB Ready: ${readiness.database_connected ? "Yes" : readiness.error_code ?? "No"}`
+                    : "DB status unchecked"}
               </p>
             </div>
           </div>

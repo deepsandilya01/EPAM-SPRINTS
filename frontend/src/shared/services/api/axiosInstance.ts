@@ -6,34 +6,108 @@ export type ApiErrorCode =
   | "BACKEND_UNAVAILABLE"
   | "CONNECTION_REFUSED"
   | "TIMEOUT"
+  | "DATABASE_CONFIG_ERROR"
+  | "DATABASE_CONNECTION_ERROR"
+  | "DATABASE_EMPTY"
+  | "DATABASE_ERROR"
+  | "GRAPH_REFRESH_FAILED"
   | "VALIDATION_ERROR"
+  | "NOT_FOUND"
+  | "CONFLICT"
   | "SERVER_ERROR"
   | "INVALID_RESPONSE"
   | "UNKNOWN_ERROR";
+
+export interface ApiClientErrorMetadata {
+  backendCode?: string | null;
+  requestId?: string | null;
+  committed?: boolean;
+  rolledBack?: boolean;
+  graphRefreshed?: boolean;
+  retryAvailable?: boolean;
+  importId?: string | null;
+  details?: string;
+}
+
+const CREDENTIAL_URI_PATTERN =
+  /(postgres(?:ql)?(?:\+\w+)?):\/\/([^/@\s]+@)?([^\s"']+)/gi;
+
+export function sanitizeClientErrorMessage(message: string): string {
+  if (!message) return "An unexpected error occurred.";
+  return message.replace(CREDENTIAL_URI_PATTERN, "<redacted-database-url>");
+}
 
 export class ApiClientError extends Error {
   public readonly code: ApiErrorCode;
   public readonly statusCode: number | null;
   public readonly details?: string;
+  public readonly backendCode: string | null;
+  public readonly requestId: string | null;
+  public readonly committed?: boolean;
+  public readonly rolledBack?: boolean;
+  public readonly graphRefreshed?: boolean;
+  public readonly retryAvailable?: boolean;
+  public readonly importId?: string | null;
 
   constructor(
     message: string,
     code: ApiErrorCode,
     statusCode: number | null = null,
-    details?: string
+    details?: string,
+    meta?: ApiClientErrorMetadata
   ) {
-    super(message);
+    super(sanitizeClientErrorMessage(message));
     this.name = "ApiClientError";
     this.code = code;
     this.statusCode = statusCode;
-    this.details = details;
+    this.details = details ? sanitizeClientErrorMessage(details) : undefined;
+    this.backendCode = meta?.backendCode ?? null;
+    this.requestId = meta?.requestId ?? null;
+    this.committed = meta?.committed;
+    this.rolledBack = meta?.rolledBack;
+    this.graphRefreshed = meta?.graphRefreshed;
+    this.retryAvailable = meta?.retryAvailable;
+    this.importId = meta?.importId ?? null;
   }
+}
+
+export function isServiceUnavailableCode(code: string | null | undefined): boolean {
+  return (
+    code === "BACKEND_UNAVAILABLE" ||
+    code === "CONNECTION_REFUSED" ||
+    code === "TIMEOUT" ||
+    code === "DATABASE_CONFIG_ERROR" ||
+    code === "DATABASE_CONNECTION_ERROR" ||
+    code === "DATABASE_EMPTY" ||
+    code === "DATABASE_ERROR" ||
+    code === "GRAPH_REFRESH_FAILED"
+  );
 }
 
 interface FastApiErrorPayload {
   detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
   error?: string;
+  error_code?: string;
+  request_id?: string;
+  committed?: boolean;
+  rolled_back?: boolean;
+  graph_refreshed?: boolean;
+  retry_available?: boolean;
+  import_id?: string | null;
 }
+
+const BACKEND_CODE_MAP: Record<string, ApiErrorCode> = {
+  DATABASE_CONFIG_ERROR: "DATABASE_CONFIG_ERROR",
+  DATABASE_CONNECTION_ERROR: "DATABASE_CONNECTION_ERROR",
+  DATABASE_EMPTY: "DATABASE_EMPTY",
+  DATABASE_ERROR: "DATABASE_ERROR",
+  DB_REFRESH_ERROR: "DATABASE_ERROR",
+  GRAPH_REFRESH_FAILED: "GRAPH_REFRESH_FAILED",
+  ENTITY_NOT_FOUND: "NOT_FOUND",
+  NODE_NOT_FOUND: "NOT_FOUND",
+  DUPLICATE_ENTITY: "CONFLICT",
+  FOREIGN_KEY_CONSTRAINT: "CONFLICT",
+};
 
 export function extractErrorMessage(error: unknown): ApiClientError {
   if (error instanceof ApiClientError) {
@@ -64,10 +138,32 @@ export function extractErrorMessage(error: unknown): ApiClientError {
       );
     }
 
-    const { status, data } = axiosErr.response;
+    const { status, data, headers } = axiosErr.response;
     let detailMessage = "";
+    let backendCode: string | null = null;
+    let requestId: string | null =
+      typeof headers?.["x-request-id"] === "string" ? headers["x-request-id"] : null;
+    let meta: ApiClientErrorMetadata = { requestId };
 
     if (data && typeof data === "object") {
+      if (typeof data.error_code === "string" && data.error_code) {
+        backendCode = data.error_code;
+      }
+      if (typeof data.request_id === "string" && data.request_id) {
+        requestId = data.request_id;
+      }
+      meta = {
+        backendCode,
+        requestId,
+        committed: typeof data.committed === "boolean" ? data.committed : undefined,
+        rolledBack: typeof data.rolled_back === "boolean" ? data.rolled_back : undefined,
+        graphRefreshed:
+          typeof data.graph_refreshed === "boolean" ? data.graph_refreshed : undefined,
+        retryAvailable:
+          typeof data.retry_available === "boolean" ? data.retry_available : undefined,
+        importId: typeof data.import_id === "string" ? data.import_id : undefined,
+      };
+
       if (typeof data.detail === "string") {
         detailMessage = data.detail;
       } else if (Array.isArray(data.detail)) {
@@ -82,12 +178,54 @@ export function extractErrorMessage(error: unknown): ApiClientError {
       }
     }
 
+    const mappedCode = backendCode ? BACKEND_CODE_MAP[backendCode] : undefined;
+    if (mappedCode) {
+      return new ApiClientError(
+        detailMessage || `Backend reported ${backendCode}.`,
+        mappedCode,
+        status,
+        detailMessage,
+        meta
+      );
+    }
+
+    if (status === 404) {
+      return new ApiClientError(
+        detailMessage || "Requested resource was not found.",
+        "NOT_FOUND",
+        status,
+        detailMessage,
+        meta
+      );
+    }
+
+    if (status === 409) {
+      return new ApiClientError(
+        detailMessage || "Operation conflicted with existing database state.",
+        "CONFLICT",
+        status,
+        detailMessage,
+        meta
+      );
+    }
+
     if (status === 422 || status === 400) {
       return new ApiClientError(
         detailMessage || "Validation rejected by backend.",
         "VALIDATION_ERROR",
         status,
-        detailMessage
+        detailMessage,
+        meta
+      );
+    }
+
+    if (status === 503) {
+      return new ApiClientError(
+        detailMessage || "Database or backend service is temporarily unavailable.",
+        "DATABASE_CONNECTION_ERROR",
+        status,
+        detailMessage,
+        meta
       );
     }
 
@@ -96,7 +234,8 @@ export function extractErrorMessage(error: unknown): ApiClientError {
         detailMessage || "Internal server error in simulation engine.",
         "SERVER_ERROR",
         status,
-        detailMessage
+        detailMessage,
+        meta
       );
     }
 
@@ -104,7 +243,8 @@ export function extractErrorMessage(error: unknown): ApiClientError {
       detailMessage || `Request failed with HTTP ${status}.`,
       "UNKNOWN_ERROR",
       status,
-      detailMessage
+      detailMessage,
+      meta
     );
   }
 

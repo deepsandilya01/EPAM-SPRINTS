@@ -3,17 +3,23 @@
 import { useMemo, useState } from "react";
 import { Network, Search } from "lucide-react";
 
+import {
+  fetchBackendHealthThunk,
+  fetchBackendReadinessThunk,
+  fetchSupplyChainGraphThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
 import { Badge } from "@/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import { EmptyState } from "@/shared/components/EmptyState";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
-import { useAppSelector } from "@/store";
+import { useAppDispatch, useAppSelector } from "@/store";
 
 type TierFilter = "all" | "supplier" | "part" | "product" | "order";
 
 export function OverviewPage() {
-  const { nodes, edges, graphLoading, graphError } = useAppSelector(
+  const dispatch = useAppDispatch();
+  const { nodes, edges, graphLoading, graphError, graphErrorDetails } = useAppSelector(
     (state) => state.dashboard
   );
   const latestResponse = useAppSelector(selectLatestResponse);
@@ -88,9 +94,24 @@ export function OverviewPage() {
           {graphError ? (
             <div
               role="alert"
-              className="rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
             >
-              {graphError}
+              <span>
+                {graphErrorDetails?.code ? `${graphErrorDetails.code}: ` : ""}
+                {graphError}
+                {graphErrorDetails?.requestId ? ` · Req ${graphErrorDetails.requestId}` : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void dispatch(fetchBackendHealthThunk());
+                  void dispatch(fetchBackendReadinessThunk());
+                  void dispatch(fetchSupplyChainGraphThunk());
+                }}
+                className="font-semibold underline hover:opacity-80"
+              >
+                Retry Sync
+              </button>
             </div>
           ) : null}
 

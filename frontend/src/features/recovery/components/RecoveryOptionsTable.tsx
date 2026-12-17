@@ -18,7 +18,10 @@ interface RecoveryOptionsTableProps {
   onSelectOption: (optionId: string) => void;
 }
 
-function formatCurrency(amount: number): string {
+function formatCurrency(amount: number | null | undefined): string {
+  if (typeof amount !== "number" || !Number.isFinite(amount)) {
+    return "N/A";
+  }
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
