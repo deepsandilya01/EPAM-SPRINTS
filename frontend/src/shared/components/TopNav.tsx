@@ -44,19 +44,19 @@ export function TopNav({
     connectionStatus === "connected"
       ? "feasible"
       : connectionStatus === "not_ready"
-        ? "critical"
+        ? "warning"
         : connectionStatus === "disconnected"
-          ? "breached"
+          ? "danger"
           : "neutral";
 
   const connectionLabel =
     connectionStatus === "connected"
-      ? "Backend Ready"
+      ? "Ready"
       : connectionStatus === "not_ready"
         ? "DB Not Ready"
         : connectionStatus === "disconnected"
-          ? "Backend Offline"
-          : "Checking Backend";
+          ? "Offline"
+          : "Connecting";
 
   return (
     <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-hairline bg-surface px-4 sm:px-6 lg:px-8">
@@ -93,18 +93,12 @@ export function TopNav({
         </nav>
       </div>
 
-      <div className="flex items-center gap-2.5">
-        <Badge tone={connectionTone} className="hidden sm:inline-flex">
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              connectionStatus === "connected"
-                ? "bg-status-feasible"
-                : connectionStatus === "not_ready"
-                  ? "bg-status-critical"
-                  : connectionStatus === "disconnected"
-                    ? "bg-status-breached"
-                    : "bg-ink-muted"
-            }`}
+      <div className="flex items-center gap-3">
+        <div className="hidden items-center gap-3 sm:flex">
+          <StatusIndicator
+            tone={connectionTone}
+            label={connectionLabel}
+            pulse={connectionStatus === "checking"}
           />
 
           {health ? (

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  AlertCircle,
+  CheckCircle2,
   Clock,
   FileText,
   Gauge,
@@ -17,12 +19,9 @@ import {
   fetchSupplyChainGraphThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
-import { Badge } from "@/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import {
   CANONICAL_BENCHMARK_SPEC,
   DEFAULT_SIMULATION_PARAMS,
-  SUPPORTED_DISRUPTION_TYPES,
 } from "@/shared/utils/constants";
 import {
   deriveSupplierOptions,
@@ -46,10 +45,6 @@ import { Input, Select } from "@/shared/components/FormControls";
 import { ErrorAlert } from "@/shared/components/LoadingState";
 import { Tooltip } from "@/shared/components/Tooltip";
 import type { DisruptionType } from "@/shared/types/simulation";
-import {
-  DEFAULT_BENCHMARK_REQUEST,
-  SUPPORTED_SUPPLIERS,
-} from "@/shared/utils/constants";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 const DISRUPTION_TYPE_OPTIONS: Array<{
@@ -67,9 +62,11 @@ export function DisruptionForm() {
   const executionState = useAppSelector((state) => state.simulation.executionState);
   const error = useAppSelector((state) => state.simulation.error);
   const nodes = useAppSelector((state) => state.dashboard.nodes);
+  const connectionStatus = useAppSelector((state) => state.dashboard.connectionStatus);
   const graphLoading = useAppSelector((state) => state.dashboard.graphLoading);
   const hasLoadedGraph = useAppSelector((state) => state.dashboard.hasLoadedGraph);
   const graphError = useAppSelector((state) => state.dashboard.graphError);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   const supplierOptions = useMemo(() => deriveSupplierOptions(nodes), [nodes]);
   const benchmarkAvailable = useMemo(
@@ -190,6 +187,9 @@ export function DisruptionForm() {
               <Select
                 id="supplier_id"
                 disabled={isBusy || graphLoading || supplierOptions.length === 0}
+                required
+                hasError={Boolean(errors.supplier_id)}
+                aria-invalid={errors.supplier_id ? "true" : "false"}
                 {...register("supplier_id")}
               >
                 {supplierOptions.length === 0 ? (
@@ -207,7 +207,7 @@ export function DisruptionForm() {
                     </option>
                   ))
                 )}
-              </select>
+              </Select>
               {errors.supplier_id ? (
                 <p className="mt-1 text-[11px] text-status-breached">
                   {errors.supplier_id.message}
@@ -335,14 +335,14 @@ export function DisruptionForm() {
                   type="button"
                   variant="secondary"
                   size="icon"
-                  disabled={isBusy}
+                  disabled={isBusy || supplierOptions.length === 0}
                   aria-label="Reset scenario form"
                   onClick={() =>
                     reset({
-                      supplier_id: DEFAULT_BENCHMARK_REQUEST.supplier_id,
-                      disruption_type: DEFAULT_BENCHMARK_REQUEST.disruption_type,
-                      delay_duration_hours: DEFAULT_BENCHMARK_REQUEST.delay_duration_hours,
-                      description: DEFAULT_BENCHMARK_REQUEST.description,
+                      supplier_id: supplierOptions[0]?.id ?? "",
+                      disruption_type: DEFAULT_SIMULATION_PARAMS.disruption_type,
+                      delay_duration_hours: DEFAULT_SIMULATION_PARAMS.delay_duration_hours,
+                      description: DEFAULT_SIMULATION_PARAMS.description,
                     })
                   }
                 >
@@ -353,7 +353,7 @@ export function DisruptionForm() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={isBusy}
+                disabled={isBusy || graphLoading || !hasValidSupplier}
                 loading={isBusy}
               >
                 {!isBusy ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}
@@ -382,7 +382,14 @@ export function DisruptionForm() {
                 </p>
               ) : null}
             </div>
-          </div>
+          ) : null}
+
+          {connectionStatus === "disconnected" ? (
+            <ErrorAlert
+              title="Offline"
+              message="Backend connection required to run simulation."
+            />
+          ) : null}
 
           {error ? (
             <div
@@ -427,7 +434,7 @@ export function DisruptionForm() {
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-2.5">
             <div className="flex items-center gap-2 text-xs text-ink-muted">
               {executionState === "success" ? (
                 <span className="inline-flex items-center gap-1.5 text-status-feasible">
@@ -446,43 +453,6 @@ export function DisruptionForm() {
                     : "Simulation disabled until active supplier data loads from PostgreSQL"}
                 </span>
               )}
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                disabled={isBusy || supplierOptions.length === 0}
-                onClick={() =>
-                  reset({
-                    supplier_id: supplierOptions[0]?.id ?? "",
-                    disruption_type: DEFAULT_SIMULATION_PARAMS.disruption_type,
-                    delay_duration_hours: DEFAULT_SIMULATION_PARAMS.delay_duration_hours,
-                    description: DEFAULT_SIMULATION_PARAMS.description,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset Form
-              </button>
-
-              <button
-                type="submit"
-                disabled={isBusy || graphLoading || !hasValidSupplier}
-                className="inline-flex items-center gap-2 rounded-sm border border-carbon-950 bg-carbon-950 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950 focus-visible:ring-offset-2"
-              >
-                {isBusy ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    Running Simulation…
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                    RUN SIMULATION
-                  </>
-                )}
-              </button>
             </div>
           </div>
         </form>

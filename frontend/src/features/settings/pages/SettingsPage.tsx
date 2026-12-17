@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
   Check,
@@ -29,23 +29,72 @@ import { getApiBaseUrl, setApiBaseUrl } from "@/shared/services/api/axiosInstanc
 import { API_BASE_URL } from "@/shared/utils/constants";
 import { useAppDispatch, useAppSelector } from "@/store";
 
+function validateBackendUrl(rawValue: string): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "URL must start with http:// or https://.";
+    }
+    return null;
+  } catch {
+    return "Enter a valid URL (for example http://localhost:5001) or leave blank.";
+  }
+}
+
 export function SettingsPage() {
   const dispatch = useAppDispatch();
-  const { connectionStatus, health, readiness, refreshBackendData } =
-    useBackendSync();
+  const {
+    connectionStatus,
+    health,
+    readiness,
+    nodes,
+    edges,
+    hasLoadedGraph,
+    graphLoading,
+    graphError,
+    refreshBackendData,
+  } = useBackendSync();
   const dbHealth = useAppSelector((state) => state.dashboard.dbHealth);
-  const [urlInput, setUrlInput] = useState("");
-  const [savedNotice, setSavedNotice] = useState(false);
+  const simRunCount = useAppSelector((state) => state.simulation.sessionRuns.length);
+  const hasActiveSim = useAppSelector((state) =>
+    Boolean(state.simulation.latestResponse)
+  );
+  const recoveryPlanId = useAppSelector(
+    (state) => state.recovery.result?.plan_id ?? null
+  );
+  const recoveryOptionsCount = useAppSelector(
+    (state) => state.recovery.options.length
+  );
+
+  const [urlInput, setUrlInput] = useState(() => getApiBaseUrl());
+  const [effectiveUrl, setEffectiveUrl] = useState(() => getApiBaseUrl());
   const [urlError, setUrlError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [stateNotice, setStateNotice] = useState<string | null>(null);
   const [showAdvancedDebug, setShowAdvancedDebug] = useState(false);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hasOverride = effectiveUrl !== API_BASE_URL;
 
   const triggerStateNotice = (message: string) => {
     setStateNotice(message);
     setTimeout(() => setStateNotice(null), 2500);
+  };
+
+  const handleResetEndpoint = () => {
+    setApiBaseUrl(API_BASE_URL);
+    setEffectiveUrl(API_BASE_URL);
+    setUrlInput(API_BASE_URL);
+    setUrlError(null);
+    setSavedNotice(true);
+    refreshBackendData();
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => setSavedNotice(false), 2500);
+    void dispatch(fetchDatabaseHealthThunk());
   };
 
   const handleSaveEndpoint = (event: FormEvent<HTMLFormElement>) => {
@@ -72,6 +121,11 @@ export function SettingsPage() {
 
   useEffect(() => {
     void dispatch(fetchDatabaseHealthThunk());
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
   }, [dispatch]);
 
   return (

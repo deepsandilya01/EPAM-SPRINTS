@@ -23,12 +23,6 @@ import {
   fetchSupplyChainGraphThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
-import { Badge } from "@/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/shared/components/Card";
-import { EmptyState } from "@/shared/components/EmptyState";
-import { formatDeltaT, formatNumber } from "@/shared/utils/format";
-import { hasCanonicalBenchmarkInputs } from "@/shared/utils/suppliers";
-import { InterventionGauge } from "@/features/simulation/components/InterventionGauge";
 import {
   selectDeltaT,
   selectExecutionState,
@@ -56,6 +50,7 @@ import { MetricStrip, type MetricItem } from "@/shared/components/MetricStrip";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { StatusIndicator } from "@/shared/components/StatusIndicator";
 import { formatDeltaT, formatNumber } from "@/shared/utils/format";
+import { hasCanonicalBenchmarkInputs } from "@/shared/utils/suppliers";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 export function DashboardPage() {
@@ -64,6 +59,8 @@ export function DashboardPage() {
     nodes,
     edges,
     connectionStatus,
+    hasLoadedGraph,
+    graphLoading,
     health,
     readiness,
     graphError,
@@ -81,6 +78,15 @@ export function DashboardPage() {
   const supplierCount = nodes.filter(
     (n) => n.kind === "supplier" || n.tier === "supplier"
   ).length;
+  const partCount = nodes.filter(
+    (n) => n.kind === "part" || n.tier === "part"
+  ).length;
+  const productCount = nodes.filter(
+    (n) => n.kind === "product" || n.tier === "product"
+  ).length;
+  const orderCount = nodes.filter(
+    (n) => n.kind === "order" || n.tier === "order"
+  ).length;
   const canonicalBenchmarkAvailable = hasCanonicalBenchmarkInputs(nodes);
   const latestRunIsBenchmark = useAppSelector(
     (state) => state.simulation.latestRunIsBenchmark
@@ -91,10 +97,6 @@ export function DashboardPage() {
   const isBackendOffline = connectionStatus === "disconnected" && nodes.length === 0;
   const isEmptyDataset =
     hasLoadedGraph && connectionStatus === "connected" && nodes.length === 0;
-
-  const handleRetrySync = () => {
-    void dispatch(fetchBackendHealthThunk());
-  };
 
   const handleRestoreBaseline = () => {
     void dispatch(resetGraphThunk()).then(() => {
@@ -111,118 +113,28 @@ export function DashboardPage() {
           ? "breached"
           : "neutral";
 
-  const metrics = [
-    {
-      label: "Total Suppliers",
-      value: nodes.length > 0 ? String(supplierCount) : "—",
-      sub:
-        nodes.length > 0
-          ? `${nodes.length} nodes · ${edges.length} edges loaded`
-          : "Awaiting backend graph",
-      icon: Factory,
-    },
-    {
-      label: "Affected Parts",
-      value: latestResponse
-        ? String(latestResponse.impact.affected_parts.length)
-        : "—",
-      sub: latestResponse
-        ? `${latestResponse.impact.affected_parts.join(", ") || "None"}${
-            latestResponse.critical_part
-              ? ` · Critical: ${latestResponse.critical_part.part_id}`
-              : ""
-          }`
-        : "Run simulation to compute",
-      icon: Boxes,
-    },
-    {
-      label: "Affected Products",
-      value: latestResponse
-        ? String(latestResponse.impact.affected_products.length)
-        : "—",
-      sub: latestResponse
-        ? latestResponse.impact.affected_products.join(", ") || "None"
-        : "Run simulation to compute",
-      icon: Package,
-    },
-    {
-      label: "Affected Orders",
-      value: latestResponse
-        ? String(latestResponse.stockout.total_breached)
-        : "—",
-      sub: latestResponse
-        ? `${
-            latestResponse.stockout.breached_orders
-              .map((o) => o.order_id)
-              .join(", ") || "None"
-          } · ${latestResponse.impact.affected_orders.length} downstream`
-        : "Run simulation to compute",
-      icon: ShoppingCart,
-    },
-    {
-      label: "Stockout Prediction",
-      value: latestResponse
-        ? stockoutHour !== null
-          ? `Hour ${formatNumber(stockoutHour)}`
-          : "No Stockout"
-        : "—",
-      sub: latestResponse?.critical_part
-        ? `Critical part: ${latestResponse.critical_part.part_id}`
-        : "72-hour horizon",
-      icon: Clock,
-    },
-    {
-      label: "Intervention Status",
-      value: interventionStatus ?? "—",
-      sub:
-        deltaT !== null
-          ? `ΔT = ${formatDeltaT(deltaT)}`
-          : "ΔT = T_stockout − T_curr − t_rec",
-      icon: Gauge,
-    },
-    {
-      label: "Execution Time",
-      value: executionTimeMs !== null ? `${executionTimeMs.toFixed(3)} ms` : "—",
-      sub:
-        executionTimeMs !== null
-          ? executionTimeMs < 25
-            ? "Within <25ms pipeline SLA"
-            : "Exceeds 25ms SLA"
-          : "Pipeline SLA target < 25ms",
-      icon: Cpu,
-    },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardBody className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="dark">RE:Flow · Team PHOTON</Badge>
-              <Badge
-                tone={
-                  connectionStatus === "connected"
-                    ? "feasible"
-                    : connectionStatus === "not_ready"
-                      ? "critical"
-                      : connectionStatus === "disconnected"
-                        ? "breached"
-                        : "neutral"
-                }
-              >
-                {connectionStatus === "connected"
-                  ? `FastAPI v${health?.version ?? "2.0.0"} Ready`
-                  : connectionStatus === "not_ready"
-                    ? `Backend Not Ready (${readiness?.error_code ?? "DB_UNAVAILABLE"})`
-                    : connectionStatus === "disconnected"
-                      ? "FastAPI Offline"
-                      : "Connecting..."}
-              </Badge>
-              {health?.data_source ? (
-                <Badge tone={health.database_backed ? "feasible" : "neutral"}>
-                  Source: {health.data_source}
-                </Badge>
+  const kpiItems: MetricItem[] = latestResponse
+    ? [
+        {
+          label: "Network",
+          value: `${nodes.length} Nodes`,
+          detail: `${supplierCount} Suppliers · ${edges.length} Edges`,
+          icon: <Network className="h-3.5 w-3.5" aria-hidden="true" />,
+        },
+        {
+          label: "Stockout",
+          value:
+            stockoutHour !== null ? `Hour ${formatNumber(stockoutHour)}` : "No Stockout",
+          detail: latestResponse.critical_part?.part_id ?? latestResponse.stockout.part_id,
+          icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
+        },
+        {
+          label: "Margin (ΔT)",
+          value: (
+            <span className="inline-flex items-center gap-2">
+              <span>{formatDeltaT(deltaT)}</span>
+              {interventionStatus ? (
+                <Badge tone={statusTone}>{interventionStatus}</Badge>
               ) : null}
             </span>
           ),
@@ -362,10 +274,23 @@ export function DashboardPage() {
       ]
     : [];
 
+  const handleRetrySync = () => {
+    void dispatch(fetchBackendHealthThunk());
+    void dispatch(fetchBackendReadinessThunk());
+    void dispatch(fetchSupplyChainGraphThunk());
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Dashboard"
+        meta={
+          health?.data_source ? (
+            <Badge tone={health.database_backed ? "feasible" : "neutral"}>
+              Source: {health.data_source}
+            </Badge>
+          ) : null
+        }
         actions={
           <>
             {connectionStatus === "connected" && supplierCount === 0 ? (
@@ -380,8 +305,10 @@ export function DashboardPage() {
               </Button>
             ) : null}
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
+              loading={isRunning}
               disabled={
                 isRunning ||
                 connectionStatus !== "connected" ||
@@ -402,33 +329,23 @@ export function DashboardPage() {
       />
 
       {graphError || connectionStatus === "not_ready" ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
-        >
-          <div>
-            <span className="font-semibold">
-              {connectionStatus === "not_ready"
-                ? `Application Not Ready (${readiness?.error_code ?? "NOT_READY"}): `
-                : `Backend Error${graphErrorDetails?.code ? ` (${graphErrorDetails.code})` : ""}: `}
-            </span>
-            {readiness?.status === "not_ready" && readiness.error
+        <ErrorAlert
+          title={
+            connectionStatus === "not_ready"
+              ? `Application Not Ready (${readiness?.error_code ?? "NOT_READY"})`
+              : `Backend Error${graphErrorDetails?.code ? ` (${graphErrorDetails.code})` : ""}`
+          }
+          message={`${
+            readiness?.status === "not_ready" && readiness.error
               ? readiness.error
-              : graphError}
-            {graphErrorDetails?.requestId ? ` · Req ${graphErrorDetails.requestId}` : ""}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void dispatch(fetchBackendHealthThunk());
-              void dispatch(fetchBackendReadinessThunk());
-              void dispatch(fetchSupplyChainGraphThunk());
-            }}
-            className="font-semibold underline hover:opacity-80"
-          >
-            Retry Sync
-          </button>
-        </div>
+              : graphError ?? "Database readiness check failed."
+          }${graphErrorDetails?.requestId ? ` · Req ${graphErrorDetails.requestId}` : ""}`}
+          action={
+            <Button variant="secondary" size="sm" onClick={handleRetrySync}>
+              Retry Sync
+            </Button>
+          }
+        />
       ) : null}
 
       {simError ? (
@@ -438,37 +355,69 @@ export function DashboardPage() {
         />
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          <Card className="h-full">
-            <CardHeader
-              title="Simulation Overview"
-              subtitle="Latest supplier disruption event & downstream ripple cascade"
-              action={
-                latestResponse ? (
-                  <div className="flex items-center gap-1.5">
-                    <Badge tone="neutral">
-                      {latestRunIsBenchmark ? "Canonical 8h Benchmark" : "Standard Simulation"}
-                    </Badge>
-                    <Badge tone="dark">{latestResponse.event.supplier_id}</Badge>
-                  </div>
-                ) : null
-              }
-            />
-            <CardBody>
-              {!latestResponse ? (
-                <EmptyState
-                  icon={<Activity className="h-8 w-8" />}
-                  title="No Simulation Executed Yet"
-                  description="Trigger the canonical 8-hour benchmark above or open Disruption Simulation to inspect ripple impact, depletion curve, and order breaches."
+      {isInitialLoading ? (
+        <LoadingState label="Loading supply network…" />
+      ) : isBackendOffline ? (
+        <EmptyState
+          icon={<Network className="h-7 w-7 text-status-danger" />}
+          title="Backend Unavailable"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="primary" size="sm" onClick={handleRetrySync}>
+                Retry Connection
+              </Button>
+              <Link
+                href="/settings"
+                className={buttonClasses({ variant: "secondary", size: "sm" })}
+              >
+                Settings
+              </Link>
+            </div>
+          }
+        />
+      ) : isEmptyDataset ? (
+        <EmptyState
+          icon={<Upload className="h-7 w-7" />}
+          title="No Supply Data"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link
+                href="/import"
+                className={buttonClasses({ variant: "primary", size: "sm" })}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Import Data
+              </Link>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleRestoreBaseline}
+                disabled={graphLoading}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Restore Baseline
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <>
+          <MetricStrip items={kpiItems} />
+
+          {latestResponse ? (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              {/* Visual Intervention Timeline */}
+              <Card className="lg:col-span-6">
+                <CardHeader
+                  title="Intervention Window"
+                  helpText="ΔT = T_stockout − T_current − t_recovery"
                   action={
-                    <Link
-                      href="/simulation"
-                      className="inline-flex items-center gap-1.5 rounded-sm border border-carbon-950 bg-carbon-950 px-3.5 py-2 text-xs font-medium text-white hover:bg-carbon-800"
-                    >
-                      Go to Simulation
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="flex items-center gap-1.5">
+                      <Badge tone="neutral">
+                        {latestRunIsBenchmark ? "Canonical 8h Benchmark" : "Standard Simulation"}
+                      </Badge>
+                      <Badge tone={statusTone}>{interventionStatus}</Badge>
+                    </div>
                   }
                 />
                 <CardBody className="space-y-4">
