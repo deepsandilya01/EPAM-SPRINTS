@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,46 +14,75 @@ import {
   ShieldCheck,
   Upload,
   X,
+  type LucideIcon,
 } from "lucide-react";
 
+import reflowLogo from "@/assets/reflow-logo.svg";
 import { cn } from "@/shared/utils/format";
 
-const NAV_ITEMS = [
+interface NavItem {
+  label: string;
+  href: string;
+  matchPaths: string[];
+  icon: LucideIcon;
+}
+
+interface NavGroup {
+  heading: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Dashboard",
-    href: "/dashboard",
-    matchPaths: ["/", "/dashboard"],
-    icon: LayoutDashboard,
+    heading: "Workspace",
+    items: [
+      {
+        label: "Dashboard",
+        href: "/dashboard",
+        matchPaths: ["/", "/dashboard"],
+        icon: LayoutDashboard,
+      },
+      {
+        label: "Supply Chain Overview",
+        href: "/overview",
+        matchPaths: ["/overview"],
+        icon: Network,
+      },
+      {
+        label: "Data Import",
+        href: "/import",
+        matchPaths: ["/import"],
+        icon: Upload,
+      },
+    ],
   },
   {
-    label: "Disruption Simulation",
-    href: "/simulation",
-    matchPaths: ["/simulation"],
-    icon: Activity,
+    heading: "Analysis",
+    items: [
+      {
+        label: "Disruption Simulation",
+        href: "/simulation",
+        matchPaths: ["/simulation"],
+        icon: Activity,
+      },
+      {
+        label: "Recovery Engine",
+        href: "/recovery",
+        matchPaths: ["/recovery"],
+        icon: ShieldCheck,
+      },
+    ],
   },
   {
-    label: "Recovery Engine",
-    href: "/recovery",
-    matchPaths: ["/recovery"],
-    icon: ShieldCheck,
-  },
-  {
-    label: "Data Import",
-    href: "/import",
-    matchPaths: ["/import"],
-    icon: Upload,
-  },
-  {
-    label: "Supply Chain Overview",
-    href: "/overview",
-    matchPaths: ["/overview"],
-    icon: Network,
-  },
-  {
-    label: "Settings",
-    href: "/settings",
-    matchPaths: ["/settings"],
-    icon: Settings,
+    heading: "System",
+    items: [
+      {
+        label: "Settings",
+        href: "/settings",
+        matchPaths: ["/settings"],
+        icon: Settings,
+      },
+    ],
   },
 ];
 
@@ -62,6 +93,40 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
+function BrandMark({ collapsed }: { collapsed: boolean }) {
+  return (
+    <Link
+      href="/dashboard"
+      title={collapsed ? "RE:Flow" : undefined}
+      className={cn(
+        "flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-rail",
+        collapsed && "justify-center"
+      )}
+    >
+      <Image
+        src={reflowLogo}
+        alt="RE:Flow logo"
+        unoptimized
+        priority
+        className={cn(
+          "block shrink-0 object-contain",
+          collapsed ? "aspect-[1000/540] h-auto w-11" : "aspect-[1000/540] h-8 w-auto"
+        )}
+      />
+      {!collapsed ? (
+        <span className="min-w-0 leading-tight">
+          <span className="block text-base font-semibold tracking-tight text-ink">
+            RE:Flow
+          </span>
+          <span className="block text-[10px] font-medium tracking-wide text-ink-muted">
+            Team PHOTON
+          </span>
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
 export function Sidebar({
   collapsed,
   onToggleCollapse,
@@ -69,148 +134,172 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const pathname = usePathname();
+  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const mobileDialogRef = useRef<HTMLDialogElement | null>(null);
 
-  const renderLinks = (isCollapsed: boolean) => (
-    <nav aria-label="Primary Navigation" className="flex-1 space-y-1 px-2.5 py-4">
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const isActive = item.matchPaths.includes(pathname);
+  useEffect(() => {
+    const dialog = mobileDialogRef.current;
+    if (!dialog) return;
 
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onCloseMobile}
-            title={isCollapsed ? item.label : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-sm px-3 py-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
-              isActive
-                ? "bg-carbon-800 text-white"
-                : "text-[#A3A3A3] hover:bg-carbon-900 hover:text-white",
-              isCollapsed && "justify-center px-2"
+    if (mobileOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!mobileOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [mobileOpen]);
+
+  const renderNav = (isCollapsed: boolean, onItemClick?: () => void) => (
+    <nav aria-label="Primary" className="flex-1 overflow-y-auto px-2.5 py-4">
+      <div className="space-y-5">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.heading}>
+            {!isCollapsed ? (
+              <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
+                {group.heading}
+              </p>
+            ) : (
+              <div className="mx-2 mb-2 border-t border-hairline" aria-hidden="true" />
             )}
-          >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!isCollapsed ? <span className="truncate">{item.label}</span> : null}
-          </Link>
-        );
-      })}
+            <ul className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.matchPaths.includes(normalizedPath);
+
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onItemClick}
+                      aria-current={isActive ? "page" : undefined}
+                      title={isCollapsed ? item.label : undefined}
+                      className={cn(
+                        "group relative flex items-center gap-2.5 rounded px-2.5 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-rail",
+                        isActive
+                          ? "border border-hairline bg-surface font-medium text-ink"
+                          : "border border-transparent font-normal text-ink-secondary hover:bg-subtle-hover/80 hover:text-ink",
+                        isCollapsed && "justify-center px-2"
+                      )}
+                    >
+                      {isActive && !isCollapsed ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-1.5 left-0.5 w-0.5 rounded-full bg-accent"
+                        />
+                      ) : null}
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0 transition-colors",
+                          isActive ? "text-accent" : "text-ink-muted group-hover:text-ink"
+                        )}
+                        aria-hidden="true"
+                      />
+                      {!isCollapsed ? <span className="truncate">{item.label}</span> : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
     </nav>
   );
 
   return (
     <>
       <aside
+        aria-label="Sidebar"
         className={cn(
-          "hidden shrink-0 flex-col border-r border-carbon-800 bg-carbon-950 text-white transition-[width] duration-200 lg:flex",
-          collapsed ? "w-16" : "w-64"
+          "hidden shrink-0 flex-col border-r border-hairline bg-rail text-ink transition-[width] duration-200 lg:flex",
+          collapsed ? "w-16" : "w-60"
         )}
       >
         <div
           className={cn(
-            "flex h-14 items-center border-b border-carbon-800 px-4",
-            collapsed ? "justify-center" : "justify-between"
+            "flex h-14 items-center border-b border-hairline",
+            collapsed ? "justify-center px-2" : "justify-between px-3.5"
           )}
         >
-          {!collapsed ? (
-            <Link href="/dashboard" className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-sm border border-[#333333] bg-carbon-800 font-mono text-xs font-bold tracking-tight text-white">
-                RF
-              </span>
-              <div className="leading-tight">
-                <span className="block text-sm font-semibold tracking-tight text-white">
-                  RE:Flow
-                </span>
-                <span className="block font-mono text-[10px] uppercase tracking-widest text-[#777777]">
-                  Team PHOTON
-                </span>
-              </div>
-            </Link>
-          ) : (
-            <Link
-              href="/dashboard"
-              title="RE:Flow"
-              className="flex h-7 w-7 items-center justify-center rounded-sm border border-[#333333] bg-carbon-800 font-mono text-xs font-bold text-white"
-            >
-              RF
-            </Link>
-          )}
+          <BrandMark collapsed={collapsed} />
 
           {!collapsed ? (
             <button
               type="button"
               onClick={onToggleCollapse}
               aria-label="Collapse sidebar"
-              className="rounded-sm p-1 text-[#A3A3A3] hover:bg-carbon-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              aria-expanded={true}
+              className="rounded p-1.5 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
         </div>
 
-        {renderLinks(collapsed)}
+        {renderNav(collapsed)}
 
-        <div className="border-t border-carbon-800 p-2.5">
+        <div className="border-t border-hairline p-2.5">
           {collapsed ? (
             <button
               type="button"
               onClick={onToggleCollapse}
               aria-label="Expand sidebar"
-              className="flex w-full items-center justify-center rounded-sm p-2 text-[#A3A3A3] hover:bg-carbon-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              aria-expanded={false}
+              className="flex w-full items-center justify-center rounded p-2 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <div className="rounded-sm border border-carbon-800 bg-carbon-900 px-3 py-2.5">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-[#777777]">
-                Platform Scope
+            <div className="rounded border border-hairline bg-surface px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+                Decision Engine
               </p>
-              <p className="mt-0.5 text-xs font-medium text-white">
-                Graph · 72h Sim · OR-Tools
+              <p className="mt-0.5 font-mono text-[11px] font-medium text-ink-secondary">
+                DAG · 72h Sim · CP-SAT
               </p>
             </div>
           )}
         </div>
       </aside>
 
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 flex w-64 flex-col bg-carbon-950 text-white shadow-xl">
-            <div className="flex h-14 items-center justify-between border-b border-carbon-800 px-4">
-              <Link
-                href="/dashboard"
-                onClick={onCloseMobile}
-                className="flex items-center gap-2.5"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-sm border border-[#333333] bg-carbon-800 font-mono text-xs font-bold text-white">
-                  RF
-                </span>
-                <div>
-                  <span className="block text-sm font-semibold text-white">RE:Flow</span>
-                  <span className="block font-mono text-[10px] uppercase tracking-widest text-[#777777]">
-                    Team PHOTON
-                  </span>
-                </div>
-              </Link>
-              <button
-                type="button"
-                onClick={onCloseMobile}
-                aria-label="Close navigation menu"
-                className="rounded-sm p-1 text-[#A3A3A3] hover:bg-carbon-800 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <dialog
+        ref={mobileDialogRef}
+        id="mobile-nav-drawer"
+        aria-label="Navigation menu"
+        onClose={onCloseMobile}
+        onClick={(e) => {
+          if (e.target === mobileDialogRef.current) {
+            onCloseMobile();
+          }
+        }}
+        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r border-hairline bg-rail p-0 text-ink shadow-xl lg:hidden"
+      >
+        <div className="flex h-full flex-col">
+          <div className="flex h-14 items-center justify-between border-b border-hairline px-4">
+            <BrandMark collapsed={false} />
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
+              className="rounded p-1.5 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {renderNav(false, onCloseMobile)}
+
+          <div className="border-t border-hairline p-3">
+            <div className="rounded border border-hairline bg-surface px-3 py-2">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+                Decision Engine
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] font-medium text-ink-secondary">
+                DAG · 72h Sim · CP-SAT
+              </p>
             </div>
-            {renderLinks(false)}
-          </aside>
+          </div>
         </div>
-      ) : null}
+      </dialog>
     </>
   );
 }
-

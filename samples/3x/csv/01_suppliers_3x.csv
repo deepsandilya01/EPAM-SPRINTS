@@ -1,0 +1,7 @@
+supplier_id,name,location,recovery_lead_time_hours
+SUP-01,Apex Semiconductor Foundry,"Hsinchu, TW",4.5
+SUP-02,Horizon Energy Cells,"Pune, IN",6.0
+SUP-03,Kansai Power Devices,"Osaka, JP",5.0
+SUP-04,Bharat Precision Castings,"Indore, IN",7.0
+SUP-05,Stuttgart Die-Cast Forge,"Stuttgart, DE",12.0
+SUP-06,Guadalajara Harness Works,"Guadalajara, MX",5.5

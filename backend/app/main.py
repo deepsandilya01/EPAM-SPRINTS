@@ -162,6 +162,18 @@ def frontend_routes(request: Request):
     )
 
 
+@app.get("/icon.svg")
+def frontend_favicon():
+    """Serve Next.js static export app icon in unified deployment."""
+    icon_path = FRONTEND_OUT_DIR / "icon.svg"
+    if icon_path.exists():
+        return FileResponse(icon_path, media_type="image/svg+xml")
+    return JSONResponse(
+        status_code=404,
+        content={"error": "Resource not found", "status": 404},
+    )
+
+
 @app.get("/index.txt")
 @app.get("/dashboard.txt")
 @app.get("/simulation.txt")

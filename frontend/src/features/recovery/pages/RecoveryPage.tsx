@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft, Play, RefreshCw } from "lucide-react";
+import { Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { RecoveryComparisonCards } from "@/features/recovery/components/RecoveryComparisonCards";
@@ -15,7 +14,11 @@ import {
 } from "@/features/recovery/slices/recoverySlice";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { Badge } from "@/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { Button } from "@/shared/components/Button";
+import { Card, CardBody } from "@/shared/components/Card";
+import { FormField, Input, Select } from "@/shared/components/FormControls";
+import { ErrorAlert, LoadingState } from "@/shared/components/LoadingState";
+import { PageHeader } from "@/shared/components/PageHeader";
 import type { RecoveryRecommendRequest } from "@/shared/types/recovery";
 import type { SimulationResponse } from "@/shared/types/simulation";
 import { SUPPORTED_SUPPLIERS } from "@/shared/utils/constants";
@@ -23,11 +26,11 @@ import { useAppDispatch, useAppSelector } from "@/store";
 
 const WEIGHT_PRESETS: Record<
   RecoveryWeightPreset,
-  { cost_weight: number; delay_weight: number; label: string }
+  { cost_weight: number; delay_weight: number; label: string; pctCost: number }
 > = {
-  balanced: { cost_weight: 0.5, delay_weight: 0.5, label: "Balanced (50 / 50)" },
-  cost_first: { cost_weight: 0.8, delay_weight: 0.2, label: "Cost Priority (80 / 20)" },
-  speed_first: { cost_weight: 0.2, delay_weight: 0.8, label: "Speed Priority (20 / 80)" },
+  cost_first: { cost_weight: 0.8, delay_weight: 0.2, label: "Cost", pctCost: 80 },
+  balanced: { cost_weight: 0.5, delay_weight: 0.5, label: "Balanced", pctCost: 50 },
+  speed_first: { cost_weight: 0.2, delay_weight: 0.8, label: "Speed", pctCost: 20 },
 };
 
 function buildRecoveryRequestFromContext(
@@ -68,6 +71,7 @@ export function RecoveryPage() {
   const dispatch = useAppDispatch();
   const latestSimulation = useAppSelector(selectLatestResponse);
   const graphNodes = useAppSelector((state) => state.dashboard.nodes);
+  const connectionStatus = useAppSelector((state) => state.dashboard.connectionStatus);
   const {
     loading,
     status,
@@ -76,7 +80,6 @@ export function RecoveryPage() {
     rejectedCandidates,
     selectedOptionId,
     weightPreset,
-    dataSource,
     error,
   } = useAppSelector((state) => state.recovery);
 
@@ -86,16 +89,15 @@ export function RecoveryPage() {
       .map((node) => ({
         id: node.id,
         label:
-          node.name && node.name !== node.id
-            ? `${node.id} — ${node.name}`
-            : node.id,
+          node.name && node.name !== node.id ? `${node.id} · ${node.name}` : node.id,
       }))
       .sort((a, b) => a.id.localeCompare(b.id));
     return graphSuppliers.length > 0 ? graphSuppliers : [...SUPPORTED_SUPPLIERS];
   }, [graphNodes]);
 
   const [selectedSupplierId, setSelectedSupplierId] = useState("SUP-01");
-  const [delayHours, setDelayHours] = useState(8);
+  const [delayInput, setDelayInput] = useState("8");
+  const [delayValidationError, setDelayValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     const firstSupplier = supplierOptions[0];
@@ -107,29 +109,64 @@ export function RecoveryPage() {
     }
   }, [selectedSupplierId, supplierOptions]);
 
+  const parsedDelayHours = Number(delayInput);
+  const isDirectDelayValid =
+    Boolean(latestSimulation) ||
+    (delayInput.trim() !== "" &&
+      Number.isFinite(parsedDelayHours) &&
+      parsedDelayHours > 0 &&
+      parsedDelayHours <= 720);
+
+  const effectiveDelayHours =
+    Number.isFinite(parsedDelayHours) && parsedDelayHours > 0
+      ? parsedDelayHours
+      : 8;
+
   const recoveryRequest = useMemo(
     () =>
       buildRecoveryRequestFromContext(
         latestSimulation,
         selectedSupplierId,
-        delayHours,
+        effectiveDelayHours,
         weightPreset
       ),
-    [delayHours, latestSimulation, selectedSupplierId, weightPreset]
+    [effectiveDelayHours, latestSimulation, selectedSupplierId, weightPreset]
   );
 
   const handleGenerate = useCallback(
     (presetOverride?: RecoveryWeightPreset) => {
+      if (loading) return;
+      if (!latestSimulation) {
+        if (
+          delayInput.trim() === "" ||
+          !Number.isFinite(parsedDelayHours) ||
+          parsedDelayHours <= 0 ||
+          parsedDelayHours > 720
+        ) {
+          setDelayValidationError("0.5–720h required");
+          return;
+        }
+      }
+      setDelayValidationError(null);
       const targetPreset = presetOverride ?? weightPreset;
       const req = buildRecoveryRequestFromContext(
         latestSimulation,
         selectedSupplierId,
-        delayHours,
+        effectiveDelayHours,
         targetPreset
       );
-      dispatch(generateRecoveryPlanThunk({ request: req }));
+      void dispatch(generateRecoveryPlanThunk({ request: req }));
     },
-    [delayHours, dispatch, latestSimulation, selectedSupplierId, weightPreset]
+    [
+      delayInput,
+      dispatch,
+      effectiveDelayHours,
+      latestSimulation,
+      loading,
+      parsedDelayHours,
+      selectedSupplierId,
+      weightPreset,
+    ]
   );
 
   const handleWeightChange = useCallback(
@@ -145,169 +182,226 @@ export function RecoveryPage() {
     recoveryRequest.current_supplier_id ??
     recoveryRequest.supplier_id ??
     selectedSupplierId;
-  const displayPart = result?.part_id ?? recoveryRequest.part_id ?? "Auto-resolved";
+  const displayPart = result?.part_id ?? recoveryRequest.part_id;
+  const displayDelay =
+    latestSimulation?.event.delay_duration_hours ?? effectiveDelayHours;
   const displayStockout =
     result?.stockout_hour ?? recoveryRequest.stockout_hour ?? null;
 
+  const isContextStale =
+    Boolean(latestSimulation) &&
+    Boolean(result) &&
+    result?.disruption_id !== latestSimulation?.event.event_id;
+
+  const activeWeightCfg = WEIGHT_PRESETS[weightPreset];
+
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader
-          title="OR-Tools Recovery Action Engine"
-          subtitle="Evaluate alternate sourcing, express freight, and order prioritization against hard stockout and deadline constraints."
-          action={
-            <div className="flex flex-wrap items-center gap-2">
-              {dataSource === "live" ? (
-                <Badge tone="feasible">Live FastAPI</Badge>
-              ) : null}
-              {result ? (
-                <Badge tone="neutral">
-                  {result.plan_id} · {result.execution_time_ms.toFixed(2)} ms
-                </Badge>
-              ) : null}
-              <Link
-                href="/simulation"
-                className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Back to Simulation
-              </Link>
-              <button
-                type="button"
-                onClick={() => handleGenerate()}
-                disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-sm bg-carbon-950 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-carbon-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-              >
-                {loading ? (
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                {loading ? "Optimizing..." : "Generate Recovery Plan"}
-              </button>
-            </div>
-          }
-        />
-        <CardBody className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-mono text-ink-muted">Context:</span>
-            <Badge tone="dark">
-              {latestSimulation ? "Live Simulation Context" : "Direct Backend Lookup"}
+    <div className="space-y-5">
+      <PageHeader
+        title="Recovery"
+        meta={
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+            <Badge tone="neutral">
+              {displaySupplier}
+              {displayPart ? ` · ${displayPart}` : ""} · {displayDelay}h
             </Badge>
-            <Badge tone="neutral">Supplier: {displaySupplier}</Badge>
-            <Badge tone="neutral">Part: {displayPart}</Badge>
-            <Badge tone="critical">
-              Stockout: {displayStockout !== null ? `${displayStockout}h` : "Pending"}
-            </Badge>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {!latestSimulation ? (
-              <>
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="recovery-supplier-select"
-                    className="text-[11px] font-medium text-ink-muted"
-                  >
-                    Supplier:
-                  </label>
-                  <select
-                    id="recovery-supplier-select"
-                    value={selectedSupplierId}
-                    onChange={(e) => setSelectedSupplierId(e.target.value)}
-                    className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-                  >
-                    {supplierOptions.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="recovery-delay-hours"
-                    className="text-[11px] font-medium text-ink-muted"
-                  >
-                    Delay (h):
-                  </label>
-                  <input
-                    id="recovery-delay-hours"
-                    type="number"
-                    min={0.5}
-                    max={720}
-                    step={0.5}
-                    value={delayHours}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (Number.isFinite(val) && val > 0) {
-                        setDelayHours(val);
-                      }
-                    }}
-                    className="w-20 rounded-sm border border-hairline bg-surface px-2 py-1.5 font-mono text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-                  />
-                </div>
-              </>
+            {displayStockout !== null ? (
+              <Badge tone="critical">Stockout {displayStockout}h</Badge>
             ) : null}
+          </div>
+        }
+        actions={
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={loading || !isDirectDelayValid}
+            loading={loading}
+            onClick={() => handleGenerate()}
+          >
+            {!loading ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+            {loading ? "Optimizing…" : "Generate Plan"}
+          </Button>
+        }
+      />
 
+      {/* Compact Strategy & Direct Lookup Strip */}
+      <Card>
+        <CardBody className="flex flex-col justify-between gap-4 p-4 lg:flex-row lg:items-center">
+          {!latestSimulation ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <FormField id="recovery-supplier-select" label="Supplier" className="min-w-[180px]">
+                <Select
+                  id="recovery-supplier-select"
+                  disabled={loading}
+                  value={selectedSupplierId}
+                  onChange={(e) => setSelectedSupplierId(e.target.value)}
+                >
+                  {supplierOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <FormField
+                id="recovery-delay-hours"
+                label="Delay (h)"
+                error={delayValidationError}
+                className="w-28"
+              >
+                <Input
+                  id="recovery-delay-hours"
+                  type="number"
+                  min={0.5}
+                  max={720}
+                  step={0.5}
+                  disabled={loading}
+                  hasError={Boolean(delayValidationError)}
+                  aria-invalid={delayValidationError ? "true" : "false"}
+                  value={delayInput}
+                  onChange={(e) => {
+                    setDelayInput(e.target.value);
+                    if (delayValidationError) setDelayValidationError(null);
+                  }}
+                  onBlur={() => {
+                    if (
+                      delayInput.trim() === "" ||
+                      !Number.isFinite(Number(delayInput)) ||
+                      Number(delayInput) <= 0 ||
+                      Number(delayInput) > 720
+                    ) {
+                      setDelayValidationError("0.5–720h required");
+                    }
+                  }}
+                  className="tabular-nums"
+                />
+              </FormField>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs text-ink-muted tabular-nums">
+              <span className="font-medium text-ink">Active Scenario:</span>
+              <span>
+                {latestSimulation.event.supplier_id} ·{" "}
+                {latestSimulation.critical_part?.part_id ??
+                  latestSimulation.stockout.part_id}{" "}
+                · {latestSimulation.event.delay_duration_hours}h delay
+              </span>
+            </div>
+          )}
+
+          {/* Compact Segmented Strategy Control + Cost <-> Speed Visual Balance */}
+          <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-2">
-              <label
-                htmlFor="recovery-weight-preset"
-                className="text-[11px] font-medium text-ink-muted"
+              <span className="text-[11px] font-medium text-ink-muted">Priority</span>
+              <div
+                role="radiogroup"
+                aria-label="Optimization priority"
+                className="inline-flex rounded border border-hairline bg-canvas p-0.5"
               >
-                Ranking Priority:
-              </label>
-              <select
-                id="recovery-weight-preset"
-                value={weightPreset}
-                onChange={(e) =>
-                  handleWeightChange(e.target.value as RecoveryWeightPreset)
-                }
-                className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-              >
-                {Object.entries(WEIGHT_PRESETS).map(([key, cfg]) => (
-                  <option key={key} value={key}>
-                    {cfg.label}
-                  </option>
-                ))}
-              </select>
+                {(
+                  Object.entries(WEIGHT_PRESETS) as [
+                    RecoveryWeightPreset,
+                    (typeof WEIGHT_PRESETS)[RecoveryWeightPreset],
+                  ][]
+                ).map(([key, cfg]) => {
+                  const active = weightPreset === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={loading}
+                      onClick={() => handleWeightChange(key)}
+                      className={`rounded px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
+                        active
+                          ? "bg-accent text-white"
+                          : "text-ink-secondary hover:text-ink"
+                      }`}
+                    >
+                      {cfg.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              className="hidden items-center gap-2 text-[11px] text-ink-muted tabular-nums sm:flex"
+              aria-label={`Weight balance ${activeWeightCfg.pctCost}% cost, ${100 - activeWeightCfg.pctCost}% speed`}
+            >
+              <span>Cost {activeWeightCfg.pctCost}%</span>
+              <div className="flex h-1.5 w-20 overflow-hidden rounded-full bg-subtle">
+                <div
+                  className="h-full bg-ink transition-all"
+                  style={{ width: `${activeWeightCfg.pctCost}%` }}
+                />
+                <div
+                  className="h-full bg-signal-blue transition-all"
+                  style={{ width: `${100 - activeWeightCfg.pctCost}%` }}
+                />
+              </div>
+              <span>{100 - activeWeightCfg.pctCost}% Speed</span>
             </div>
           </div>
         </CardBody>
       </Card>
 
-      {error ? (
+      {connectionStatus === "disconnected" ? (
+        <ErrorAlert
+          title="Offline"
+          message="Backend connection required to generate recovery plans."
+        />
+      ) : null}
+
+      {isContextStale && !loading ? (
         <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded border border-status-critical-border bg-status-critical-bg px-3.5 py-2 text-xs text-status-critical"
         >
-          <span>{error}</span>
-          <button
+          <span>Simulation updated — regenerate plan to refresh results.</span>
+          <Button
             type="button"
-            onClick={() => dispatch(clearRecoveryError())}
-            className="font-medium underline"
+            variant="secondary"
+            size="sm"
+            onClick={() => handleGenerate()}
           >
-            Dismiss
-          </button>
+            Refresh Plan
+          </Button>
         </div>
       ) : null}
 
-      <RecoveryComparisonCards
-        status={status}
-        result={result}
-        options={options}
-        selectedOptionId={selectedOptionId}
-        stockoutHour={displayStockout}
-        onRunDefault={() => handleGenerate()}
-      />
+      {error ? (
+        <ErrorAlert
+          title="Recovery Error"
+          message={error}
+          onDismiss={() => dispatch(clearRecoveryError())}
+        />
+      ) : null}
 
-      <RecoveryOptionsTable
-        options={options}
-        rejectedCandidates={rejectedCandidates}
-        selectedOptionId={selectedOptionId}
-        onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
-      />
+      {loading ? (
+        <LoadingState label="Generating recovery options…" />
+      ) : (
+        <>
+          <RecoveryComparisonCards
+            status={status}
+            result={result}
+            options={options}
+            selectedOptionId={selectedOptionId}
+            stockoutHour={displayStockout}
+            hasSimulation={Boolean(latestSimulation)}
+          />
+
+          <RecoveryOptionsTable
+            options={options}
+            rejectedCandidates={rejectedCandidates}
+            selectedOptionId={selectedOptionId}
+            onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
+          />
+        </>
+      )}
     </div>
   );
 }
