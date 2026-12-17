@@ -10,7 +10,10 @@ from backend.app.database.repositories.exceptions import (
     InvalidRepositoryInputError,
     RepositoryError,
 )
-from backend.app.database.repositories.importing import ImportAuditRepository
+from backend.app.database.repositories.importing import (
+    ImportAuditRepository,
+    StagedImportRepository,
+)
 from backend.app.database.repositories.inventory import (
     InventoryRepository,
     WarehouseRepository,
@@ -30,6 +33,10 @@ from backend.app.database.repositories.orders import (
     OrderLineRepository,
     OrderRepository,
 )
+from backend.app.database.repositories.recovery import (
+    RecoveryOptionRepository,
+    RecoveryPlanRepository,
+)
 
 __all__ = [
     "BOMRepository",
@@ -46,7 +53,10 @@ __all__ = [
     "OrderRepository",
     "ProductRepository",
     "ProductionUnitRepository",
+    "RecoveryOptionRepository",
+    "RecoveryPlanRepository",
     "RepositoryError",
+    "StagedImportRepository",
     "SupplierMaterialRepository",
     "SupplierRepository",
     "WarehouseRepository",

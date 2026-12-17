@@ -108,7 +108,7 @@ def test_db_loader_supports_orm_like_objects_and_builds_graph():
 
 
 def test_graph_service_refresh_is_atomic_on_invalid_or_cyclic_data():
-    svc = GraphService()
+    svc = GraphService(use_database=False)
     assert svc.get_graph().number_of_nodes() == 19
 
     # Invalid/cyclic payload must raise and leave the baseline 19-node graph intact (IMP-11)

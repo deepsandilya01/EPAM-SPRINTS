@@ -14,8 +14,20 @@ import { useForm, type FieldErrors } from "react-hook-form";
 
 import {
   fetchBackendHealthThunk,
+  fetchSupplyChainGraphThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import {
+  CANONICAL_BENCHMARK_SPEC,
+  DEFAULT_SIMULATION_PARAMS,
+  SUPPORTED_DISRUPTION_TYPES,
+} from "@/shared/utils/constants";
+import {
+  deriveSupplierOptions,
+  hasCanonicalBenchmarkInputs,
+} from "@/shared/utils/suppliers";
 import {
   disruptionFormSchema,
   type DisruptionFormValues,
@@ -56,27 +68,14 @@ export function DisruptionForm() {
   const error = useAppSelector((state) => state.simulation.error);
   const nodes = useAppSelector((state) => state.dashboard.nodes);
   const graphLoading = useAppSelector((state) => state.dashboard.graphLoading);
-  const connectionStatus = useAppSelector((state) => state.dashboard.connectionStatus);
+  const hasLoadedGraph = useAppSelector((state) => state.dashboard.hasLoadedGraph);
+  const graphError = useAppSelector((state) => state.dashboard.graphError);
 
-  const [notesOpen, setNotesOpen] = useState(false);
-
-  const supplierOptions = useMemo(() => {
-    const graphSuppliers = nodes
-      .filter((n) => n.kind === "supplier" || n.tier === "supplier")
-      .map((node) => {
-        const displayName = node.name ?? node.label;
-        return {
-          id: node.id,
-          label:
-            displayName && displayName !== node.id
-              ? `${node.id} · ${displayName}`
-              : node.id,
-        };
-      })
-      .sort((a, b) => a.id.localeCompare(b.id));
-
-    return graphSuppliers.length > 0 ? graphSuppliers : [...SUPPORTED_SUPPLIERS];
-  }, [nodes]);
+  const supplierOptions = useMemo(() => deriveSupplierOptions(nodes), [nodes]);
+  const benchmarkAvailable = useMemo(
+    () => hasCanonicalBenchmarkInputs(nodes),
+    [nodes]
+  );
 
   const {
     register,
@@ -91,10 +90,10 @@ export function DisruptionForm() {
     mode: "onBlur",
     reValidateMode: "onChange",
     defaultValues: {
-      supplier_id: DEFAULT_BENCHMARK_REQUEST.supplier_id,
-      disruption_type: DEFAULT_BENCHMARK_REQUEST.disruption_type,
-      delay_duration_hours: DEFAULT_BENCHMARK_REQUEST.delay_duration_hours,
-      description: DEFAULT_BENCHMARK_REQUEST.description,
+      supplier_id: "",
+      disruption_type: DEFAULT_SIMULATION_PARAMS.disruption_type,
+      delay_duration_hours: DEFAULT_SIMULATION_PARAMS.delay_duration_hours,
+      description: DEFAULT_SIMULATION_PARAMS.description,
     },
   });
 
@@ -105,18 +104,19 @@ export function DisruptionForm() {
 
   useEffect(() => {
     const firstSupplier = supplierOptions[0];
-    if (
-      firstSupplier &&
-      !supplierOptions.some((opt) => opt.id === watchedSupplier)
-    ) {
+    if (!firstSupplier) {
+      if (watchedSupplier !== "") {
+        setValue("supplier_id", "", { shouldValidate: false });
+      }
+      return;
+    }
+    if (!supplierOptions.some((opt) => opt.id === watchedSupplier)) {
       setValue("supplier_id", firstSupplier.id, { shouldValidate: true });
     }
   }, [setValue, supplierOptions, watchedSupplier]);
 
   useEffect(() => {
-    if (watchedSupplier) {
-      dispatch(setSelectedSupplier(watchedSupplier));
-    }
+    dispatch(setSelectedSupplier(watchedSupplier ?? ""));
   }, [dispatch, watchedSupplier]);
 
   useEffect(() => {
@@ -125,11 +125,15 @@ export function DisruptionForm() {
     }
   }, [dispatch, watchedType]);
 
+  const hasValidSupplier =
+    supplierOptions.length > 0 &&
+    supplierOptions.some((opt) => opt.id === watchedSupplier);
+
   const isBusy =
     isSubmitting || executionState === "validating" || executionState === "running";
 
   const onValidSubmit = async (values: DisruptionFormValues) => {
-    if (isBusy) return;
+    if (isBusy || !hasValidSupplier) return;
 
     const payload = {
       supplier_id: values.supplier_id,
@@ -185,18 +189,51 @@ export function DisruptionForm() {
               </label>
               <Select
                 id="supplier_id"
-                disabled={isBusy}
-                required
-                hasError={Boolean(errors.supplier_id)}
-                aria-invalid={errors.supplier_id ? "true" : "false"}
+                disabled={isBusy || graphLoading || supplierOptions.length === 0}
                 {...register("supplier_id")}
               >
-                {supplierOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
+                {supplierOptions.length === 0 ? (
+                  <option value="">
+                    {graphLoading
+                      ? "Loading suppliers from PostgreSQL…"
+                      : graphError
+                        ? "Suppliers unavailable — retry connection"
+                        : "No active suppliers in database"}
                   </option>
-                ))}
-              </Select>
+                ) : (
+                  supplierOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))
+                )}
+              </select>
+              {errors.supplier_id ? (
+                <p className="mt-1 text-[11px] text-status-breached">
+                  {errors.supplier_id.message}
+                </p>
+              ) : null}
+              {!graphLoading && supplierOptions.length === 0 ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-status-breached">
+                  <span>
+                    {graphError
+                      ? "Unable to load suppliers from backend."
+                      : hasLoadedGraph
+                        ? "No suppliers found in PostgreSQL graph."
+                        : "Awaiting backend supplier sync."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void dispatch(fetchBackendHealthThunk());
+                      void dispatch(fetchSupplyChainGraphThunk());
+                    }}
+                    className="font-semibold underline hover:opacity-80"
+                  >
+                    Retry Sync
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             {/* 2. Disruption Type Segmented Selector */}
@@ -339,56 +376,115 @@ export function DisruptionForm() {
                 aria-invalid={errors.description ? "true" : "false"}
                 {...register("description")}
               />
+              {errors.description ? (
+                <p className="mt-1 text-[11px] text-status-breached">
+                  {errors.description.message}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {error ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-start justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-3.5 py-2.5 text-xs text-status-breached"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">
+                    {error.code}
+                    {error.statusCode ? ` (HTTP ${error.statusCode})` : ""}
+                    {error.requestId ? ` · Req ${error.requestId}` : ""}
+                  </p>
+                  <p className="mt-0.5">{error.message}</p>
+                  {error.message.includes("not found in graph") ? (
+                    <button
+                      type="button"
+                      disabled={graphLoading}
+                      onClick={async () => {
+                        const result = await dispatch(resetGraphThunk());
+                        if (resetGraphThunk.fulfilled.match(result)) {
+                          void dispatch(fetchBackendHealthThunk());
+                          dispatch(clearSimulationError());
+                        }
+                      }}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-status-breached-border bg-white px-2.5 py-1 font-medium text-status-breached hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      {graphLoading ? "Restoring Baseline Graph…" : "Restore Baseline Graph"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => dispatch(clearSimulationError())}
+                className="text-[11px] font-medium underline hover:opacity-80"
+              >
+                Dismiss
+              </button>
             </div>
           ) : null}
 
-          {errors.supplier_id ||
-          errors.disruption_type ||
-          errors.delay_duration_hours ||
-          errors.description ? (
-            <p role="alert" className="text-xs text-status-danger">
-              {errors.supplier_id?.message ??
-                errors.disruption_type?.message ??
-                errors.delay_duration_hours?.message ??
-                errors.description?.message}
-            </p>
-          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3.5">
+            <div className="flex items-center gap-2 text-xs text-ink-muted">
+              {executionState === "success" ? (
+                <span className="inline-flex items-center gap-1.5 text-status-feasible">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Backend response synchronized
+                </span>
+              ) : benchmarkAvailable ? (
+                <span>
+                  Canonical 8h benchmark available: {CANONICAL_BENCHMARK_SPEC.supplierId} ·{" "}
+                  {CANONICAL_BENCHMARK_SPEC.delayDurationHours.toFixed(1)}h (standard simulation runs use selected supplier)
+                </span>
+              ) : (
+                <span>
+                  {supplierOptions.length > 0
+                    ? `Dynamic simulation mode · ${supplierOptions.length} active DB supplier(s)`
+                    : "Simulation disabled until active supplier data loads from PostgreSQL"}
+                </span>
+              )}
+            </div>
 
-          {connectionStatus === "disconnected" ? (
-            <ErrorAlert
-              title="Offline"
-              message="Backend connection required to run simulation."
-            />
-          ) : null}
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isBusy || supplierOptions.length === 0}
+                onClick={() =>
+                  reset({
+                    supplier_id: supplierOptions[0]?.id ?? "",
+                    disruption_type: DEFAULT_SIMULATION_PARAMS.disruption_type,
+                    delay_duration_hours: DEFAULT_SIMULATION_PARAMS.delay_duration_hours,
+                    description: DEFAULT_SIMULATION_PARAMS.description,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset Form
+              </button>
 
-          {error ? (
-            <ErrorAlert
-              title="Simulation Error"
-              message={error.message}
-              onDismiss={() => dispatch(clearSimulationError())}
-              action={
-                error.message.includes("not found in graph") ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={graphLoading}
-                    loading={graphLoading}
-                    onClick={async () => {
-                      const result = await dispatch(resetGraphThunk());
-                      if (resetGraphThunk.fulfilled.match(result)) {
-                        void dispatch(fetchBackendHealthThunk());
-                        dispatch(clearSimulationError());
-                      }
-                    }}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Restore Baseline
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : null}
+              <button
+                type="submit"
+                disabled={isBusy || graphLoading || !hasValidSupplier}
+                className="inline-flex items-center gap-2 rounded-sm border border-carbon-950 bg-carbon-950 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950 focus-visible:ring-offset-2"
+              >
+                {isBusy ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Running Simulation…
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    RUN SIMULATION
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </form>
       </CardBody>
     </Card>

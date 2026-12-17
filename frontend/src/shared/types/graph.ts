@@ -49,6 +49,27 @@ export interface HealthResponse {
   database_backed?: boolean;
 }
 
+export interface ReadinessResponse {
+  status: "ready" | "not_ready" | string;
+  database_configured: boolean;
+  database_connected: boolean;
+  graph_initialized?: boolean;
+  data_source?: string;
+  node_count?: number;
+  edge_count?: number;
+  error_code?: string;
+  error?: string;
+}
+
+export interface DatabaseHealthResponse {
+  status: string;
+  database: string;
+  driver?: string;
+  connected: boolean;
+  error_code?: string;
+  error?: string;
+}
+
 export interface DownstreamResponse {
   root: string;
   node_id: string;

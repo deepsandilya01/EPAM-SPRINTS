@@ -12,6 +12,9 @@ import {
   Terminal,
 } from "lucide-react";
 
+import {
+  fetchDatabaseHealthThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 import { resetRecoveryState } from "@/features/recovery/slices/recoverySlice";
 import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { Badge } from "@/shared/components/Badge";
@@ -26,61 +29,13 @@ import { getApiBaseUrl, setApiBaseUrl } from "@/shared/services/api/axiosInstanc
 import { API_BASE_URL } from "@/shared/utils/constants";
 import { useAppDispatch, useAppSelector } from "@/store";
 
-function formatTimestamp(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function validateBackendUrl(rawValue: string): string | null {
-  const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return "URL must start with http:// or https://.";
-    }
-    return null;
-  } catch {
-    return "Enter a valid URL (for example http://localhost:5001) or leave blank.";
-  }
-}
-
 export function SettingsPage() {
   const dispatch = useAppDispatch();
-  const {
-    connectionStatus,
-    health,
-    nodes,
-    edges,
-    hasLoadedGraph,
-    graphLoading,
-    graphError,
-    lastSyncedAt,
-    undoDepth,
-    canUndo,
-    refreshBackendData,
-  } = useBackendSync();
-
-  const simRunCount = useAppSelector((state) => state.simulation.sessionRuns.length);
-  const hasActiveSim = useAppSelector((state) =>
-    Boolean(state.simulation.latestResponse)
-  );
-  const recoveryPlanId = useAppSelector(
-    (state) => state.recovery.result?.plan_id ?? null
-  );
-  const recoveryOptionsCount = useAppSelector(
-    (state) => state.recovery.options.length
-  );
-
-  const [urlInput, setUrlInput] = useState(() => getApiBaseUrl());
-  const [effectiveUrl, setEffectiveUrl] = useState(() => getApiBaseUrl());
+  const { connectionStatus, health, readiness, refreshBackendData } =
+    useBackendSync();
+  const dbHealth = useAppSelector((state) => state.dashboard.dbHealth);
+  const [urlInput, setUrlInput] = useState("");
+  const [savedNotice, setSavedNotice] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [stateNotice, setStateNotice] = useState<string | null>(null);
@@ -108,16 +63,16 @@ export function SettingsPage() {
     setUrlError(null);
     setSavedNotice(true);
     refreshBackendData();
-    setTimeout(() => setSavedNotice(false), 2500);
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => setSavedNotice(false), 2500);
+    void dispatch(fetchDatabaseHealthThunk());
   };
 
-  const handleResetEndpoint = () => {
-    setApiBaseUrl(API_BASE_URL);
-    setEffectiveUrl(API_BASE_URL);
-    setUrlInput(API_BASE_URL);
-    setUrlError(null);
-    refreshBackendData();
-  };
+  useEffect(() => {
+    void dispatch(fetchDatabaseHealthThunk());
+  }, [dispatch]);
 
   return (
     <div className="space-y-6">
@@ -195,8 +150,18 @@ export function SettingsPage() {
         <CardHeader
           title="Server Connection"
           action={
-            <Badge tone={hasOverride ? "critical" : "feasible"}>
-              {hasOverride ? "Session Override" : "Default"}
+            <Badge
+              tone={
+                connectionStatus === "connected"
+                  ? "feasible"
+                  : connectionStatus === "not_ready"
+                    ? "critical"
+                    : connectionStatus === "disconnected"
+                      ? "breached"
+                      : "neutral"
+              }
+            >
+              {connectionStatus}
             </Badge>
           }
         />
@@ -374,30 +339,19 @@ export function SettingsPage() {
                   : "Offline"}
               </p>
             </div>
-            <div className="rounded border border-hairline bg-canvas/60 p-3 text-xs tabular-nums">
-              <span className="text-[11px] font-medium text-ink-muted">
-                Last Graph Sync
-              </span>
-              <p className="mt-1 font-medium text-ink">
-                {lastSyncedAt ? formatTimestamp(lastSyncedAt) : "Not synced"}
+            <div className="rounded-sm border border-hairline bg-canvas p-3">
+              <span className="text-[11px] text-ink-muted">Backend Service &amp; Readiness</span>
+              <p className="mt-1 font-mono text-xs font-semibold text-ink">
+                {health
+                  ? `v${health.version} · ${readiness?.status ?? health.status} (${health.data_source ?? "active"})`
+                  : "Not connected"}
               </p>
-            </div>
-            <div className="rounded border border-hairline bg-canvas/60 p-3 text-xs tabular-nums">
-              <span className="text-[11px] font-medium text-ink-muted">
-                Graph Undo Stack
-              </span>
-              <p className="mt-1 font-medium text-ink">
-                {canUndo
-                  ? `${undoDepth} snapshot${undoDepth === 1 ? "" : "s"}`
-                  : "0 snapshots"}
-              </p>
-            </div>
-            <div className="rounded border border-hairline bg-canvas/60 p-3 text-xs">
-              <span className="text-[11px] font-medium text-ink-muted">
-                Core Endpoints
-              </span>
-              <p className="mt-1 font-medium text-ink">
-                /api/v1/health · /graph · /simulation · /recovery · /import
+              <p className="mt-1 text-[11px] text-ink-muted">
+                {dbHealth
+                  ? `DB Probe: ${dbHealth.connected ? "Connected" : dbHealth.error_code ?? "Unavailable"}`
+                  : readiness
+                    ? `DB Ready: ${readiness.database_connected ? "Yes" : readiness.error_code ?? "No"}`
+                    : "DB status unchecked"}
               </p>
             </div>
           </div>

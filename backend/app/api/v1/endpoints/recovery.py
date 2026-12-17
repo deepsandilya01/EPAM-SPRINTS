@@ -5,7 +5,13 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 
+from backend.app.database.connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+    DatabaseEmptyError,
+)
 from backend.app.schemas.recovery import (
     RecoveryCompareResponseSchema,
     RecoveryPlanResponseSchema,
@@ -35,6 +41,13 @@ def api_recommend_recovery(request: RecoveryRecommendRequest):
         return recovery_service.recommend(request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except Exception as exc:
         logger.exception("Unhandled error during recovery generation")
         raise HTTPException(

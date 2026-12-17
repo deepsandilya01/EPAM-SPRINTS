@@ -11,8 +11,17 @@ from fastapi.testclient import TestClient
 from backend.app.data.loader import get_data_file_path, load_scenario_dataset
 from backend.app.domain.graph.builder import build_graph
 from backend.app.domain.validation import ValidationPolicy
-from backend.app.main import app
-from backend.app.services.graph_service import GRAPH, UNDO_STACK
+from backend.app.services.graph_service import (
+    GRAPH,
+    UNDO_STACK,
+    service_instance,
+)
+
+# Configure explicit fixture-backed singleton graph for test clients before FastAPI imports
+# initialize simulation/recovery singletons, keeping production GraphService() strict DB-only.
+service_instance.configure_fixture_mode()
+
+from backend.app.main import app  # noqa: E402
 
 
 class FastAPITestResponseWrapper:

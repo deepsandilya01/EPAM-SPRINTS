@@ -7,7 +7,13 @@ import pathlib
 from typing import Optional
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, Query, UploadFile, status
+from sqlalchemy.exc import SQLAlchemyError
 
+from backend.app.database.connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+    DatabaseEmptyError,
+)
 from backend.app.domain.importing.parser import MAX_UPLOAD_BYTES
 from backend.app.schemas.importing import (
     ImportErrorsResponse,
@@ -19,7 +25,10 @@ from backend.app.schemas.importing import (
     ImportValidateRequest,
     ImportValidateResponse,
 )
-from backend.app.services.import_service import import_service
+from backend.app.services.import_service import (
+    GraphRefreshAfterCommitError,
+    import_service,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +70,13 @@ async def api_upload_import(
         )
     except HTTPException:
         raise
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:
@@ -94,6 +110,13 @@ def api_validate_import(
         return import_service.validate_import(target_id, strict_warnings=strict)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except Exception as exc:
         logger.exception("Unhandled error during import validation")
         raise HTTPException(
@@ -123,6 +146,13 @@ def api_import_preview(import_id: str):
         return import_service.get_preview(import_id)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except Exception as exc:
         logger.exception("Unhandled error generating import preview")
         raise HTTPException(
@@ -144,6 +174,14 @@ def api_execute_import(import_id: str, payload: ImportExecuteRequest):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (
+        GraphRefreshAfterCommitError,
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except RuntimeError as exc:
         logger.exception("Import execution rolled back due to internal runtime failure")
         raise HTTPException(
@@ -158,6 +196,29 @@ def api_execute_import(import_id: str, payload: ImportExecuteRequest):
         ) from exc
 
 
+@router.post(
+    "/{import_id}/refresh",
+    response_model=ImportExecuteResponse,
+    summary="Retry graph refresh for a committed import",
+)
+def api_retry_import_graph_refresh(import_id: str):
+    """Retry NetworkX graph refresh for an already-committed import without re-committing."""
+    try:
+        return import_service.retry_graph_refresh(import_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (
+        GraphRefreshAfterCommitError,
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
+
+
 @router.get(
     "/{import_id}/errors",
     response_model=ImportErrorsResponse,
@@ -169,6 +230,13 @@ def api_import_errors(import_id: str):
         return import_service.get_errors(import_id)
     except KeyError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except Exception as exc:
         logger.exception("Unhandled error retrieving import errors")
         raise HTTPException(

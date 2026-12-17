@@ -20,12 +20,14 @@ export interface SimulationErrorState {
   code: string;
   message: string;
   statusCode: number | null;
+  requestId?: string | null;
 }
 
 export interface SimulationState {
   executionState: SimulationExecutionState;
   currentRequest: DisruptionRequest | null;
   latestResponse: SimulationResponse | null;
+  latestRunIsBenchmark: boolean;
   error: SimulationErrorState | null;
   selectedSupplier: string;
   selectedDisruptionType: DisruptionType;
@@ -37,8 +39,9 @@ const initialState: SimulationState = {
   executionState: "idle",
   currentRequest: null,
   latestResponse: null,
+  latestRunIsBenchmark: false,
   error: null,
-  selectedSupplier: "SUP-01",
+  selectedSupplier: "",
   selectedDisruptionType: "SUPPLIER_DELAY",
   selectedTimelineHour: 0,
   sessionRuns: [],
@@ -47,7 +50,7 @@ const initialState: SimulationState = {
 export const runDisruptionSimulationThunk = createAsyncThunk<
   SimulationResponse,
   DisruptionRequest,
-  { rejectValue: { code: string; message: string; statusCode: number | null } }
+  { rejectValue: SimulationErrorState }
 >("simulation/runDisruption", async (request, { rejectWithValue }) => {
   try {
     return await simulationApi.runDisruptionSimulation(request);
@@ -57,12 +60,14 @@ export const runDisruptionSimulationThunk = createAsyncThunk<
         code: err.code,
         message: err.message,
         statusCode: err.statusCode,
+        requestId: err.requestId,
       });
     }
     return rejectWithValue({
       code: "UNKNOWN_ERROR",
       message: err instanceof Error ? err.message : "Simulation execution failed.",
       statusCode: null,
+      requestId: null,
     });
   }
 });
@@ -70,7 +75,7 @@ export const runDisruptionSimulationThunk = createAsyncThunk<
 export const runBenchmarkSimulationThunk = createAsyncThunk<
   SimulationResponse,
   void,
-  { rejectValue: { code: string; message: string; statusCode: number | null } }
+  { rejectValue: SimulationErrorState }
 >("simulation/runBenchmark", async (_, { rejectWithValue }) => {
   try {
     return await simulationApi.runBenchmarkSimulation();
@@ -80,12 +85,14 @@ export const runBenchmarkSimulationThunk = createAsyncThunk<
         code: err.code,
         message: err.message,
         statusCode: err.statusCode,
+        requestId: err.requestId,
       });
     }
     return rejectWithValue({
       code: "UNKNOWN_ERROR",
       message: err instanceof Error ? err.message : "Benchmark execution failed.",
       statusCode: null,
+      requestId: null,
     });
   }
 });
@@ -142,6 +149,7 @@ const simulationSlice = createSlice({
       .addCase(runDisruptionSimulationThunk.fulfilled, (state, action) => {
         state.executionState = "success";
         state.latestResponse = action.payload;
+        state.latestRunIsBenchmark = false;
         state.error = null;
         state.selectedTimelineHour = 0;
         state.sessionRuns = [action.payload, ...state.sessionRuns].slice(0, 10);
@@ -156,19 +164,20 @@ const simulationSlice = createSlice({
       })
       .addCase(runBenchmarkSimulationThunk.pending, (state) => {
         state.executionState = "running";
-        state.currentRequest = {
-          supplier_id: "SUP-01",
-          disruption_type: "SUPPLIER_DELAY",
-          delay_duration_hours: 8.0,
-          description: "Canonical 8-hour benchmark scenario",
-        };
-        state.selectedSupplier = "SUP-01";
-        state.selectedDisruptionType = "SUPPLIER_DELAY";
         state.error = null;
       })
       .addCase(runBenchmarkSimulationThunk.fulfilled, (state, action) => {
         state.executionState = "success";
         state.latestResponse = action.payload;
+        state.latestRunIsBenchmark = true;
+        state.selectedSupplier = action.payload.event.supplier_id;
+        state.currentRequest = {
+          supplier_id: action.payload.event.supplier_id,
+          disruption_type: "SUPPLIER_DELAY",
+          delay_duration_hours: action.payload.event.delay_duration_hours,
+          description: action.payload.event.description,
+        };
+        state.selectedDisruptionType = "SUPPLIER_DELAY";
         state.error = null;
         state.selectedTimelineHour = 0;
         state.sessionRuns = [action.payload, ...state.sessionRuns].slice(0, 10);

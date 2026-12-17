@@ -1,12 +1,19 @@
 "use client";
 
-import { Play } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, ArrowLeft, GitCompare, Play, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import {
+  fetchBackendHealthThunk,
+  fetchSupplyChainGraphThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 import { RecoveryComparisonCards } from "@/features/recovery/components/RecoveryComparisonCards";
 import { RecoveryOptionsTable } from "@/features/recovery/components/RecoveryOptionsTable";
 import {
   clearRecoveryError,
+  compareRecoveryPlanThunk,
+  fetchRecoveryPlanThunk,
   generateRecoveryPlanThunk,
   setRecoveryWeightPreset,
   setSelectedRecoveryOption,
@@ -21,7 +28,7 @@ import { ErrorAlert, LoadingState } from "@/shared/components/LoadingState";
 import { PageHeader } from "@/shared/components/PageHeader";
 import type { RecoveryRecommendRequest } from "@/shared/types/recovery";
 import type { SimulationResponse } from "@/shared/types/simulation";
-import { SUPPORTED_SUPPLIERS } from "@/shared/utils/constants";
+import { deriveSupplierOptions } from "@/shared/utils/suppliers";
 import { useAppDispatch, useAppSelector } from "@/store";
 
 const WEIGHT_PRESETS: Record<
@@ -71,11 +78,15 @@ export function RecoveryPage() {
   const dispatch = useAppDispatch();
   const latestSimulation = useAppSelector(selectLatestResponse);
   const graphNodes = useAppSelector((state) => state.dashboard.nodes);
-  const connectionStatus = useAppSelector((state) => state.dashboard.connectionStatus);
+  const graphLoading = useAppSelector((state) => state.dashboard.graphLoading);
+  const graphError = useAppSelector((state) => state.dashboard.graphError);
   const {
     loading,
+    lookupLoading,
+    comparisonLoading,
     status,
     result,
+    comparison,
     options,
     rejectedCandidates,
     selectedOptionId,
@@ -83,44 +94,35 @@ export function RecoveryPage() {
     error,
   } = useAppSelector((state) => state.recovery);
 
-  const supplierOptions = useMemo(() => {
-    const graphSuppliers = graphNodes
-      .filter((n) => n.kind === "supplier" || n.tier === "supplier")
-      .map((node) => ({
-        id: node.id,
-        label:
-          node.name && node.name !== node.id ? `${node.id} · ${node.name}` : node.id,
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id));
-    return graphSuppliers.length > 0 ? graphSuppliers : [...SUPPORTED_SUPPLIERS];
-  }, [graphNodes]);
+  const supplierOptions = useMemo(() => deriveSupplierOptions(graphNodes), [graphNodes]);
 
-  const [selectedSupplierId, setSelectedSupplierId] = useState("SUP-01");
-  const [delayInput, setDelayInput] = useState("8");
-  const [delayValidationError, setDelayValidationError] = useState<string | null>(null);
+  const [selectedSupplierId, setSelectedSupplierId] = useState("");
+  const [delayHours, setDelayHours] = useState(8);
+  const [lookupPlanId, setLookupPlanId] = useState("");
 
   useEffect(() => {
     const firstSupplier = supplierOptions[0];
-    if (
-      firstSupplier &&
-      !supplierOptions.some((s) => s.id === selectedSupplierId)
-    ) {
+    if (!firstSupplier) {
+      if (selectedSupplierId !== "") {
+        setSelectedSupplierId("");
+      }
+      return;
+    }
+    if (!supplierOptions.some((s) => s.id === selectedSupplierId)) {
       setSelectedSupplierId(firstSupplier.id);
     }
   }, [selectedSupplierId, supplierOptions]);
 
-  const parsedDelayHours = Number(delayInput);
-  const isDirectDelayValid =
-    Boolean(latestSimulation) ||
-    (delayInput.trim() !== "" &&
-      Number.isFinite(parsedDelayHours) &&
-      parsedDelayHours > 0 &&
-      parsedDelayHours <= 720);
+  useEffect(() => {
+    if (result?.plan_id) {
+      setLookupPlanId(result.plan_id);
+    }
+  }, [result?.plan_id]);
 
-  const effectiveDelayHours =
-    Number.isFinite(parsedDelayHours) && parsedDelayHours > 0
-      ? parsedDelayHours
-      : 8;
+  const hasValidContext =
+    Boolean(latestSimulation) ||
+    (supplierOptions.length > 0 &&
+      supplierOptions.some((s) => s.id === selectedSupplierId));
 
   const recoveryRequest = useMemo(
     () =>
@@ -135,19 +137,7 @@ export function RecoveryPage() {
 
   const handleGenerate = useCallback(
     (presetOverride?: RecoveryWeightPreset) => {
-      if (loading) return;
-      if (!latestSimulation) {
-        if (
-          delayInput.trim() === "" ||
-          !Number.isFinite(parsedDelayHours) ||
-          parsedDelayHours <= 0 ||
-          parsedDelayHours > 720
-        ) {
-          setDelayValidationError("0.5–720h required");
-          return;
-        }
-      }
-      setDelayValidationError(null);
+      if (loading || lookupLoading || !hasValidContext) return;
       const targetPreset = presetOverride ?? weightPreset;
       const req = buildRecoveryRequestFromContext(
         latestSimulation,
@@ -155,26 +145,45 @@ export function RecoveryPage() {
         effectiveDelayHours,
         targetPreset
       );
-      void dispatch(generateRecoveryPlanThunk({ request: req }));
+      void dispatch(generateRecoveryPlanThunk({ request: req })).then((res) => {
+        if (
+          generateRecoveryPlanThunk.fulfilled.match(res) &&
+          res.payload.result.plan_id
+        ) {
+          void dispatch(compareRecoveryPlanThunk(res.payload.result.plan_id));
+        }
+      });
     },
     [
-      delayInput,
+      delayHours,
       dispatch,
-      effectiveDelayHours,
+      hasValidContext,
       latestSimulation,
       loading,
-      parsedDelayHours,
+      lookupLoading,
       selectedSupplierId,
       weightPreset,
     ]
   );
 
+  const handleLoadPlan = useCallback(() => {
+    const trimmed = lookupPlanId.trim();
+    if (!trimmed || loading || lookupLoading) return;
+    void dispatch(fetchRecoveryPlanThunk(trimmed)).then((res) => {
+      if (fetchRecoveryPlanThunk.fulfilled.match(res)) {
+        void dispatch(compareRecoveryPlanThunk(res.payload.result.plan_id));
+      }
+    });
+  }, [dispatch, loading, lookupLoading, lookupPlanId]);
+
   const handleWeightChange = useCallback(
     (preset: RecoveryWeightPreset) => {
       dispatch(setRecoveryWeightPreset(preset));
-      handleGenerate(preset);
+      if (hasValidContext) {
+        handleGenerate(preset);
+      }
     },
-    [dispatch, handleGenerate]
+    [dispatch, handleGenerate, hasValidContext]
   );
 
   const displaySupplier =
@@ -196,14 +205,67 @@ export function RecoveryPage() {
   const activeWeightCfg = WEIGHT_PRESETS[weightPreset];
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Recovery"
-        meta={
-          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
-            <Badge tone="neutral">
-              {displaySupplier}
-              {displayPart ? ` · ${displayPart}` : ""} · {displayDelay}h
+    <div className="space-y-6">
+      <Card>
+        <CardHeader
+          title="OR-Tools Recovery Action Engine"
+          subtitle="Evaluate alternate sourcing, express freight, and order prioritization against hard stockout and deadline constraints."
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {dataSource === "live" ? (
+                <Badge tone="feasible">Live FastAPI</Badge>
+              ) : null}
+              {result ? (
+                <>
+                  <Badge tone="neutral">
+                    {result.plan_id} · {result.execution_time_ms.toFixed(2)} ms
+                  </Badge>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void dispatch(compareRecoveryPlanThunk(result.plan_id))
+                    }
+                    disabled={comparisonLoading}
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas disabled:opacity-50"
+                  >
+                    <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
+                    {comparisonLoading ? "Comparing..." : "Compare Tradeoffs"}
+                  </button>
+                </>
+              ) : null}
+              <Link
+                href="/simulation"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Simulation
+              </Link>
+              <button
+                type="button"
+                onClick={() => handleGenerate()}
+                disabled={loading || lookupLoading || !hasValidContext}
+                className="inline-flex items-center gap-1.5 rounded-sm bg-carbon-950 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+              >
+                {loading ? (
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {loading ? "Optimizing..." : "Generate Recovery Plan"}
+              </button>
+            </div>
+          }
+        />
+        <CardBody className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-mono text-ink-muted">Context:</span>
+            <Badge tone="dark">
+              {latestSimulation ? "Live Simulation Context" : "Direct Backend Lookup"}
+            </Badge>
+            <Badge tone="neutral">Supplier: {displaySupplier}</Badge>
+            <Badge tone="neutral">Part: {displayPart}</Badge>
+            <Badge tone="critical">
+              Stockout: {displayStockout !== null ? `${displayStockout}h` : "Pending"}
             </Badge>
             {displayStockout !== null ? (
               <Badge tone="critical">Stockout {displayStockout}h</Badge>
@@ -225,25 +287,40 @@ export function RecoveryPage() {
         }
       />
 
-      {/* Compact Strategy & Direct Lookup Strip */}
-      <Card>
-        <CardBody className="flex flex-col justify-between gap-4 p-4 lg:flex-row lg:items-center">
-          {!latestSimulation ? (
-            <div className="flex flex-wrap items-end gap-3">
-              <FormField id="recovery-supplier-select" label="Supplier" className="min-w-[180px]">
-                <Select
-                  id="recovery-supplier-select"
-                  disabled={loading}
-                  value={selectedSupplierId}
-                  onChange={(e) => setSelectedSupplierId(e.target.value)}
-                >
-                  {supplierOptions.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
+          <div className="flex flex-wrap items-center gap-3">
+            {!latestSimulation ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="recovery-supplier-select"
+                    className="text-[11px] font-medium text-ink-muted"
+                  >
+                    Supplier:
+                  </label>
+                  <select
+                    id="recovery-supplier-select"
+                    disabled={graphLoading || supplierOptions.length === 0 || loading}
+                    value={selectedSupplierId}
+                    onChange={(e) => setSelectedSupplierId(e.target.value)}
+                    className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950 disabled:cursor-not-allowed disabled:bg-canvas"
+                  >
+                    {supplierOptions.length === 0 ? (
+                      <option value="">
+                        {graphLoading
+                          ? "Loading DB suppliers…"
+                          : graphError
+                            ? "Suppliers unavailable"
+                            : "No active suppliers in DB"}
+                      </option>
+                    ) : (
+                      supplierOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
 
               <FormField
                 id="recovery-delay-hours"
@@ -291,8 +368,29 @@ export function RecoveryPage() {
             </div>
           )}
 
-          {/* Compact Segmented Strategy Control + Cost <-> Speed Visual Balance */}
-          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="recovery-plan-lookup" className="sr-only">
+                Persisted Plan ID
+              </label>
+              <input
+                id="recovery-plan-lookup"
+                type="text"
+                value={lookupPlanId}
+                onChange={(e) => setLookupPlanId(e.target.value)}
+                placeholder="Load REC-... plan ID"
+                className="w-40 rounded-sm border border-hairline bg-surface px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-ink-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
+              />
+              <button
+                type="button"
+                onClick={handleLoadPlan}
+                disabled={lookupLoading || !lookupPlanId.trim()}
+                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                {lookupLoading ? "Loading..." : "Load Plan"}
+              </button>
+            </div>
+
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-medium text-ink-muted">Priority</span>
               <div
@@ -349,20 +447,46 @@ export function RecoveryPage() {
         </CardBody>
       </Card>
 
-      {connectionStatus === "disconnected" ? (
-        <ErrorAlert
-          title="Offline"
-          message="Backend connection required to generate recovery plans."
-        />
+      {!latestSimulation && !graphLoading && supplierOptions.length === 0 ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
+        >
+          <span>
+            {graphError
+              ? `Supplier data unavailable (${graphError}). Retry backend sync before generating recovery plans.`
+              : "No active suppliers found in PostgreSQL. Import or seed suppliers to enable recovery optimization."}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void dispatch(fetchBackendHealthThunk());
+              void dispatch(fetchSupplyChainGraphThunk());
+            }}
+            className="font-semibold underline hover:opacity-80"
+          >
+            Retry Sync
+          </button>
+        </div>
       ) : null}
 
-      {isContextStale && !loading ? (
+      {error ? (
         <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded border border-status-critical-border bg-status-critical-bg px-3.5 py-2 text-xs text-status-critical"
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached"
         >
-          <span>Simulation updated — regenerate plan to refresh results.</span>
-          <Button
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                {error.code}
+                {error.statusCode ? ` (HTTP ${error.statusCode})` : ""}
+                {error.requestId ? ` · Req ${error.requestId}` : ""}
+              </p>
+              <p className="mt-0.5">{error.message}</p>
+            </div>
+          </div>
+          <button
             type="button"
             variant="secondary"
             size="sm"
@@ -373,13 +497,45 @@ export function RecoveryPage() {
         </div>
       ) : null}
 
-      {error ? (
-        <ErrorAlert
-          title="Recovery Error"
-          message={error}
-          onDismiss={() => dispatch(clearRecoveryError())}
-        />
+      {comparison ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-hairline bg-surface px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="dark">Persisted Plan Comparison · {comparison.plan_id}</Badge>
+            <span className="font-mono text-ink">
+              Cost Range: $
+              {typeof comparison.cost_range?.min === "number"
+                ? comparison.cost_range.min.toFixed(0)
+                : "N/A"}{" "}
+              – $
+              {typeof comparison.cost_range?.max === "number"
+                ? comparison.cost_range.max.toFixed(0)
+                : "N/A"}
+            </span>
+            <span className="font-mono text-ink-muted">
+              Arrival Window:{" "}
+              {typeof comparison.arrival_range_hours?.min === "number"
+                ? `${comparison.arrival_range_hours.min}h`
+                : "N/A"}{" "}
+              –{" "}
+              {typeof comparison.arrival_range_hours?.max === "number"
+                ? `${comparison.arrival_range_hours.max}h`
+                : "N/A"}
+            </span>
+          </div>
+          {comparison.recommended_option_id ? (
+            <Badge tone="feasible">Recommended: {comparison.recommended_option_id}</Badge>
+          ) : null}
+        </div>
       ) : null}
+
+      <RecoveryComparisonCards
+        status={status}
+        result={result}
+        options={options}
+        selectedOptionId={selectedOptionId}
+        stockoutHour={displayStockout}
+        onRunDefault={hasValidContext ? () => handleGenerate() : undefined}
+      />
 
       {loading ? (
         <LoadingState label="Generating recovery options…" />

@@ -6,6 +6,7 @@ from backend.app.database.base import NAMING_CONVENTION, Base
 from backend.app.database.connection import (
     DatabaseConfigError,
     DatabaseConnectionError,
+    DatabaseEmptyError,
     build_engine,
     get_engine,
     mask_database_url,
@@ -24,6 +25,7 @@ __all__ = [
     "NAMING_CONVENTION",
     "DatabaseConfigError",
     "DatabaseConnectionError",
+    "DatabaseEmptyError",
     "build_engine",
     "get_engine",
     "get_session_factory",

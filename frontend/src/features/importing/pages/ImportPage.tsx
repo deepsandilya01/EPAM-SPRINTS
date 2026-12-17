@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, Check, CheckCircle2, Network, XCircle } from "lucide-react";
+import { useEffect } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Network,
+  RefreshCw,
+} from "lucide-react";
 
 import { FileUploadDropzone } from "@/features/importing/components/FileUploadDropzone";
 import { ImportHistoryTable } from "@/features/importing/components/ImportHistoryTable";
@@ -15,6 +22,7 @@ import {
   fetchImportErrorsThunk,
   fetchImportHistoryThunk,
   resetStagedImport,
+  retryImportGraphRefreshThunk,
   revalidateImportThunk,
   setReplaceScope,
   setSelectedImportMode,
@@ -131,20 +139,48 @@ function ImportStepper({
 
 export function ImportPage() {
   const dispatch = useAppDispatch();
-  const { refreshBackendData } = useBackendSync();
-  const importing = useAppSelector((state) => state.importing);
-
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [entityType, setEntityType] = useState("");
+  const {
+    phase,
+    stagedImportId,
+    pendingRefreshImportId,
+    refreshingGraph,
+    preview,
+    executeResult,
+    selectedMode,
+    replaceScope,
+    strictWarnings,
+    history,
+    historyLoading,
+    inspectedErrors,
+    errorsLoading,
+    error,
+    errorDetails,
+  } = useAppSelector((state) => state.importing);
 
   useEffect(() => {
     void dispatch(fetchImportHistoryThunk());
   }, [dispatch]);
 
   const isBusy =
-    importing.phase === "uploading" ||
-    importing.phase === "validating" ||
-    importing.phase === "executing";
+    phase === "uploading" ||
+    phase === "validating" ||
+    phase === "executing" ||
+    refreshingGraph;
+  const isRefreshPending =
+    phase === "committed_refresh_pending" && Boolean(pendingRefreshImportId);
+  const isCommitted =
+    (phase === "committed" && Boolean(executeResult?.committed)) || isRefreshPending;
+
+  const handleRetryGraphRefresh = () => {
+    if (!pendingRefreshImportId || refreshingGraph) return;
+    void dispatch(retryImportGraphRefreshThunk(pendingRefreshImportId)).then((res) => {
+      if (retryImportGraphRefreshThunk.fulfilled.match(res)) {
+        void dispatch(fetchSupplyChainGraphThunk());
+        void dispatch(fetchBackendHealthThunk());
+      }
+      void dispatch(fetchImportHistoryThunk());
+    });
+  };
 
   const handleUploadAndValidate = async () => {
     if (!selectedFile || isBusy) return;
@@ -223,9 +259,17 @@ export function ImportPage() {
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded border border-status-critical-border bg-status-critical-bg px-4 py-3 text-xs text-status-critical"
         >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{importing.error}</span>
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                Import Operation Error
+                {errorDetails?.code ? ` (${errorDetails.code})` : ""}
+                {errorDetails?.statusCode ? ` · HTTP ${errorDetails.statusCode}` : ""}
+                {errorDetails?.requestId ? ` · Req ${errorDetails.requestId}` : ""}
+              </p>
+              <p className="mt-0.5">{error}</p>
+            </div>
           </div>
           <Button
             type="button"
@@ -234,7 +278,71 @@ export function ImportPage() {
             onClick={() => dispatch(clearImportError())}
           >
             Dismiss
-          </Button>
+          </button>
+        </div>
+      ) : null}
+
+      {isRefreshPending ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-critical-border bg-status-critical-bg px-4 py-3 text-xs text-ink"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-breached" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                Database Committed · Graph Refresh Pending ({pendingRefreshImportId})
+              </p>
+              <p className="mt-0.5 text-ink-muted">
+                Your PostgreSQL import transaction committed cleanly (not rolled back), but post-commit NetworkX graph refresh did not complete. Retry graph refresh without re-running the import.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={refreshingGraph}
+            onClick={handleRetryGraphRefresh}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-carbon-950 bg-carbon-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshingGraph ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {refreshingGraph ? "Retrying Refresh…" : "Retry Graph Refresh"}
+          </button>
+        </div>
+      ) : null}
+
+      {executeResult?.committed ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-feasible-border bg-status-feasible-bg px-4 py-3 text-xs text-status-feasible"
+        >
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                Import Committed ({executeResult.mode}) · {executeResult.import_id}
+              </p>
+              <p className="mt-0.5">
+                {executeResult.rows_inserted} inserted · {executeResult.rows_updated} updated ·{" "}
+                {executeResult.rows_deleted} deleted · Active Graph:{" "}
+                <span className="font-mono font-semibold">
+                  {executeResult.graph_node_count} nodes, {executeResult.graph_edge_count} edges
+                </span>{" "}
+                ({executeResult.graph_refreshed ? "refreshed" : "unchanged"})
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/overview"
+            className="inline-flex items-center gap-1 rounded-sm border border-status-feasible-border bg-white px-3 py-1.5 font-medium text-status-feasible hover:bg-canvas"
+          >
+            Inspect Updated Graph
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
       ) : null}
 
