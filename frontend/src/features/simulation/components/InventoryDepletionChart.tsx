@@ -101,14 +101,14 @@ export function InventoryDepletionChart({
       .append("g")
       .attr("transform", `translate(${margin.left},${margin.top})`);
 
-    const axisStroke = isDark ? "rgba(235, 230, 215, 0.22)" : "rgba(55, 55, 45, 0.20)";
-    const gridStroke = isDark ? "rgba(235, 230, 215, 0.08)" : "rgba(55, 55, 45, 0.09)";
-    const textMuted = isDark ? "#8E978D" : "#5C5E57";
-    const lineColor = isDark ? "#E7B45F" : "#D99B43";
-    const blockedFill = isDark ? "rgba(235, 230, 215, 0.06)" : "rgba(217, 155, 67, 0.09)";
-    const pointStroke = isDark ? "#171A18" : "#FFFFFF";
-    const cursorColor = isDark ? "#78A9D1" : "#36648B";
-    const stockoutColor = "#EF4444";
+    const axisStroke = isDark ? "rgba(255, 252, 247, 0.18)" : "rgba(0, 0, 0, 0.16)";
+    const gridStroke = isDark ? "rgba(255, 252, 247, 0.09)" : "rgba(0, 0, 0, 0.08)";
+    const textMuted = isDark ? "#A39C93" : "#777169";
+    const lineColor = isDark ? "#F5F3F1" : "#000000";
+    const blockedFill = isDark ? "rgba(255, 107, 53, 0.10)" : "rgba(255, 71, 4, 0.08)";
+    const pointStroke = isDark ? "#0E0D0C" : "#FFFFFF";
+    const cursorColor = isDark ? "#4D82FF" : "#0447FF";
+    const stockoutColor = isDark ? "#FF6B35" : "#FF4704";
 
     root
       .append("g")
@@ -167,7 +167,7 @@ export function InventoryDepletionChart({
       .append("path")
       .datum(timeline)
       .attr("fill", lineColor)
-      .attr("fill-opacity", isDark ? 0.14 : 0.16)
+      .attr("fill-opacity", isDark ? 0.09 : 0.05)
       .attr("d", areaGenerator);
 
     const lineGenerator = d3

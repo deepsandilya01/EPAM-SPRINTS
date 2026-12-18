@@ -163,21 +163,21 @@ const EDGES: NetworkEdgeSpec[] = [
   },
 ];
 
-// Unified brand/severity/vehicle palette identical in both Light & Dark themes
+// PDF Section 8 brand & signal accents (Warm Carbon / Champagne Gold / Emerald / Steel Navy)
 const ROLE_COLORS: Record<NodeRole, number> = {
-  critical: 0xef4444,
-  high: 0xf97316,
+  critical: 0xf87171,
+  high: 0xff6b35,
   amber: 0xe7b45f,
-  recovery: 0x22c55e,
-  neutral: 0x9ca3af,
+  recovery: 0x5bc489,
+  neutral: 0xa39c93,
 };
 
 const VEHICLE_COLORS = {
-  ivory: 0xf4f1eb,
+  ivory: 0xf5f3f1,
   amber: 0xe7b45f,
-  goldDeep: 0xd99b43,
-  graphite: 0x1e2320,
-  recovery: 0x22c55e,
+  goldDeep: 0xf3d49a,
+  graphite: 0x141311,
+  recovery: 0x5bc489,
 };
 
 function createEdgeCurve(
@@ -922,7 +922,7 @@ export function HeroNetwork3D() {
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 border-b border-hairline pb-3">
         <div className="flex items-center gap-2 text-xs font-medium text-ink">
           <span
-            className="inline-flex h-2 w-2 rounded-full bg-[#22C55E]"
+            className="inline-flex h-2 w-2 rounded-full bg-status-feasible"
             aria-hidden="true"
           />
           <Network className="h-3.5 w-3.5 text-accent-label" aria-hidden="true" />
@@ -972,8 +972,8 @@ export function HeroNetwork3D() {
         className="relative my-3 h-[300px] w-full overflow-hidden rounded-xl border border-hairline sm:h-[360px]"
         style={{
           background: isDark
-            ? "radial-gradient(68% 66% at 50% 48%, rgba(231, 180, 95, 0.08) 0%, rgba(17, 21, 18, 0.92) 100%)"
-            : "radial-gradient(68% 66% at 50% 48%, rgba(242, 215, 165, 0.22) 0%, rgba(248, 245, 239, 0.85) 100%)",
+            ? "radial-gradient(68% 66% at 50% 48%, rgba(231, 180, 95, 0.08) 0%, rgba(14, 13, 12, 0.96) 100%)"
+            : "radial-gradient(68% 66% at 50% 48%, rgba(231, 180, 95, 0.14) 0%, rgba(253, 252, 252, 0.94) 100%)",
         }}
       >
         {webglUnsupported ? (
@@ -1012,7 +1012,7 @@ export function HeroNetwork3D() {
             Road
           </span>
           <span className="inline-flex items-center gap-1 text-ink-secondary">
-            <Ship className="h-3 w-3 text-[#22C55E]" aria-hidden="true" />
+            <Ship className="h-3 w-3 text-status-feasible" aria-hidden="true" />
             Sea
           </span>
           <span className="inline-flex items-center gap-1 text-ink-secondary">
@@ -1023,11 +1023,11 @@ export function HeroNetwork3D() {
             |
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#EF4444]" aria-hidden="true" />
+            <span className="h-2 w-2 rounded-full bg-status-danger" aria-hidden="true" />
             Ripple
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-[#22C55E]" aria-hidden="true" />
+            <span className="h-2 w-2 rounded-full bg-status-feasible" aria-hidden="true" />
             Recovery
           </span>
         </div>

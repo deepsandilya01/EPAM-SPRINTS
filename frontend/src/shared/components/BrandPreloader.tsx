@@ -13,7 +13,7 @@ interface BrandPreloaderProps {
   className?: string;
 }
 
-const MIN_INITIAL_PRELOADER_MS = 4200;
+const MIN_INITIAL_PRELOADER_MS = 450;
 
 /**
  * Reusable branded RE:Flow preloader overlay.
