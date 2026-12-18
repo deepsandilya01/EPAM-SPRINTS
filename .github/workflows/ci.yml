@@ -148,7 +148,7 @@ jobs:
             -e POSTGRES_PASSWORD=reflow_ci_password \
             -e POSTGRES_DB=reflow_ci \
             postgres:16-alpine
-          SMOKE_DB_URL="postgresql+psycopg://reflow_ci:reflow_ci_password@reflow-pg-smoke:5432/reflow_ci"
+          SMOKE_DB_URL="postgresql+psycopg://reflow_ci:reflow_ci_password@reflow-pg-smoke:5432/reflow_ci?sslmode=disable"
           cleanup() {
             docker rm -f reflow-ci-smoke reflow-pg-smoke >/dev/null 2>&1 || true
             docker network rm reflow-smoke >/dev/null 2>&1 || true
