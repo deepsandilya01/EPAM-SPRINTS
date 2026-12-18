@@ -13,7 +13,6 @@ import type {
   GraphResponse,
   HealthResponse,
   ReadinessResponse,
-  WarehouseRecord,
 } from "@/shared/types/graph";
 
 export const dashboardApi = {
@@ -127,15 +126,6 @@ export const dashboardApi = {
     try {
       const response = await axiosInstance.post<GraphMutationResponse>("/api/v1/reset");
       return response.data;
-    } catch (error) {
-      throw extractErrorMessage(error);
-    }
-  },
-
-  async getWarehouses(): Promise<WarehouseRecord[]> {
-    try {
-      const response = await axiosInstance.get<WarehouseRecord[]>("/api/v1/warehouses");
-      return Array.isArray(response.data) ? response.data : [];
     } catch (error) {
       throw extractErrorMessage(error);
     }

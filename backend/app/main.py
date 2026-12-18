@@ -259,7 +259,6 @@ def _build_app(target_gs: GraphService) -> FastAPI:
     @fastapi_app.get("/import")
     @fastapi_app.get("/overview")
     @fastapi_app.get("/settings")
-    @fastapi_app.get("/privacy")
     def frontend_routes(request: Request):
         """Serve Next.js static route HTML (or fallback SPA shell) in unified deployment."""
         route_name = request.url.path.strip("/")
@@ -280,23 +279,11 @@ def _build_app(target_gs: GraphService) -> FastAPI:
     @fastapi_app.get("/import.txt")
     @fastapi_app.get("/overview.txt")
     @fastapi_app.get("/settings.txt")
-    @fastapi_app.get("/privacy.txt")
     def frontend_rsc_payloads(request: Request):
         """Serve Next.js static export RSC payload (.txt) files for client-side Link transitions."""
         txt_path = FRONTEND_OUT_DIR / request.url.path.lstrip("/")
         if txt_path.exists():
             return FileResponse(txt_path, media_type="text/plain; charset=utf-8")
-        return JSONResponse(
-            status_code=404,
-            content={"error": "Resource not found", "status": 404},
-        )
-
-    @fastapi_app.get("/icon.svg")
-    def frontend_icon():
-        """Serve Next.js static export favicon SVG in unified deployment."""
-        icon_path = FRONTEND_OUT_DIR / "icon.svg"
-        if icon_path.exists():
-            return FileResponse(icon_path, media_type="image/svg+xml")
         return JSONResponse(
             status_code=404,
             content={"error": "Resource not found", "status": 404},

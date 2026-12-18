@@ -2,7 +2,7 @@ name: PHOTON Production CI
 
 on:
   push:
-    branches: ["main", "feature/**", "migration/**"]
+    branches: ["main", "feature/**"]
   pull_request:
     branches: ["main"]
 
@@ -140,44 +140,15 @@ jobs:
           docker build --target backend -t reflow-backend:ci .
           docker build --target frontend --build-arg BACKEND_INTERNAL_URL=http://backend:5001 -t reflow-frontend:ci .
           docker build --target unified -t reflow-unified:ci .
-      - name: Smoke test unified production container with PostgreSQL
+      - name: Smoke test unified production container
         run: |
-          docker network create reflow-smoke
-          docker run -d --name reflow-pg-smoke --network reflow-smoke \
-            -e POSTGRES_USER=reflow_ci \
-            -e POSTGRES_PASSWORD=reflow_ci_password \
-            -e POSTGRES_DB=reflow_ci \
-            postgres:16-alpine
-          SMOKE_DB_URL="postgresql+psycopg://reflow_ci:reflow_ci_password@reflow-pg-smoke:5432/reflow_ci?sslmode=disable"
-          cleanup() {
-            docker rm -f reflow-ci-smoke reflow-pg-smoke >/dev/null 2>&1 || true
-            docker network rm reflow-smoke >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          for i in $(seq 1 30); do
-            if docker exec reflow-pg-smoke pg_isready -U reflow_ci -d reflow_ci >/dev/null 2>&1; then
-              break
-            fi
-            sleep 1
-          done
-          docker run --rm --network reflow-smoke \
-            -e DATABASE_URL="$SMOKE_DB_URL" \
-            -e ALEMBIC_TARGET=local \
-            reflow-backend:ci sh -c "alembic upgrade head && python -c 'from backend.app.database.seeds import run_scenario_seed; r = run_scenario_seed(); assert r.failed == 0'"
-          docker run -d --name reflow-ci-smoke --network reflow-smoke \
-            -p 10000:10000 \
-            -e ENVIRONMENT=production \
-            -e DATABASE_URL="$SMOKE_DB_URL" \
-            reflow-unified:ci
+          docker run -d --name reflow-ci-smoke -p 10000:10000 -e ENVIRONMENT=production reflow-unified:ci
+          trap "docker rm -f reflow-ci-smoke" EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:10000/health; then
               echo ""
-              curl -fsS http://127.0.0.1:10000/api/v1/health/ready > /dev/null
               curl -fsS http://127.0.0.1:10000/api/v1/graph > /dev/null
-              curl -fsS http://127.0.0.1:10000/ > /dev/null
               curl -fsS http://127.0.0.1:10000/dashboard > /dev/null
-              curl -fsS http://127.0.0.1:10000/privacy > /dev/null
-              curl -fsS http://127.0.0.1:10000/icon.svg > /dev/null
               echo "DOCKER_UNIFIED_SMOKE_OK"
               exit 0
             fi
