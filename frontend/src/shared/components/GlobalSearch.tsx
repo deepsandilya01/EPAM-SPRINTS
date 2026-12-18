@@ -290,13 +290,13 @@ export function GlobalSearch() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open global search"
-        className="glass-secondary flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-hairline px-0 text-xs text-ink-muted transition-colors hover:border-hairline-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:min-w-[170px] sm:justify-between sm:px-2.5 md:min-w-[210px]"
+        className="flex h-9 w-9 items-center justify-center gap-2 rounded-full border border-hairline bg-surface px-0 text-xs text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-auto sm:min-w-[240px] sm:justify-between sm:px-3.5 md:min-w-[300px]"
       >
         <span className="inline-flex items-center gap-2 truncate">
           <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
-          <span className="hidden truncate sm:inline">Search network…</span>
+          <span className="hidden truncate sm:inline">Search suppliers, SKUs, orders…</span>
         </span>
-        <kbd className="hidden rounded border border-hairline bg-subtle/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-secondary sm:inline-block">
+        <kbd className="hidden rounded-full border border-hairline bg-elevated px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-secondary sm:inline-block">
           ⌘K
         </kbd>
       </button>

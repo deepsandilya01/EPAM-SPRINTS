@@ -21,13 +21,13 @@ const THEME_OPTIONS: Array<{
   {
     value: "light",
     label: "Light",
-    description: "Warm ivory & amber",
+    description: "Warm ivory & monochrome CTA",
     icon: Sun,
   },
   {
     value: "dark",
     label: "Dark",
-    description: "Graphite & champagne",
+    description: "Obsidian warm carbon & ivory",
     icon: Moon,
   },
 ];

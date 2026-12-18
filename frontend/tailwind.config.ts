@@ -11,14 +11,16 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
+        display: ["var(--font-display)"],
         sans: ["var(--font-sans)"],
-        serif: ["var(--font-sans)"],
+        serif: ["var(--font-display)"],
         mono: ["var(--font-mono)"],
       },
       colors: {
         canvas: "var(--color-canvas)",
         surface: "var(--color-surface)",
         "warm-surface": "var(--color-warm-surface)",
+        elevated: "var(--color-warm-surface)",
         rail: "var(--color-rail)",
         subtle: {
           DEFAULT: "var(--color-subtle)",
