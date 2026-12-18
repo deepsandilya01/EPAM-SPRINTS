@@ -18,7 +18,7 @@ from backend.app.database.import_persistence import (
     ImportDatasetPayload,
     execute_transactional_import,
 )
-from backend.app.importing import (
+from backend.app.domain.importing import (
     ENTITY_ORDER,
     MAX_FILE_SIZE_BYTES,
     REQUIRED_SHEETS,

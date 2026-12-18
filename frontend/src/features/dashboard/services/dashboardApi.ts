@@ -2,18 +2,18 @@ import {
   ApiClientError,
   axiosInstance,
   extractErrorMessage,
-} from "@/features/shared/services/axiosInstance";
+} from "@/shared/services/api/axiosInstance";
 import type {
   DownstreamResponse,
   GraphMutationResponse,
   GraphResponse,
   HealthResponse,
-} from "@/features/shared/types/graph";
+} from "@/shared/types/graph";
 
 export const dashboardApi = {
   async getHealth(): Promise<HealthResponse> {
     try {
-      const response = await axiosInstance.get<HealthResponse>("/api/health");
+      const response = await axiosInstance.get<HealthResponse>("/api/v1/health");
       if (!response.data || typeof response.data.status !== "string") {
         throw new ApiClientError("Invalid health response.", "INVALID_RESPONSE");
       }
@@ -25,7 +25,7 @@ export const dashboardApi = {
 
   async getGraph(): Promise<GraphResponse> {
     try {
-      const response = await axiosInstance.get<GraphResponse>("/api/graph");
+      const response = await axiosInstance.get<GraphResponse>("/api/v1/graph");
       if (
         !response.data ||
         !Array.isArray(response.data.nodes) ||
@@ -42,7 +42,7 @@ export const dashboardApi = {
   async getDownstream(nodeId: string): Promise<DownstreamResponse> {
     try {
       const response = await axiosInstance.get<DownstreamResponse>(
-        `/api/downstream/${encodeURIComponent(nodeId)}`
+        `/api/v1/downstream/${encodeURIComponent(nodeId)}`
       );
       return response.data;
     } catch (error) {
@@ -53,7 +53,7 @@ export const dashboardApi = {
   async deleteNode(nodeId: string): Promise<GraphMutationResponse> {
     try {
       const response = await axiosInstance.delete<GraphMutationResponse>(
-        `/api/node/${encodeURIComponent(nodeId)}`
+        `/api/v1/node/${encodeURIComponent(nodeId)}`
       );
       return response.data;
     } catch (error) {
@@ -63,7 +63,7 @@ export const dashboardApi = {
 
   async undoGraph(): Promise<GraphMutationResponse> {
     try {
-      const response = await axiosInstance.post<GraphMutationResponse>("/api/undo");
+      const response = await axiosInstance.post<GraphMutationResponse>("/api/v1/undo");
       return response.data;
     } catch (error) {
       throw extractErrorMessage(error);
@@ -72,7 +72,7 @@ export const dashboardApi = {
 
   async resetGraph(): Promise<GraphMutationResponse> {
     try {
-      const response = await axiosInstance.post<GraphMutationResponse>("/api/reset");
+      const response = await axiosInstance.post<GraphMutationResponse>("/api/v1/reset");
       return response.data;
     } catch (error) {
       throw extractErrorMessage(error);

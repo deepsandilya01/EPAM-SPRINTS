@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy import (
     CheckConstraint,
@@ -58,8 +58,8 @@ class ImportJob(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="pending", server_default="pending"
     )
-    source_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    file_format: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source_filename: Mapped[Optional[str ]] = mapped_column(String(255), nullable=True)
+    file_format: Mapped[Optional[str ]] = mapped_column(String(16), nullable=True)
     total_rows: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
@@ -78,17 +78,17 @@ class ImportJob(TimestampMixin, Base):
     warning_count: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
-    summary_json: Mapped[dict[str, Any] | None] = mapped_column(
+    summary_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(
         JSONVariant, nullable=True
     )
-    started_at: Mapped[datetime | None] = mapped_column(
+    started_at: Mapped[Optional[datetime ]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    completed_at: Mapped[datetime | None] = mapped_column(
+    completed_at: Mapped[Optional[datetime ]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 
-    errors: Mapped[list[ImportError]] = relationship(
+    errors: Mapped[List[ImportError]] = relationship(
         "ImportError",
         back_populates="import_job",
         lazy="select",
@@ -123,9 +123,9 @@ class ImportError(TimestampMixin, Base):
         nullable=False,
     )
     entity_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    row_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    business_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    field_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    row_number: Mapped[Optional[int ]] = mapped_column(Integer, nullable=True)
+    business_key: Mapped[Optional[str ]] = mapped_column(String(128), nullable=True)
+    field_name: Mapped[Optional[str ]] = mapped_column(String(128), nullable=True)
     error_code: Mapped[str] = mapped_column(String(64), nullable=False)
     severity: Mapped[str] = mapped_column(
         String(16), nullable=False, default="error", server_default="error"

@@ -1,4 +1,4 @@
-"""Pydantic result model for Sprint 2 Feature 5: Intervention Window."""
+"""Pydantic result model for the intervention-window calculator."""
 
 from typing import List
 

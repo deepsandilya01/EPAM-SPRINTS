@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { recoveryApi } from "@/features/recovery/services/recoveryApi";
-import { ApiClientError } from "@/features/shared/services/axiosInstance";
+import { ApiClientError } from "@/shared/services/api/axiosInstance";
 import type {
   RankedRecoveryOption,
   RecoveryPlanResponse,
@@ -9,7 +9,7 @@ import type {
   RecoveryRecommendRequest,
   RecoveryStatus,
   RejectedCandidate,
-} from "@/features/shared/types/recovery";
+} from "@/shared/types/recovery";
 
 export type RecoveryWeightPreset = "balanced" | "cost_first" | "speed_first";
 
@@ -67,13 +67,6 @@ const recoverySlice = createSlice({
     },
     setRecoveryPreviewMode(state, action: PayloadAction<RecoveryPreviewMode>) {
       state.previewMode = action.payload;
-      state.status = "IDLE";
-      state.result = null;
-      state.options = [];
-      state.rejectedCandidates = [];
-      state.selectedOptionId = null;
-      state.dataSource = null;
-      state.error = null;
     },
     setRecoveryWeightPreset(state, action: PayloadAction<RecoveryWeightPreset>) {
       state.weightPreset = action.payload;
@@ -106,12 +99,6 @@ const recoverySlice = createSlice({
       })
       .addCase(generateRecoveryPlanThunk.rejected, (state, action) => {
         state.loading = false;
-        state.status = "IDLE";
-        state.result = null;
-        state.options = [];
-        state.rejectedCandidates = [];
-        state.selectedOptionId = null;
-        state.dataSource = null;
         state.error = action.payload ?? "Recovery plan generation failed.";
       });
   },

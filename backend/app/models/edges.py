@@ -23,7 +23,6 @@ class BaseEdge(ABC):
     attributes: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        # Validate that source and target are non-empty strings
         if not isinstance(self.source, str) or not self.source.strip():
             raise InvalidEdgeError("Edge source must be a non-empty string ID.", source=self.source, target=self.target)
         self.source = self.source.strip()
@@ -40,7 +39,6 @@ class BaseEdge(ABC):
                 target=self.target,
             )
 
-        # Convert string relation to EdgeType enum if needed
         if isinstance(self.relation, str) and not isinstance(self.relation, EdgeType):
             self.relation = EdgeType.from_str(self.relation)
 
@@ -183,7 +181,6 @@ def create_edge(edge_data: Dict[str, Any]) -> EdgeUnion:
     if not isinstance(edge_data, dict):
         raise InvalidEdgeError(f"Expected dict for edge creation, got {type(edge_data).__name__}")
 
-    # Step 1: Extract source and target IDs
     source = (
         edge_data.get("source")
         or edge_data.get("from_supplier")
@@ -202,7 +199,6 @@ def create_edge(edge_data: Dict[str, Any]) -> EdgeUnion:
     if not target:
         raise InvalidEdgeError("Missing required edge target identifier.", source=source)
 
-    # Step 2: Determine edge relationship type
     raw_relation = edge_data.get("relation") or edge_data.get("relationship_type") or edge_data.get("type")
     if not raw_relation:
         # Infer relationship from node ID prefixes if relation is omitted
@@ -217,7 +213,6 @@ def create_edge(edge_data: Dict[str, Any]) -> EdgeUnion:
     else:
         relation = EdgeType.from_str(raw_relation)
 
-    # Step 3: Collect extra metadata
     standard_keys = {
         "source", "target", "relation", "relationship_type", "type",
         "from_supplier", "to_part", "from_part", "to_product", "from_product", "to_order",
@@ -225,7 +220,6 @@ def create_edge(edge_data: Dict[str, Any]) -> EdgeUnion:
     }
     extra_attributes = {k: v for k, v in edge_data.items() if k not in standard_keys}
 
-    # Step 4: Instantiate and return the appropriate edge subclass
     if relation == EdgeType.SUPPLIES:
         lead_time = edge_data.get("lead_time_hours")
         lead_time_int = int(lead_time) if lead_time is not None else None

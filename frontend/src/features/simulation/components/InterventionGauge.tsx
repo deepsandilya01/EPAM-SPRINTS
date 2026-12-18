@@ -2,11 +2,11 @@
 
 import { AlertTriangle, CheckCircle2, Gauge, XCircle } from "lucide-react";
 
-import { Badge, type BadgeTone } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
-import type { InterventionWindowResult } from "@/features/shared/types/simulation";
-import { formatDeltaT, formatNumber } from "@/features/shared/utils/format";
+import { Badge, type BadgeTone } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
+import type { InterventionWindowResult } from "@/shared/types/simulation";
+import { formatDeltaT, formatNumber } from "@/shared/utils/format";
 
 interface InterventionGaugeProps {
   intervention: InterventionWindowResult | null;

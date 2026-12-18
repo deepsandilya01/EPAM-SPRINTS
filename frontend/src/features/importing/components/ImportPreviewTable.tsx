@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, FileWarning, Table2, XCircle } from "lucide-react";
 
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
-import { EmptyState } from "@/features/shared/components/EmptyState";
-import type { ImportIssue, ImportPreviewResponse } from "@/features/shared/types/importing";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { EmptyState } from "@/shared/components/EmptyState";
+import type { ImportIssue, ImportPreviewResponse } from "@/shared/types/importing";
 
 interface ImportPreviewTableProps {
   preview: ImportPreviewResponse | null;

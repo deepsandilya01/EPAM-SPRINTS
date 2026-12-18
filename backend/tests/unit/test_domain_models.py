@@ -20,9 +20,7 @@ from backend.app.models.nodes import (
     create_node,
 )
 
-# =============================================================================
 # 1. Node Domain Model Tests
-# =============================================================================
 
 class TestNodeModels:
     def test_supplier_node_creation_valid(self):
@@ -140,9 +138,7 @@ class TestNodeModels:
         assert isinstance(n4, CustomerOrderNode)
 
 
-# =============================================================================
 # 2. Edge Domain Model Tests
-# =============================================================================
 
 class TestEdgeModels:
     def test_supplies_edge_valid(self):
@@ -226,9 +222,7 @@ class TestEdgeModels:
         assert isinstance(e3, FulfillsEdge)
 
 
-# =============================================================================
 # 3. SupplyChainGraph Domain Container Tests
-# =============================================================================
 
 class TestSupplyChainGraph:
     def test_graph_add_nodes_and_queries(self):

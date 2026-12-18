@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import (
     Boolean,
@@ -39,12 +39,12 @@ class Warehouse(TimestampMixin, Base):
         String(64), nullable=False, unique=True, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    location: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    location: Mapped[Optional[str ]] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )
 
-    inventory_records: Mapped[list[Inventory]] = relationship(
+    inventory_records: Mapped[List[Inventory]] = relationship(
         "Inventory",
         back_populates="warehouse",
         lazy="select",
@@ -99,12 +99,12 @@ class Inventory(TimestampMixin, Base):
         ForeignKey("warehouses.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    material_id: Mapped[uuid.UUID | None] = mapped_column(
+    material_id: Mapped[Optional[uuid.UUID ]] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("materials.id", ondelete="RESTRICT"),
         nullable=True,
     )
-    product_id: Mapped[uuid.UUID | None] = mapped_column(
+    product_id: Mapped[Optional[uuid.UUID ]] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("products.id", ondelete="RESTRICT"),
         nullable=True,
@@ -122,10 +122,10 @@ class Inventory(TimestampMixin, Base):
     warehouse: Mapped[Warehouse] = relationship(
         "Warehouse", back_populates="inventory_records", lazy="joined"
     )
-    material: Mapped[Material | None] = relationship(
+    material: Mapped[Optional[Material ]] = relationship(
         "Material", back_populates="inventory_records", lazy="joined"
     )
-    product: Mapped[Product | None] = relationship(
+    product: Mapped[Optional[Product ]] = relationship(
         "Product", back_populates="inventory_records", lazy="joined"
     )
 

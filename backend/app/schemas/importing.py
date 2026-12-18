@@ -1,16 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 3
-File: backend/app/schemas/importing.py
-
-Primary Owner: Ansh
-Role: Backend API Development & Service Orchestration Lead
-
-Purpose:
-Pydantic v2 request and response schemas for CSV / XLSX supply-chain data import:
-upload staging, blocking vs warning validation, impact preview, transactional execution
-(Replace / Update), import history, and error reporting.
-"""
+"""Pydantic v2 request and response schemas for CSV and XLSX supply-chain data imports."""
 
 from __future__ import annotations
 

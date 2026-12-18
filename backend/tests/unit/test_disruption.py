@@ -1,8 +1,9 @@
 
 import pytest
-from app.models.disruption import DisruptionType
-from app.simulation.events import create_disruption_event
 from pydantic import ValidationError
+
+from backend.app.domain.simulation.events import create_disruption_event
+from backend.app.models.disruption import DisruptionType
 
 
 def test_create_valid_disruption_event():
@@ -49,8 +50,8 @@ def test_non_positive_delay_raises_value_error():
 
 
 def test_suppliers_loaded_from_scenario_dataset():
-    from app.data.loader import load_scenario_dataset
-    from app.simulation.events import _load_valid_supplier_ids
+    from backend.app.data.loader import load_scenario_dataset
+    from backend.app.domain.simulation.events import _load_valid_supplier_ids
 
     dataset = load_scenario_dataset()
     expected = {s["id"] for s in dataset["nodes"]["suppliers"]}

@@ -18,6 +18,9 @@ import pytest
 from pydantic import ValidationError
 
 from backend.app.data.loader import load_scenario_dataset
+from backend.app.domain.recovery.engine import RecoveryEngine
+from backend.app.domain.recovery.optimizer import optimize_order_allocation
+from backend.app.domain.recovery.ranking import compare_recovery_options, rank_recovery_options
 from backend.app.models.recovery import (
     RecoveryLever,
     RecoveryOrder,
@@ -25,9 +28,6 @@ from backend.app.models.recovery import (
     RecoveryStatus,
     SupplierOption,
 )
-from backend.app.recovery.engine import RecoveryEngine
-from backend.app.recovery.optimizer import optimize_order_allocation
-from backend.app.recovery.ranking import compare_recovery_options, rank_recovery_options
 from backend.app.schemas.recovery import RecoveryRecommendRequest
 from backend.app.services import recovery_service as recovery_service_mod
 from backend.app.services.recovery_service import (

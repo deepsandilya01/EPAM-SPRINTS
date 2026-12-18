@@ -140,6 +140,7 @@ def build_engine(database_url: str | None = None) -> Engine:
     max_overflow = int(os.getenv("DB_MAX_OVERFLOW", str(settings.db_max_overflow)))
     pool_timeout = int(os.getenv("DB_POOL_TIMEOUT", str(settings.db_pool_timeout)))
     pool_recycle = int(os.getenv("DB_POOL_RECYCLE", str(settings.db_pool_recycle)))
+    connect_timeout = int(os.getenv("DB_CONNECT_TIMEOUT", "10"))
     echo = os.getenv("DB_ECHO", str(settings.db_echo)).strip().lower() in {"1", "true", "yes", "on"}
 
     logger.debug("Initializing SQLAlchemy engine for %s", mask_database_url(normalized_url))
@@ -151,6 +152,7 @@ def build_engine(database_url: str | None = None) -> Engine:
         max_overflow=max_overflow,
         pool_timeout=pool_timeout,
         pool_recycle=pool_recycle,
+        connect_args={"connect_timeout": connect_timeout},
         echo=echo,
     )
 

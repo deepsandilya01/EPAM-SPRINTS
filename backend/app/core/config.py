@@ -34,18 +34,17 @@ class Settings:
         default_factory=lambda: os.getenv("ENVIRONMENT", os.getenv("FLASK_ENV", "development"))
     )
     host: str = field(default_factory=lambda: os.getenv("HOST", "127.0.0.1"))
-    port: int = field(default_factory=lambda: int(os.getenv("PORT", "5050")))
-    debug: bool = field(default_factory=lambda: os.getenv("FLASK_DEBUG", "0") == "1")
+    port: int = field(default_factory=lambda: int(os.getenv("PORT", "5001")))
+    debug: bool = field(
+        default_factory=lambda: os.getenv("DEBUG", os.getenv("FLASK_DEBUG", "0")).lower()
+        in {"1", "true", "yes"}
+    )
 
-    # Canonical dataset path
     dataset_path: pathlib.Path = field(
         default_factory=lambda: BASE_DIR / "data" / "datasets" / "scenario_dataset.json"
     )
-
-    # SLA Performance Thresholds
     max_traversal_latency_ms: float = 10.0
 
-    # Database configuration (PostgreSQL / Supabase via SQLAlchemy 2.x + Psycopg 3)
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
     db_pool_size: int = field(default_factory=lambda: int(os.getenv("DB_POOL_SIZE", "5")))
     db_max_overflow: int = field(default_factory=lambda: int(os.getenv("DB_MAX_OVERFLOW", "10")))
@@ -54,7 +53,6 @@ class Settings:
     db_echo: bool = field(default_factory=lambda: _env_bool("DB_ECHO", False))
 
 
-# Global singleton settings instance
 settings = Settings()
 
 

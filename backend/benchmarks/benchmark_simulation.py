@@ -1,15 +1,5 @@
-"""
-Project: RE:Flow
-Sprint: 2
-File: backend/benchmarks/benchmark_simulation.py
-
-Primary Owner: Shanu (Feature 11 — Performance SLA Benchmarking)
-Role: Performance Engineering & Latency Verification Specialist
-
-Purpose:
-Execute a 1,000-iteration latency benchmark of the full 5-stage disruption
-simulation pipeline (`run_disruption_simulation`) and statistically prove
-that end-to-end execution remains well below the 25.0 ms SLA target.
+"""Executes a 1,000-iteration latency benchmark of the 5-stage disruption simulation pipeline
+to verify end-to-end execution remains below the 25.0 ms SLA target.
 
 Outputs:
 - Console statistical SLA summary table
@@ -43,10 +33,10 @@ if str(_REPO_ROOT) not in sys.path:
 
 from backend.app.benchmarks.benchmark_results import _percentile  # noqa: E402
 from backend.app.data.loader import load_scenario_dataset  # noqa: E402
+from backend.app.domain.simulation.engine import run_disruption_simulation  # noqa: E402
+from backend.app.domain.simulation.events import create_disruption_event  # noqa: E402
 from backend.app.models.disruption import DisruptionType  # noqa: E402
 from backend.app.services.graph_service import service_instance  # noqa: E402
-from backend.app.simulation.engine import run_disruption_simulation  # noqa: E402
-from backend.app.simulation.events import create_disruption_event  # noqa: E402
 
 
 def _compute_stats(values_ms: list[float]) -> dict[str, float]:

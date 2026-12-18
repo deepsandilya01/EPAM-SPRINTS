@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import (
     CheckConstraint,
@@ -41,7 +41,7 @@ class Customer(TimestampMixin, Base):
         String(255), nullable=False, unique=True, index=True
     )
 
-    orders: Mapped[list[Order]] = relationship(
+    orders: Mapped[List[Order]] = relationship(
         "Order",
         back_populates="customer",
         lazy="select",
@@ -76,12 +76,12 @@ class Order(TimestampMixin, Base):
         ForeignKey("customers.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    label: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    deadline_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    delivery_deadline_hours: Mapped[float | None] = mapped_column(
+    label: Mapped[Optional[str ]] = mapped_column(String(255), nullable=True)
+    deadline_date: Mapped[Optional[date ]] = mapped_column(Date, nullable=True)
+    delivery_deadline_hours: Mapped[Optional[float ]] = mapped_column(
         Float, nullable=True
     )
-    priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    priority: Mapped[Optional[int ]] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="PENDING", server_default="PENDING"
     )
@@ -89,7 +89,7 @@ class Order(TimestampMixin, Base):
     customer: Mapped[Customer] = relationship(
         "Customer", back_populates="orders", lazy="joined"
     )
-    lines: Mapped[list[OrderLine]] = relationship(
+    lines: Mapped[List[OrderLine]] = relationship(
         "OrderLine",
         back_populates="order",
         lazy="selectin",
@@ -146,9 +146,9 @@ class OrderLine(TimestampMixin, Base):
         Integer, nullable=False, default=1, server_default="1"
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
-    priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    deadline_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    delivery_deadline_hours: Mapped[float | None] = mapped_column(
+    priority: Mapped[Optional[int ]] = mapped_column(Integer, nullable=True)
+    deadline_date: Mapped[Optional[date ]] = mapped_column(Date, nullable=True)
+    delivery_deadline_hours: Mapped[Optional[float ]] = mapped_column(
         Float, nullable=True
     )
 

@@ -1,14 +1,4 @@
-"""
-Project: RE:Flow
-Sprint: 2
-File: backend/app/schemas/disruption.py
-
-Primary Owner: Preetam
-Role: REST API Architect & OpenAPI Documentation Lead
-
-Purpose:
-Pydantic serialization schemas for disruption simulation requests and responses.
-"""
+"""Pydantic serialization schemas for disruption simulation requests and responses."""
 
 from __future__ import annotations
 

@@ -1,19 +1,14 @@
-# =====================================================================
 # INTEGRATION TESTING AND VERIFICATION SUITE — SPRINT 1
-# ---------------------------------------------------------------------
 # FUNCTION INTEGRATION MAPPING:
 #   - Core Data Model Structure: Adapted from supply_chain_server.py
 #   - Downstream Traversal Logic: Adapted from downstream_traversal.py
-# =====================================================================
 
 import platform
 import time
 
 import networkx as nx
 
-# ---------------------------------------------------------------------
 # 1. GRAPH STRUCTURE MODEL DATA TOPOLOGY
-# ---------------------------------------------------------------------
 # This structure replicates 'photon_sprint1_graph_data.json' exactly,
 # containing 19 unique vertices and 20 directed link pairs.
 RAW_MOCK_DATABASE = {
@@ -73,9 +68,7 @@ def _build_graph(raw: dict) -> nx.DiGraph:
             )
     return G
 
-# ---------------------------------------------------------------------
 # 2. RUNNING TRAVERSAL ROUTINE DEVISE
-# ---------------------------------------------------------------------
 def find_downstream_dependencies(graph: nx.DiGraph, supplier_id: str) -> dict:
     """Downstream dependency function from downstream_traversal.py."""
     if supplier_id not in graph:
@@ -111,9 +104,7 @@ def find_downstream_dependencies(graph: nx.DiGraph, supplier_id: str) -> dict:
 
     return result
 
-# ---------------------------------------------------------------------
 # 3. TIMING SUITE LOG ENGINE
-# ---------------------------------------------------------------------
 def run_formal_sla_test_audit():
     print("======================================================================")
     print("📋 SPRINT 1 — RUNTIME AUDIT AND LOG VALIDATION ENGINE")

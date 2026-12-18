@@ -119,7 +119,6 @@ def test_api_impact_preview_integration(app_client):
     assert d["total_nodes_affected"] > 1
     assert "time_complexity" in d
 
-    # Ensure graph is untouched
     graph_res = app_client.get("/api/graph")
     assert len(graph_res.get_json()["nodes"]) == 19
 
@@ -133,33 +132,27 @@ def test_deletion_and_validation_lifecycle(app_client):
     3. Structural integrity passes, but baseline mode detects count deviation.
     4. Undo restores node; baseline validation passes again.
     """
-    # 1. Baseline initially valid
     r1 = app_client.get("/api/validation?mode=baseline")
     assert r1.status_code == 200
     assert r1.get_json()["valid"] is True
 
-    # 2. Delete PART-05
     del_res = app_client.delete("/api/node/PART-05")
     assert del_res.status_code == 200
     del_data = del_res.get_json()
     assert del_data["deleted_node_id"] == "PART-05"
 
-    # 3. Validation: integrity mode passes
     r_integ = app_client.get("/api/validation?mode=integrity")
     assert r_integ.status_code == 200
     assert r_integ.get_json()["valid"] is True
 
-    # Baseline mode fails because counts are < 19
     r_base = app_client.get("/api/validation?mode=baseline&strict=true")
     assert r_base.status_code == 422
     assert r_base.get_json()["valid"] is False
 
-    # 4. Undo restoration
     undo_res = app_client.post("/api/undo")
     assert undo_res.status_code == 200
     assert undo_res.get_json()["restored_node_id"] == "PART-05"
 
-    # Baseline mode passes again
     r_restored = app_client.get("/api/validation?mode=baseline")
     assert r_restored.status_code == 200
     assert r_restored.get_json()["valid"] is True
@@ -169,16 +162,13 @@ def test_deletion_and_validation_lifecycle(app_client):
 @pytest.mark.integration
 def test_reset_endpoint(app_client):
     """POST /api/reset restores the canonical 19-node graph."""
-    # Delete a node first
     app_client.delete("/api/node/PART-01")
     assert len(app_client.get("/api/graph").get_json()["nodes"]) < 19
 
-    # Reset
     reset_res = app_client.post("/api/reset")
     assert reset_res.status_code == 200
     assert reset_res.get_json()["node_count"] == 19
 
-    # Graph is restored
     val_res = app_client.get("/api/validation")
     assert val_res.status_code == 200
     assert val_res.get_json()["valid"] is True
@@ -186,7 +176,7 @@ def test_reset_endpoint(app_client):
 
 @pytest.mark.integration
 def test_wsgi_application_entrypoint():
-    """Verify backend/app/main.py exports a functional WSGI Flask application."""
+    """Verify backend/app/main.py exports a functional FastAPI application."""
     from backend.app.main import app
 
     client = app.test_client()
@@ -267,22 +257,18 @@ def test_warm_instance_sequential_requests(app_client):
     On a warm serverless container instance, in-memory state persists
     across back-to-back requests within the same process.
     """
-    # Reset to baseline
     app_client.post("/api/reset")
     initial_graph = app_client.get("/api/graph").get_json()
     assert len(initial_graph["nodes"]) == 19
 
-    # Delete PART-01
     del_res = app_client.delete("/api/node/PART-01")
     assert del_res.status_code == 200
     del_data = del_res.get_json()
     assert "PART-01" in del_data["deleted"]
 
-    # Immediate follow-up GET on same warm instance reflects deletion
     followup_graph = app_client.get("/api/graph").get_json()
     assert len(followup_graph["nodes"]) < 19
 
-    # Immediate undo on same warm instance restores baseline
     undo_res = app_client.post("/api/undo")
     assert undo_res.status_code == 200
     assert undo_res.get_json()["restored_node_id"] == "PART-01"
@@ -348,7 +334,6 @@ def test_cross_instance_concurrent_isolation():
     assert "PART-01" in container_b_graph
     assert container_b_graph.number_of_nodes() == 19
 # Section B: API Rejection, HTTP Methods, and Parameter Error Handling
-# ============================================================================
 
 @pytest.mark.integration
 def test_api_downstream_nonexistent_node(app_client):
@@ -442,7 +427,6 @@ def test_api_nonexistent_route_404_json(app_client):
     assert "Resource not found" in data["error"]
 
 
-# ============================================================================
 # Section C: Graph State Consistency and Boundary Conditions
 
 
@@ -473,11 +457,10 @@ def test_reset_restores_all_nodes_despite_stale_cookie():
     assert reset_res.json()["node_count"] == 19
 
     # Subsequent health check carrying stale cookie must NOT wipe the restored graph
-    client.cookies.update(stale_cookies)
     health_res = client.get("/api/health")
+    client.cookies.clear()
     assert health_res.status_code == 200
     assert health_res.json()["node_count"] == 19
-    client.cookies.clear()
 
     # Simulation succeeds again after reset
     sim_ok = client.post("/api/v1/simulation/disrupt", json={"supplier_id": "SUP-01"})

@@ -1,12 +1,5 @@
-"""
-Sprint 2 Acceptance Verification Test Suite (AC-01 to AC-10)
-Role: QA Automation & Acceptance Verification Lead (Soumya)
-Project: RE:Flow — Team Photon
-
-Purpose:
-Independently verify acceptance criteria AC-01 through AC-10 for the Sprint 2
-disruption simulation pipeline, ensuring correct business logic, robust input
-validation, exact order breach classification, and valid API integration.
+"""Acceptance verification suite (AC-01 through AC-10) for the disruption simulation pipeline,
+order breach classification, and FastAPI route integration.
 """
 
 from __future__ import annotations
@@ -17,20 +10,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.data.loader import load_scenario_dataset
-from backend.app.graph.builder import build_graph
+from backend.app.domain.graph.builder import build_graph
+from backend.app.domain.simulation.events import create_disruption_event
+from backend.app.domain.simulation.intervention import calculate_intervention_window
+from backend.app.domain.simulation.inventory import simulate_inventory_depletion
+from backend.app.domain.simulation.ripple import propagate_ripple_effect
+from backend.app.domain.simulation.stockout import predict_stockout_and_orders
 from backend.app.main import app
 from backend.app.models.disruption import DisruptionType
 from backend.app.models.stockout import BreachedOrder, StockoutPredictionResult
 from backend.app.services.simulation_service import simulation_service
-from backend.app.simulation.events import create_disruption_event
-from backend.app.simulation.intervention import calculate_intervention_window
-from backend.app.simulation.inventory import simulate_inventory_depletion
-from backend.app.simulation.ripple import propagate_ripple_effect
-from backend.app.simulation.stockout import predict_stockout_and_orders
 
-# ---------------------------------------------------------------------------
 # Fixtures
-# ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def scenario_data():
@@ -51,9 +42,7 @@ def api_client():
         yield client
 
 
-# ===========================================================================
 # AC-01: Disruption Event Creation
-# ===========================================================================
 
 def test_ac01_create_valid_8hr_disruption_event():
     """Verify an 8-hour supplier disruption event is created with valid attributes."""
@@ -89,9 +78,7 @@ def test_ac01_reject_negative_delay_duration():
         )
 
 
-# ===========================================================================
 # AC-02: Correct Supplier Association
-# ===========================================================================
 
 def test_ac02_event_strictly_associated_with_target_supplier():
     """Verify disruption events remain strictly bound to their assigned supplier."""
@@ -103,9 +90,7 @@ def test_ac02_event_strictly_associated_with_target_supplier():
     assert event_sup01.supplier_id != event_sup02.supplier_id, "Events must not cross-contaminate supplier identity"
 
 
-# ===========================================================================
 # AC-03: Downstream Dependency Identification
-# ===========================================================================
 
 def test_ac03_downstream_dependency_identification(fresh_graph):
     """Verify BFS traversal discovers downstream dependencies without duplicates or cycles."""
@@ -128,9 +113,7 @@ def test_ac03_downstream_dependency_identification(fresh_graph):
     assert "SUP-01" not in impact.affected_orders
 
 
-# ===========================================================================
 # AC-04: Affected BOM Parts
-# ===========================================================================
 
 def test_ac04_affected_bom_parts_identified(fresh_graph):
     """Verify downstream BOM parts are correctly identified and unrelated parts are excluded."""
@@ -147,9 +130,7 @@ def test_ac04_affected_bom_parts_identified(fresh_graph):
     assert "PART-04" not in impact.affected_parts, "PART-04 is supplied exclusively by SUP-02"
 
 
-# ===========================================================================
 # AC-05: Affected Finished Products
-# ===========================================================================
 
 def test_ac05_affected_finished_products_identified(fresh_graph):
     """Verify downstream finished assemblies are correctly identified."""
@@ -160,9 +141,7 @@ def test_ac05_affected_finished_products_identified(fresh_graph):
     assert "PROD-01" in impact.affected_products, "PROD-01 must be identified as affected"
 
 
-# ===========================================================================
 # AC-06: Exactly Two Affected Customer Orders (Benchmark Anchor)
-# ===========================================================================
 
 def test_ac06_exactly_two_orders_breached_in_benchmark():
     """
@@ -228,9 +207,7 @@ def test_ac06_order_matching_detects_deadline_boundary_changes(fresh_graph):
     assert res.total_breached == 2
 
 
-# ===========================================================================
 # AC-07: Inventory Depletion Calculation
-# ===========================================================================
 
 def test_ac07_inventory_depletion_timeline_benchmark_progression():
     """
@@ -280,9 +257,7 @@ def test_ac07_rejects_negative_inventory_parameters():
         simulate_inventory_depletion("P-01", 40.0, -2.0, 8.0)
 
 
-# ===========================================================================
 # AC-08: Stockout Time Prediction
-# ===========================================================================
 
 def test_ac08_stockout_hour_prediction():
     """Verify exact stockout hour prediction across benchmark and edge cases."""
@@ -303,9 +278,7 @@ def test_ac08_stockout_hour_prediction():
     assert tl_fast.stockout_hour == 3.0, f"Expected stockout at hour 3.0, got {tl_fast.stockout_hour}"
 
 
-# ===========================================================================
 # AC-09: Intervention Window Calculation
-# ===========================================================================
 
 def test_ac09_intervention_window_three_operational_states():
     """
@@ -347,9 +320,7 @@ def test_ac09_intervention_window_three_operational_states():
     assert breached_res.is_feasible is False, "is_feasible must be False for negative ΔT"
 
 
-# ===========================================================================
 # AC-10: FastAPI Endpoint Integration
-# ===========================================================================
 
 def test_ac10_fastapi_disrupt_endpoint_success(api_client):
     """

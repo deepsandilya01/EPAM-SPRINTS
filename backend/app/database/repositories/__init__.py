@@ -1,4 +1,4 @@
-"""Central exports for Phase 6 RE:Flow SQLAlchemy repositories."""
+"""Central exports for RE:Flow SQLAlchemy repositories."""
 
 from __future__ import annotations
 

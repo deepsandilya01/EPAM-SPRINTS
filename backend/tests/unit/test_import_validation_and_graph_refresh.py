@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.graph.builder import build_graph_from_records
-from backend.app.graph.db_loader import load_graph_from_committed_records, records_to_raw_graph_dict
-from backend.app.importing.validator import build_preview_summary, validate_import_sheets
+from backend.app.domain.graph.builder import build_graph_from_records
+from backend.app.domain.graph.db_loader import (
+    load_graph_from_committed_records,
+    records_to_raw_graph_dict,
+)
+from backend.app.domain.importing.validator import build_preview_summary, validate_import_sheets
 from backend.app.models.importing import ImportPreviewSummary
 from backend.app.services.graph_service import GraphService
 

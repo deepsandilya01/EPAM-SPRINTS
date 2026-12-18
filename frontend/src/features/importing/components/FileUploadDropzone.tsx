@@ -8,8 +8,8 @@ import {
   IMPORT_TEMPLATES,
   type ImportTemplateDefinition,
 } from "@/features/importing/services/importApi";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 

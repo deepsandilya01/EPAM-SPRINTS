@@ -14,13 +14,13 @@ import {
   setSelectedRecoveryOption,
   type RecoveryWeightPreset,
 } from "@/features/recovery/slices/recoverySlice";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import type {
   RecoveryPreviewMode,
   RecoveryRecommendRequest,
-} from "@/features/shared/types/recovery";
-import type { SimulationResponse } from "@/features/shared/types/simulation";
+} from "@/shared/types/recovery";
+import type { SimulationResponse } from "@/shared/types/simulation";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { useAppDispatch, useAppSelector } from "@/store";
 
@@ -40,8 +40,7 @@ function buildRecoveryRequestFromSimulation(
   const weights = WEIGHT_PRESETS[weightPreset];
 
   if (!simulation) {
-    // Pass supplier_id + delay_duration_hours so Ansh's RecoveryService resolves
-    // live stockout context, breached orders, and alternate suppliers automatically.
+    // Supplying supplier_id allows RecoveryService to resolve stockout and alternate supplier context automatically.
     return {
       disruption_id: "BENCHMARK-SUP01-8H",
       supplier_id: "SUP-01",
@@ -94,7 +93,7 @@ export function RecoveryPage() {
       const targetPreset = presetOverride ?? weightPreset;
       const baseReq = buildRecoveryRequestFromSimulation(latestSimulation, targetPreset);
 
-      // For insufficient-data check, omit supplier_id so backend/mock returns INSUFFICIENT_DATA cleanly
+      // Omit supplier_id so insufficient-data mode returns INSUFFICIENT_DATA cleanly
       const req: RecoveryRecommendRequest =
         targetMode === "mock_insufficient"
           ? {
@@ -227,7 +226,7 @@ export function RecoveryPage() {
                 }
                 className="rounded-sm border border-hairline bg-surface px-2.5 py-1.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
               >
-                <option value="auto">Auto (Live FastAPI / Fallback)</option>
+                <option value="auto">Live FastAPI</option>
                 <option value="mock_feasible">Preview: Feasible (3 Options)</option>
                 <option value="mock_no_feasible">Preview: No Feasible Solution</option>
                 <option value="mock_insufficient">Preview: Insufficient Data</option>
@@ -240,42 +239,31 @@ export function RecoveryPage() {
       {error ? (
         <div className="flex items-center justify-between gap-3 rounded-sm border border-status-breached-border bg-status-breached-bg px-4 py-3 text-xs text-status-breached">
           <span>{error}</span>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => handleGenerate()}
-              className="font-medium underline"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={() => dispatch(clearRecoveryError())}
-              className="font-medium underline"
-            >
-              Dismiss
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => dispatch(clearRecoveryError())}
+            className="font-medium underline"
+          >
+            Dismiss
+          </button>
         </div>
-      ) : (
-        <>
-          <RecoveryComparisonCards
-            status={status}
-            result={result}
-            options={options}
-            selectedOptionId={selectedOptionId}
-            stockoutHour={displayStockout}
-            onRunDefault={() => handleGenerate()}
-          />
+      ) : null}
 
-          <RecoveryOptionsTable
-            options={options}
-            rejectedCandidates={rejectedCandidates}
-            selectedOptionId={selectedOptionId}
-            onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
-          />
-        </>
-      )}
+      <RecoveryComparisonCards
+        status={status}
+        result={result}
+        options={options}
+        selectedOptionId={selectedOptionId}
+        stockoutHour={displayStockout}
+        onRunDefault={() => handleGenerate()}
+      />
+
+      <RecoveryOptionsTable
+        options={options}
+        rejectedCandidates={rejectedCandidates}
+        selectedOptionId={selectedOptionId}
+        onSelectOption={(id) => dispatch(setSelectedRecoveryOption(id))}
+      />
     </div>
   );
 }

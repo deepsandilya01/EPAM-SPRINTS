@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional
 
 from sqlalchemy import (
     Boolean,
@@ -53,15 +53,15 @@ class Supplier(TimestampMixin, Base):
     location: Mapped[str] = mapped_column(
         String(255), nullable=False, default="", server_default=""
     )
-    note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    recovery_lead_time_hours: Mapped[float | None] = mapped_column(
+    note: Mapped[Optional[str ]] = mapped_column(Text, nullable=True)
+    recovery_lead_time_hours: Mapped[Optional[float ]] = mapped_column(
         Float, nullable=True
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )
 
-    supplier_materials: Mapped[list[SupplierMaterial]] = relationship(
+    supplier_materials: Mapped[List[SupplierMaterial]] = relationship(
         "SupplierMaterial",
         back_populates="supplier",
         lazy="select",
@@ -97,7 +97,7 @@ class Material(TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     label: Mapped[str] = mapped_column(String(255), nullable=False)
-    unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    unit: Mapped[Optional[str ]] = mapped_column(String(32), nullable=True)
     stock_on_hand: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
@@ -114,19 +114,19 @@ class Material(TimestampMixin, Base):
         Float, nullable=False, default=0.0, server_default="0"
     )
 
-    supplier_materials: Mapped[list[SupplierMaterial]] = relationship(
+    supplier_materials: Mapped[List[SupplierMaterial]] = relationship(
         "SupplierMaterial",
         back_populates="material",
         lazy="select",
         passive_deletes=True,
     )
-    bom_items: Mapped[list[BOMItem]] = relationship(
+    bom_items: Mapped[List[BOMItem]] = relationship(
         "BOMItem",
         back_populates="material",
         lazy="select",
         passive_deletes=True,
     )
-    inventory_records: Mapped[list[Inventory]] = relationship(
+    inventory_records: Mapped[List[Inventory]] = relationship(
         "Inventory",
         back_populates="material",
         lazy="select",
@@ -177,14 +177,14 @@ class SupplierMaterial(TimestampMixin, Base):
         ForeignKey("materials.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    lead_time_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    max_capacity_units_per_day: Mapped[int | None] = mapped_column(
+    lead_time_hours: Mapped[Optional[int ]] = mapped_column(Integer, nullable=True)
+    max_capacity_units_per_day: Mapped[Optional[int ]] = mapped_column(
         Integer, nullable=True
     )
-    unit_cost: Mapped[Decimal | None] = mapped_column(
+    unit_cost: Mapped[Optional[Decimal ]] = mapped_column(
         Numeric(12, 4), nullable=True
     )
-    min_order_qty: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    min_order_qty: Mapped[Optional[int ]] = mapped_column(Integer, nullable=True)
     is_primary: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=true()
     )

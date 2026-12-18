@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import pathlib
 import threading
 import time
@@ -16,15 +17,15 @@ from backend.app.database.connection import (
     DatabaseConfigError,
     DatabaseConnectionError,
 )
-from backend.app.graph.builder import build_graph
-from backend.app.graph.operations import graph_to_json, restore_graph, snapshot_graph
-from backend.app.graph.traversal import get_downstream
+from backend.app.domain.graph.builder import build_graph
+from backend.app.domain.graph.operations import graph_to_json, restore_graph, snapshot_graph
+from backend.app.domain.graph.traversal import get_downstream
+from backend.app.domain.validation import validate_raw_graph_data
 from backend.app.services.graph_data_service import (
     DatabaseEmptyError,
     GraphDataService,
     graph_data_service,
 )
-from backend.app.validation import validate_raw_graph_data
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ class GraphService:
         *,
         engine: Engine | None = None,
     ) -> tuple[dict[str, Any], str, str | None]:
-        """Load baseline scenario dict from PostgreSQL first, falling back to JSON only when allowed."""
+        """Load baseline scenario from PostgreSQL when configured, otherwise canonical JSON."""
         if self.use_database:
             try:
                 raw = self._data_service.load_scenario(engine=engine or self._engine)
@@ -79,12 +80,11 @@ class GraphService:
                 DatabaseEmptyError,
                 SQLAlchemyError,
             ) as exc:
-                logger.warning(
-                    "Falling back to canonical JSON dataset because PostgreSQL graph load failed (%s): %s",
+                logger.info(
+                    "Using canonical JSON baseline dataset (%s): PostgreSQL unavailable or empty.",
                     type(exc).__name__,
-                    exc,
                 )
-                return load_scenario_dataset(None), "json_fallback", str(exc)
+                return load_scenario_dataset(None), "json_fallback", type(exc).__name__
 
         return load_scenario_dataset(self.data_path), "json_file", None
 
@@ -93,31 +93,24 @@ class GraphService:
         return self.raw_data
 
     def get_source_status(self) -> dict[str, Any]:
-        """Return current persistence source and graph readiness metadata."""
+        """Return explicit storage mode and graph readiness metadata."""
         return {
             "data_source": self.data_source,
             "database_backed": self.data_source == "postgresql",
             "node_count": self.graph.number_of_nodes(),
             "edge_count": self.graph.number_of_edges(),
-            "last_db_error": self.last_db_error,
         }
 
     def refresh_from_database(self, engine: Engine | None = None) -> dict[str, Any]:
-        """Reload the NetworkX graph strictly from PostgreSQL.
-
-        If database loading or graph construction fails, preserves the active
-        in-memory graph, scenario data, and undo history untouched.
-        """
+        """Reload the NetworkX graph strictly from committed PostgreSQL state."""
         with _STATE_LOCK:
             try:
-                fresh_raw = self._data_service.load_scenario(
-                    engine=engine or self._engine
-                )
+                fresh_raw = self._data_service.load_scenario(engine=engine or self._engine)
                 fresh_report = validate_raw_graph_data(fresh_raw)
                 fresh_graph = build_graph(fresh_raw)
             except Exception as exc:
-                self.last_db_error = str(exc)
-                logger.warning("PostgreSQL graph refresh failed cleanly: %s", exc)
+                self.last_db_error = type(exc).__name__
+                logger.warning("PostgreSQL graph refresh failed cleanly: %s", type(exc).__name__)
                 raise
 
             self.raw_data = fresh_raw
@@ -127,6 +120,8 @@ class GraphService:
             self._replace_graph_in_place(fresh_graph)
             self.undo_stack.clear()
             self.history.clear()
+            self.version += 1
+            self._sync_singleton_simulation()
 
             return {
                 "status": "refreshed",
@@ -135,6 +130,13 @@ class GraphService:
                 "edge_count": self.graph.number_of_edges(),
                 "graph": graph_to_json(self.graph),
             }
+
+    def _sync_singleton_simulation(self) -> None:
+        """Keep global SimulationService synchronized after singleton graph reset/DB refresh."""
+        if self is globals().get("service_instance"):
+            from backend.app.services.simulation_service import simulation_service
+
+            simulation_service.reset_to_baseline()
 
     def _replace_graph_in_place(self, fresh: nx.DiGraph) -> None:
         """Replace graph contents in-place so shared ``GRAPH`` references stay valid."""
@@ -327,7 +329,7 @@ class GraphService:
         }
 
     def reset(self) -> dict[str, Any]:
-        """Reset graph to the canonical baseline dataset (reloading from PostgreSQL when configured)."""
+        """Reset graph to committed PostgreSQL state when configured, else canonical baseline dataset."""
         with _STATE_LOCK:
             if self.use_database:
                 try:
@@ -338,15 +340,21 @@ class GraphService:
                     DatabaseEmptyError,
                     SQLAlchemyError,
                 ) as exc:
-                    self.last_db_error = str(exc)
+                    self.last_db_error = type(exc).__name__
             self.rebuild_from_history([])
+            self._sync_singleton_simulation()
             return {
                 "graph": graph_to_json(self.graph),
                 "node_count": self.graph.number_of_nodes(),
                 "data_source": self.data_source,
             }
 
-    def refresh_from_committed_data(self, committed_data: dict[str, Any]) -> dict[str, Any]:
+    def refresh_from_committed_data(
+        self,
+        committed_data: dict[str, Any],
+        *,
+        data_source: str = "in_memory_import",
+    ) -> dict[str, Any]:
         """
         Atomically refresh the active NetworkX graph from committed import/DB data.
 
@@ -356,8 +364,8 @@ class GraphService:
         if not isinstance(committed_data, dict):
             raise ValueError("Committed graph refresh payload must be a dictionary.")
 
-        from backend.app.graph.db_loader import load_graph_from_committed_records
-        from backend.app.validation import (
+        from backend.app.domain.graph.db_loader import load_graph_from_committed_records
+        from backend.app.domain.validation import (
             AcyclicityPolicy,
             ValidationPolicy,
             validate_networkx_graph,
@@ -376,6 +384,7 @@ class GraphService:
             raise ValueError(f"Refusing graph refresh from invalid data: {error_summary}")
 
         with _STATE_LOCK:
+            self.data_source = data_source
             self.graph.clear()
             self.graph.add_nodes_from(candidate.nodes(data=True))
             self.graph.add_edges_from(candidate.edges(data=True))
@@ -419,13 +428,16 @@ class GraphService:
 
     def persist_state_cookie(self, response: Any) -> Any:
         """Persist current deletion history into cookie for serverless/session safety."""
+        secure_cookie = os.getenv("COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}
         with _STATE_LOCK:
             if self.history:
                 response.set_cookie(
                     STATE_COOKIE,
                     json.dumps(self.history, separators=(",", ":")),
                     path="/",
-                    samesite="Lax",
+                    httponly=True,
+                    secure=secure_cookie,
+                    samesite="lax",
                     max_age=86400,
                 )
             else:
@@ -433,7 +445,6 @@ class GraphService:
         return response
 
 
-# Module-level singletons for direct imports across routes and tests
 service_instance = GraphService()
 GRAPH = service_instance.graph
 UNDO_STACK = service_instance.undo_stack

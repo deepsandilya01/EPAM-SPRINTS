@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import os
 import pathlib
 import sys
@@ -8,6 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -24,20 +26,35 @@ from backend.app.services.graph_service import (  # noqa: E402
     service_instance,
 )
 
-# Sprint 2 & 3: Eagerly initialize simulation, import, and recovery services.
+# Eagerly initialize simulation, import, and recovery services.
 from backend.app.services.import_service import import_service  # noqa: E402, F401
 from backend.app.services.recovery_service import recovery_service  # noqa: E402, F401
 from backend.app.services.simulation_service import simulation_service  # noqa: E402, F401
 
+_log_level_name = os.getenv("LOG_LEVEL", "INFO").upper()
+_log_level = getattr(logging, _log_level_name, logging.INFO)
+logging.basicConfig(
+    level=_log_level,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("reflow.app")
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Manage application startup and clean resource disposal on shutdown."""
+    """Log startup storage mode and dispose SQLAlchemy pool cleanly on shutdown."""
+    source_status = service_instance.get_source_status()
+    logger.info(
+        "RE:Flow backend started (data_source=%s, nodes=%d, edges=%d)",
+        source_status["data_source"],
+        source_status["node_count"],
+        source_status["edge_count"],
+    )
     yield
     reset_engine()
+    logger.info("RE:Flow backend shutdown complete; database pool disposed.")
 
 
-# Initialize FastAPI application
 app = FastAPI(
     title="RE:Flow — Team PHOTON Decision Intelligence",
     description="Multi-Tier Supply Chain Graph & Disruption Simulation Engine",
@@ -68,9 +85,14 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "Accept"],
 )
+
+_allowed_hosts_env = os.getenv("ALLOWED_HOSTS", "")
+_allowed_hosts = [h.strip() for h in _allowed_hosts_env.split(",") if h.strip()]
+if _allowed_hosts:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts)
 
 
 @app.middleware("http")
@@ -81,20 +103,24 @@ async def cookie_state_middleware(request: Request, call_next):
     if (
         cookie_val
         and path.startswith("/api/")
-        and path not in ("/api/reset", "/api/health")
+        and path not in ("/api/reset", "/api/health", "/api/v1/reset", "/api/v1/health")
     ):
         service_instance.sync_state_from_cookie(cookie_val)
 
     response = await call_next(request)
-    if path.startswith("/api/node") or path in ("/api/undo", "/api/reset"):
+    if path.startswith(("/api/node", "/api/v1/node")) or path in (
+        "/api/undo",
+        "/api/reset",
+        "/api/v1/undo",
+        "/api/v1/reset",
+    ):
         service_instance.persist_state_cookie(response)
     return response
 
 
-# Include unified API router (endpoints prefixed with /api)
 app.include_router(api_router)
 
-# Serve exported Next.js frontend when built into frontend/out/ (via ./build.sh on Render)
+# Serve exported Next.js frontend when built into frontend/out/
 FRONTEND_OUT_DIR = REPO_ROOT / "frontend" / "out"
 FRONTEND_INDEX = FRONTEND_OUT_DIR / "index.html"
 _next_assets_dir = FRONTEND_OUT_DIR / "_next"
@@ -156,19 +182,28 @@ def frontend_rsc_payloads(request: Request):
 
 @app.get("/health")
 def root_health():
-    """Direct root health check probe for cloud deployments (Render, Vercel, AWS)."""
-    graph = service_instance.get_graph()
+    """Direct root health check probe for cloud deployments (Render, Docker, AWS)."""
+    source_status = service_instance.get_source_status()
     return {
         "status": "healthy",
         "service": "RE:Flow — Supply Chain Graph",
         "framework": "FastAPI",
         "version": "2.0.0",
-        "node_count": graph.number_of_nodes(),
-        "edge_count": graph.number_of_edges(),
+        "node_count": source_status["node_count"],
+        "edge_count": source_status["edge_count"],
+        "data_source": source_status["data_source"],
+        "database_backed": source_status["database_backed"],
     }
 
 
-# --- Production JSON Exception Handlers ---
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Return sanitized JSON 500 responses without exposing stack traces or credentials."""
+    logger.exception("Unhandled server error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Internal server error", "status": 500},
+    )
 
 
 @app.exception_handler(StarletteHTTPException)

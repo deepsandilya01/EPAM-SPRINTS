@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import { AppShell } from "@/features/shared/components/AppShell";
+import { AppShell } from "@/shared/components/AppShell";
 
 import "./globals.css";
 import { Providers } from "./providers";

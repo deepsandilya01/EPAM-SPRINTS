@@ -3,14 +3,14 @@
 import { useState, type FormEvent } from "react";
 import { Check, RotateCcw, Server } from "lucide-react";
 
-import { useBackendSync } from "@/features/dashboard/hooks/useBackendSync";
-import { Badge } from "@/features/shared/components/Badge";
-import { Card, CardBody, CardHeader } from "@/features/shared/components/Card";
+import { useBackendSync } from "@/shared/hooks/useBackendSync";
+import { Badge } from "@/shared/components/Badge";
+import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import {
   getApiBaseUrl,
   setApiBaseUrl,
-} from "@/features/shared/services/axiosInstance";
-import { API_BASE_URL } from "@/features/shared/utils/constants";
+} from "@/shared/services/api/axiosInstance";
+import { API_BASE_URL } from "@/shared/utils/constants";
 import { resetSimulationState } from "@/features/simulation/slices/simulationSlice";
 import { useAppDispatch } from "@/store";
 
@@ -55,12 +55,13 @@ export function SettingsPage() {
                 htmlFor="api-base-url"
                 className="mb-1.5 block text-xs font-medium text-ink"
               >
-                API Base URL (Default from NEXT_PUBLIC_API_BASE_URL: {API_BASE_URL})
+                API Base URL (Default from NEXT_PUBLIC_API_BASE_URL:{" "}
+                {API_BASE_URL || "same-origin proxy"})
               </label>
               <input
                 id="api-base-url"
-                type="url"
-                required
+                type="text"
+                placeholder="Leave blank for same-origin (/api/v1) or enter http(s)://host:port"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
                 className="w-full rounded-sm border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-carbon-950 focus:outline-none focus:ring-1 focus:ring-carbon-950"
@@ -95,7 +96,7 @@ export function SettingsPage() {
             <div className="rounded-sm border border-hairline bg-canvas p-3">
               <span className="text-[11px] text-ink-muted">Graph Endpoint</span>
               <p className="mt-1 font-mono text-xs font-semibold text-ink">
-                GET /api/graph
+                GET /api/v1/graph
               </p>
             </div>
             <div className="rounded-sm border border-hairline bg-canvas p-3">

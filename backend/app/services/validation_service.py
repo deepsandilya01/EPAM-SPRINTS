@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.services.graph_service import GraphService, service_instance
-from backend.app.validation import (
+from backend.app.domain.validation import (
     AcyclicityPolicy,
     ValidationPolicy,
     validate_networkx_graph,
     validate_raw_graph_data,
 )
+from backend.app.services.graph_service import GraphService, service_instance
 
 
 class ValidationService:
@@ -58,5 +58,4 @@ class ValidationService:
         return report.to_dict()
 
 
-# Module-level singleton
 validation_service = ValidationService()

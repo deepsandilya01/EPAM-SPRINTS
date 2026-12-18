@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 import { importApi } from "@/features/importing/services/importApi";
-import { ApiClientError } from "@/features/shared/services/axiosInstance";
+import { ApiClientError } from "@/shared/services/api/axiosInstance";
 import type {
   ImportErrorsResponse,
   ImportExecuteRequest,
@@ -11,7 +11,7 @@ import type {
   ImportPreviewResponse,
   ImportUploadResponse,
   ImportValidateResponse,
-} from "@/features/shared/types/importing";
+} from "@/shared/types/importing";
 
 export type ImportWorkflowPhase =
   | "idle"

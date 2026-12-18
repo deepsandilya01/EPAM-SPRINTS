@@ -105,11 +105,18 @@ def get_recovery_orders(
     nodes = data.get("nodes", {})
     edges = data.get("edges", {})
 
-    # [SPRINT 3 ADDITION - KANAK] Map product_id -> required part quantity from USED_IN edges
+    # Map product_id -> required part quantity from USED_IN edges
     part_per_product: dict[str, int] = {
         edge["target"]: int(edge.get("quantity_per_unit", 1))
         for edge in edges.get("used_in", [])
         if edge.get("source") == part_id
+    }
+    product_by_order: dict[str, str] = {
+        str(edge.get("to_order") or edge.get("target")): str(
+            edge.get("from_product") or edge.get("source")
+        )
+        for edge in edges.get("fulfills", [])
+        if edge.get("to_order") or edge.get("target")
     }
 
     target_ids = set(affected_order_ids) if affected_order_ids is not None else None
@@ -120,8 +127,11 @@ def get_recovery_orders(
         if target_ids is not None and order_id not in target_ids:
             continue
 
-        product_id = order.get("product_id", "")
-        bom_multiplier = max(1, part_per_product.get(product_id, 1))
+        product_id = order.get("product_id") or product_by_order.get(str(order_id))
+        if part_per_product and product_id not in part_per_product:
+            continue
+
+        bom_multiplier = max(1, part_per_product.get(str(product_id), 1))
         raw_qty = int(order.get("quantity", 0))
         scaled_qty = raw_qty * bom_multiplier
         if scaled_qty <= 0:

@@ -1,4 +1,4 @@
-"""Sprint 2 simulation benchmarking package (Feature 11 — Shanu)."""
+"""Simulation pipeline SLA benchmarking package."""
 
 from backend.benchmarks.benchmark_simulation import run_simulation_benchmark
 
