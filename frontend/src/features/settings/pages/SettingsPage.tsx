@@ -22,6 +22,7 @@ import { Button } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import { FormField, Input } from "@/shared/components/FormControls";
 import { MetricStrip } from "@/shared/components/MetricStrip";
+import { PageTransition } from "@/shared/components/Motion";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { HelpTip } from "@/shared/components/Tooltip";
 import { useBackendSync } from "@/shared/hooks/useBackendSync";
@@ -129,7 +130,7 @@ export function SettingsPage() {
   }, [dispatch]);
 
   return (
-    <div className="space-y-6">
+    <PageTransition className="space-y-6">
       <PageHeader
         title="Settings"
         actions={
@@ -411,6 +412,6 @@ export function SettingsPage() {
           </div>
         ) : null}
       </div>
-    </div>
+    </PageTransition>
   );
 }

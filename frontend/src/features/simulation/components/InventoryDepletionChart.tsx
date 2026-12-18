@@ -7,6 +7,7 @@ import { LineChart } from "lucide-react";
 import { Badge } from "@/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import { EmptyState } from "@/shared/components/EmptyState";
+import { useTheme } from "@/shared/theme/ThemeProvider";
 import type { HourlyStockPoint } from "@/shared/types/simulation";
 
 interface InventoryDepletionChartProps {
@@ -33,6 +34,8 @@ export function InventoryDepletionChart({
   delayHours,
   onSelectHour,
 }: InventoryDepletionChartProps) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [dimensions, setDimensions] = useState({ width: 760, height: 320 });
@@ -98,6 +101,15 @@ export function InventoryDepletionChart({
       .append("g")
       .attr("transform", `translate(${margin.left},${margin.top})`);
 
+    const axisStroke = isDark ? "rgba(235, 230, 215, 0.22)" : "rgba(55, 55, 45, 0.20)";
+    const gridStroke = isDark ? "rgba(235, 230, 215, 0.08)" : "rgba(55, 55, 45, 0.09)";
+    const textMuted = isDark ? "#8E978D" : "#5C5E57";
+    const lineColor = isDark ? "#E7B45F" : "#D99B43";
+    const blockedFill = isDark ? "rgba(235, 230, 215, 0.06)" : "rgba(217, 155, 67, 0.09)";
+    const pointStroke = isDark ? "#171A18" : "#FFFFFF";
+    const cursorColor = isDark ? "#78A9D1" : "#36648B";
+    const stockoutColor = "#EF4444";
+
     root
       .append("g")
       .attr("class", "grid-y")
@@ -112,7 +124,7 @@ export function InventoryDepletionChart({
       .call((g) =>
         g
           .selectAll("line")
-          .attr("stroke", "rgba(0, 0, 0, 0.08)")
+          .attr("stroke", gridStroke)
           .attr("stroke-dasharray", "2,2")
       );
 
@@ -124,7 +136,7 @@ export function InventoryDepletionChart({
         .attr("y", 0)
         .attr("width", Math.max(0, xScale(clampedDelay) - xScale(minHour)))
         .attr("height", innerHeight)
-        .attr("fill", "#F5F3F1")
+        .attr("fill", blockedFill)
         .attr("opacity", 0.95);
 
       const blockedLabelX = Math.max(
@@ -136,7 +148,7 @@ export function InventoryDepletionChart({
         .attr("x", blockedLabelX)
         .attr("y", 14)
         .attr("text-anchor", "middle")
-        .attr("fill", "#777169")
+        .attr("fill", textMuted)
         .attr("font-size", "10px")
         .attr("font-weight", "500")
         .attr("font-family", "var(--font-sans)")
@@ -154,8 +166,8 @@ export function InventoryDepletionChart({
     root
       .append("path")
       .datum(timeline)
-      .attr("fill", "#000000")
-      .attr("fill-opacity", 0.05)
+      .attr("fill", lineColor)
+      .attr("fill-opacity", isDark ? 0.14 : 0.16)
       .attr("d", areaGenerator);
 
     const lineGenerator = d3
@@ -164,13 +176,27 @@ export function InventoryDepletionChart({
       .y((d) => yScale(d.stock_units))
       .curve(d3.curveMonotoneX);
 
-    root
+    const curvePath = root
       .append("path")
       .datum(timeline)
       .attr("fill", "none")
-      .attr("stroke", "#000000")
-      .attr("stroke-width", 2)
+      .attr("stroke", lineColor)
+      .attr("stroke-width", 2.4)
       .attr("d", lineGenerator);
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const totalLength = curvePath.node()?.getTotalLength?.() ?? 0;
+    if (!prefersReducedMotion && totalLength > 0) {
+      curvePath
+        .attr("stroke-dasharray", `${totalLength} ${totalLength}`)
+        .attr("stroke-dashoffset", totalLength)
+        .transition()
+        .duration(480)
+        .ease(d3.easeCubicOut)
+        .attr("stroke-dashoffset", 0);
+    }
 
     root
       .append("line")
@@ -178,7 +204,7 @@ export function InventoryDepletionChart({
       .attr("x2", innerWidth)
       .attr("y1", yScale(0))
       .attr("y2", yScale(0))
-      .attr("stroke", "rgba(0, 0, 0, 0.16)")
+      .attr("stroke", axisStroke)
       .attr("stroke-width", 1);
 
     const tickStep = xDomainMax <= 72 ? 8 : Math.ceil(xDomainMax / 9);
@@ -199,12 +225,12 @@ export function InventoryDepletionChart({
           .tickValues(xTicks)
           .tickFormat((d) => `${d}h`)
       )
-      .call((g) => g.select(".domain").attr("stroke", "rgba(0, 0, 0, 0.16)"))
-      .call((g) => g.selectAll("line").attr("stroke", "rgba(0, 0, 0, 0.16)"))
+      .call((g) => g.select(".domain").attr("stroke", axisStroke))
+      .call((g) => g.selectAll("line").attr("stroke", axisStroke))
       .call((g) =>
         g
           .selectAll("text")
-          .attr("fill", "#777169")
+          .attr("fill", textMuted)
           .attr("font-size", "10px")
           .attr("font-family", "var(--font-sans)")
           .style("font-variant-numeric", "tabular-nums")
@@ -213,12 +239,12 @@ export function InventoryDepletionChart({
     root
       .append("g")
       .call(d3.axisLeft(yScale).ticks(5))
-      .call((g) => g.select(".domain").attr("stroke", "rgba(0, 0, 0, 0.16)"))
-      .call((g) => g.selectAll("line").attr("stroke", "rgba(0, 0, 0, 0.16)"))
+      .call((g) => g.select(".domain").attr("stroke", axisStroke))
+      .call((g) => g.selectAll("line").attr("stroke", axisStroke))
       .call((g) =>
         g
           .selectAll("text")
-          .attr("fill", "#777169")
+          .attr("fill", textMuted)
           .attr("font-size", "10px")
           .attr("font-family", "var(--font-sans)")
           .style("font-variant-numeric", "tabular-nums")
@@ -229,7 +255,7 @@ export function InventoryDepletionChart({
       .attr("x", innerWidth / 2)
       .attr("y", innerHeight + 34)
       .attr("text-anchor", "middle")
-      .attr("fill", "#777169")
+      .attr("fill", textMuted)
       .attr("font-size", "11px")
       .attr("font-family", "var(--font-sans)")
       .text(`Simulation Horizon (Hours ${minHour}–${xDomainMax})`);
@@ -240,7 +266,7 @@ export function InventoryDepletionChart({
       .attr("x", -innerHeight / 2)
       .attr("y", -42)
       .attr("text-anchor", "middle")
-      .attr("fill", "#777169")
+      .attr("fill", textMuted)
       .attr("font-size", "11px")
       .attr("font-family", "var(--font-sans)")
       .text("Remaining Inventory (Units)");
@@ -253,7 +279,7 @@ export function InventoryDepletionChart({
         .attr("x2", sx)
         .attr("y1", 0)
         .attr("y2", innerHeight)
-        .attr("stroke", "#FF4704")
+        .attr("stroke", stockoutColor)
         .attr("stroke-width", 1.5)
         .attr("stroke-dasharray", "4,3");
 
@@ -262,8 +288,8 @@ export function InventoryDepletionChart({
         .attr("cx", sx)
         .attr("cy", yScale(0))
         .attr("r", 4.5)
-        .attr("fill", "#FF4704")
-        .attr("stroke", "#FFFFFF")
+        .attr("fill", stockoutColor)
+        .attr("stroke", pointStroke)
         .attr("stroke-width", 1.5);
 
       const labelAnchor = sx > innerWidth * 0.72 ? "end" : "start";
@@ -273,12 +299,12 @@ export function InventoryDepletionChart({
         .attr("x", sx + labelDx)
         .attr("y", 28)
         .attr("text-anchor", labelAnchor)
-        .attr("fill", "#C93600")
+        .attr("fill", stockoutColor)
         .attr("font-size", "10px")
         .attr("font-weight", "600")
         .attr("font-family", "var(--font-sans)")
         .style("font-variant-numeric", "tabular-nums")
-        .text(`T_stockout = ${stockoutHour.toFixed(1)}h`);
+        .text(`Stockout at Hour ${stockoutHour.toFixed(1)}`);
     }
 
     const selectedPoint =
@@ -295,7 +321,7 @@ export function InventoryDepletionChart({
         .attr("x2", cx)
         .attr("y1", 0)
         .attr("y2", innerHeight)
-        .attr("stroke", "#0447FF")
+        .attr("stroke", cursorColor)
         .attr("stroke-width", 1.25);
 
       root
@@ -303,8 +329,8 @@ export function InventoryDepletionChart({
         .attr("cx", cx)
         .attr("cy", cy)
         .attr("r", 5)
-        .attr("fill", "#0447FF")
-        .attr("stroke", "#FFFFFF")
+        .attr("fill", cursorColor)
+        .attr("stroke", pointStroke)
         .attr("stroke-width", 2);
     }
 
@@ -357,6 +383,7 @@ export function InventoryDepletionChart({
     delayHours,
     dimensions.height,
     dimensions.width,
+    isDark,
     maxHour,
     minHour,
     onSelectHour,
@@ -398,22 +425,22 @@ export function InventoryDepletionChart({
 
             {tooltip.visible && tooltip.point ? (
               <div
-                className="pointer-events-none absolute z-20 rounded border border-ink/80 bg-ink px-3 py-2 text-[11px] text-white shadow-sm tabular-nums"
+                className="pointer-events-none absolute z-20 rounded-xl border border-hairline-strong bg-carbon-950 px-3 py-2 text-[11px] text-carbon-ink shadow-card-hover tabular-nums"
                 style={{
                   left: Math.min(dimensions.width - 180, Math.max(8, tooltip.x + 12)),
                   top: Math.max(8, tooltip.y - 54),
                 }}
               >
                 <div className="font-semibold">Hour {tooltip.point.hour}</div>
-                <div className="mt-0.5 text-subtle">
+                <div className="mt-0.5 opacity-80">
                   Remaining Stock:{" "}
-                  <span className="font-medium text-white">
+                  <span className="font-medium">
                     {tooltip.point.stock_units.toFixed(2)} units
                   </span>
                 </div>
-                <div className="mt-0.5 text-ink-subtle">
+                <div className="mt-0.5 opacity-75">
                   Supply:{" "}
-                  <span className="font-medium text-white">
+                  <span className="font-medium">
                     {tooltip.point.supply_blocked ? "Blocked" : "Resumed"}
                   </span>
                 </div>

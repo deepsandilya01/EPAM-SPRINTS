@@ -20,6 +20,7 @@ import type {
   RejectedCandidate,
 } from "@/shared/types/recovery";
 import { cn, formatNumber } from "@/shared/utils/format";
+import { describeReasonCode, formatRecoveryLever } from "@/shared/utils/recoveryLabels";
 
 interface RecoveryOptionsTableProps {
   options: RankedRecoveryOption[];
@@ -122,7 +123,7 @@ export function RecoveryOptionsTable({
                               key={lever}
                               className="rounded border border-hairline bg-canvas px-1.5 py-0.5 text-[10px] text-ink-secondary"
                             >
-                              {lever.replace(/_/g, " ")}
+                              {formatRecoveryLever(lever)}
                             </span>
                           ))}
                         </div>
@@ -258,11 +259,14 @@ export function RecoveryOptionsTable({
 
           {selectedOption.reason_codes.length > 0 ? (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-hairline pt-3">
-              {selectedOption.reason_codes.map((code) => (
-                <Badge key={code} tone="critical">
-                  {code}
-                </Badge>
-              ))}
+              {selectedOption.reason_codes.map((code) => {
+                const desc = describeReasonCode(code);
+                return (
+                  <Badge key={code} tone="critical" title={desc.explanation}>
+                    {desc.label}
+                  </Badge>
+                );
+              })}
             </div>
           ) : null}
         </CardBody>
@@ -312,11 +316,14 @@ export function RecoveryOptionsTable({
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {cand.reason_codes.map((code) => (
-                      <Badge key={code} tone="breached">
-                        {code}
-                      </Badge>
-                    ))}
+                    {cand.reason_codes.map((code) => {
+                      const desc = describeReasonCode(code);
+                      return (
+                        <Badge key={code} tone="breached" title={desc.explanation}>
+                          {desc.label}
+                        </Badge>
+                      );
+                    })}
                   </div>
                 </div>
               ))}

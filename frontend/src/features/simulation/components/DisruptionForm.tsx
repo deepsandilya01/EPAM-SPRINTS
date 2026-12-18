@@ -260,7 +260,7 @@ export function DisruptionForm() {
                       }
                       className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
                         active
-                          ? "bg-accent text-white"
+                          ? "bg-accent text-accent-ink"
                           : "text-ink-secondary hover:text-ink"
                       }`}
                     >
@@ -416,7 +416,7 @@ export function DisruptionForm() {
                           dispatch(clearSimulationError());
                         }
                       }}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-status-breached-border bg-white px-2.5 py-1 font-medium text-status-breached hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-sm border border-status-breached-border bg-surface px-2.5 py-1 font-medium text-status-breached hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <RotateCcw className="h-3 w-3" aria-hidden="true" />
                       {graphLoading ? "Restoring Baseline Graph…" : "Restore Baseline Graph"}
@@ -443,8 +443,8 @@ export function DisruptionForm() {
                 </span>
               ) : benchmarkAvailable ? (
                 <span>
-                  Canonical 8h benchmark available: {CANONICAL_BENCHMARK_SPEC.supplierId} ·{" "}
-                  {CANONICAL_BENCHMARK_SPEC.delayDurationHours.toFixed(1)}h (standard simulation runs use selected supplier)
+                  Standard Disruption Scenario ready: {CANONICAL_BENCHMARK_SPEC.supplierId} ·{" "}
+                  {CANONICAL_BENCHMARK_SPEC.delayDurationHours.toFixed(1)}h (runs use selected supplier)
                 </span>
               ) : (
                 <span>

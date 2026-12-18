@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { Menu, RefreshCw } from "lucide-react";
 
 import { Button } from "@/shared/components/Button";
-import { StatusIndicator } from "@/shared/components/StatusIndicator";
+import { GlobalSearch } from "@/shared/components/GlobalSearch";
+import { ThemeToggle } from "@/shared/components/ThemeToggle";
 import { useAppSelector } from "@/store";
 
 interface TopNavProps {
@@ -15,7 +16,6 @@ interface TopNavProps {
 }
 
 const ROUTE_META: Record<string, { group: string; breadcrumb: string }> = {
-  "/": { group: "Workspace", breadcrumb: "Dashboard" },
   "/dashboard": { group: "Workspace", breadcrumb: "Dashboard" },
   "/overview": { group: "Workspace", breadcrumb: "Network" },
   "/import": { group: "Workspace", breadcrumb: "Data Import" },
@@ -30,9 +30,7 @@ export function TopNav({
   onRefreshBackend,
 }: TopNavProps) {
   const pathname = usePathname();
-  const { connectionStatus, health, graphLoading } = useAppSelector(
-    (state) => state.dashboard
-  );
+  const { graphLoading } = useAppSelector((state) => state.dashboard);
 
   const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
   const meta = ROUTE_META[normalizedPath] ?? {
@@ -40,26 +38,8 @@ export function TopNav({
     breadcrumb: "Workspace",
   };
 
-  const connectionTone =
-    connectionStatus === "connected"
-      ? "feasible"
-      : connectionStatus === "not_ready"
-        ? "warning"
-        : connectionStatus === "disconnected"
-          ? "danger"
-          : "neutral";
-
-  const connectionLabel =
-    connectionStatus === "connected"
-      ? "Ready"
-      : connectionStatus === "not_ready"
-        ? "DB Not Ready"
-        : connectionStatus === "disconnected"
-          ? "Offline"
-          : "Connecting";
-
   return (
-    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-hairline bg-surface px-4 sm:px-6 lg:px-8">
+    <header className="glass-surface sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-hairline px-4 sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -67,7 +47,7 @@ export function TopNav({
           aria-label="Open navigation menu"
           aria-expanded={mobileMenuOpen}
           aria-controls="mobile-nav-drawer"
-          className="rounded border border-hairline bg-surface p-1.5 text-ink hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
+          className="rounded-lg border border-hairline bg-surface/80 p-1.5 text-ink hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -78,7 +58,7 @@ export function TopNav({
         >
           <Link
             href="/dashboard"
-            className="font-medium text-ink hover:underline focus-visible:outline-none focus-visible:underline"
+            className="font-semibold text-ink hover:underline focus-visible:outline-none focus-visible:underline"
           >
             RE:Flow
           </Link>
@@ -93,24 +73,9 @@ export function TopNav({
         </nav>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="hidden items-center gap-3 sm:flex">
-          <StatusIndicator
-            tone={connectionTone}
-            label={connectionLabel}
-            pulse={connectionStatus === "checking"}
-          />
-
-          {health ? (
-            <>
-              <span className="h-3.5 w-px bg-hairline hidden md:block" aria-hidden="true" />
-              <span className="hidden text-[11px] tabular-nums text-ink-muted md:inline">
-                {health.node_count}N · {health.edge_count}E
-              </span>
-            </>
-          ) : null}
-        </div>
-
+      <div className="flex items-center gap-2 sm:gap-2.5">
+        <GlobalSearch />
+        <ThemeToggle compact />
         <Button
           variant="secondary"
           size="sm"
@@ -118,6 +83,7 @@ export function TopNav({
           disabled={graphLoading}
           title="Refresh connection and graph"
           aria-label="Refresh connection and graph"
+          className="h-9 rounded-lg px-2.5"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${graphLoading ? "animate-spin" : ""}`}
