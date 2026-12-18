@@ -88,3 +88,13 @@ export interface GraphMutationResponse {
   edge_count?: number;
 }
 
+export interface WarehouseRecord {
+  id: string;
+  warehouse_code: string;
+  name: string;
+  location?: string | null;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
