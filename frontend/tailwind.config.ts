@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: "class",
   content: [
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/features/**/*.{js,ts,jsx,tsx,mdx}",
@@ -12,11 +13,12 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-sans)"],
         serif: ["var(--font-sans)"],
-        mono: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"],
       },
       colors: {
         canvas: "var(--color-canvas)",
         surface: "var(--color-surface)",
+        "warm-surface": "var(--color-warm-surface)",
         rail: "var(--color-rail)",
         subtle: {
           DEFAULT: "var(--color-subtle)",
@@ -38,13 +40,18 @@ const config: Config = {
           DEFAULT: "var(--color-accent)",
           hover: "var(--color-accent-hover)",
           active: "var(--color-accent-active)",
+          ink: "var(--color-accent-ink)",
+          label: "var(--color-accent-label)",
           soft: "var(--color-accent-soft)",
           border: "var(--color-accent-border)",
         },
+        "block-charcoal": "var(--color-block-charcoal)",
+        "block-charcoal-ink": "var(--color-block-charcoal-ink)",
         carbon: {
           950: "var(--color-carbon-950)",
           900: "var(--color-carbon-900)",
           800: "var(--color-carbon-800)",
+          ink: "var(--color-carbon-ink)",
         },
         hairline: {
           DEFAULT: "var(--color-hairline)",
@@ -70,6 +77,10 @@ const config: Config = {
           "info-bg": "var(--color-info-bg)",
           "info-border": "var(--color-info-border)",
         },
+      },
+      boxShadow: {
+        card: "var(--shadow-card)",
+        "card-hover": "var(--shadow-card-hover)",
       },
     },
   },

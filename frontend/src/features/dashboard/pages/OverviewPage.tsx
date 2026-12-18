@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Network, RotateCcw, Upload, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronUp, Network, RotateCcw, Upload, X } from "lucide-react";
 
 import {
   fetchBackendHealthThunk,
@@ -11,7 +11,16 @@ import {
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
 import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
-import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
+import {
+  selectExecutionState,
+  selectLatestResponse,
+} from "@/features/simulation/slices/simulationSelectors";
+import {
+  resetSimulationState,
+  runBenchmarkSimulationThunk,
+  runDisruptionSimulationThunk,
+} from "@/features/simulation/slices/simulationSlice";
+import { hasCanonicalBenchmarkInputs } from "@/shared/utils/suppliers";
 import { Badge } from "@/shared/components/Badge";
 import { Button, buttonClasses } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
@@ -26,7 +35,8 @@ import {
 } from "@/shared/components/DataTable";
 import { EmptyState } from "@/shared/components/EmptyState";
 import { SearchInput } from "@/shared/components/FormControls";
-import { ErrorAlert, LoadingState } from "@/shared/components/LoadingState";
+import { ErrorAlert, GraphSkeleton } from "@/shared/components/LoadingState";
+import { PageTransition } from "@/shared/components/Motion";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { useAppDispatch, useAppSelector } from "@/store";
 
@@ -44,6 +54,30 @@ export function OverviewPage() {
     graphErrorDetails,
   } = useAppSelector((state) => state.dashboard);
   const latestResponse = useAppSelector(selectLatestResponse);
+  const simExecutionState = useAppSelector(selectExecutionState);
+  const isSimulating =
+    simExecutionState === "running" || simExecutionState === "validating";
+  const canRunBenchmark = hasCanonicalBenchmarkInputs(nodes);
+  const firstSupplierId =
+    nodes.find((n) => n.kind === "supplier" || n.tier === "supplier")?.id ?? null;
+
+  const handleToggleDisruptionPreview = () => {
+    if (latestResponse) {
+      dispatch(resetSimulationState());
+      return;
+    }
+    if (canRunBenchmark) {
+      void dispatch(runBenchmarkSimulationThunk());
+    } else if (firstSupplierId) {
+      void dispatch(
+        runDisruptionSimulationThunk({
+          supplier_id: firstSupplierId,
+          delay_duration_hours: 8,
+          disruption_type: "SUPPLIER_DELAY",
+        })
+      );
+    }
+  };
 
   const [tierFilter, setTierFilter] = useState<TierFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -116,7 +150,7 @@ export function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <PageTransition className="space-y-4">
       <PageHeader
         title="Supply Chain"
         meta={
@@ -126,6 +160,18 @@ export function OverviewPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {nodes.length > 0 && (canRunBenchmark || firstSupplierId) ? (
+              <Button
+                variant={latestResponse ? "secondary" : "primary"}
+                size="sm"
+                loading={isSimulating}
+                disabled={isSimulating}
+                onClick={handleToggleDisruptionPreview}
+              >
+                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                {latestResponse ? "Clear Disruption Overlay" : "Simulate Disruption Ripple"}
+              </Button>
+            ) : null}
             {nodes.length > 0 ? (
               <Button
                 variant="secondary"
@@ -164,7 +210,7 @@ export function OverviewPage() {
       ) : null}
 
       {isInitialLoading ? (
-        <LoadingState label="Loading supply network…" />
+        <GraphSkeleton label="Loading supply network graph…" />
       ) : isBackendOffline ? (
         <EmptyState
           icon={<Network className="h-7 w-7 text-status-danger" />}
@@ -224,9 +270,9 @@ export function OverviewPage() {
                     type="button"
                     aria-pressed={tierFilter === t.key}
                     onClick={() => setTierFilter(t.key)}
-                    className={`rounded border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       tierFilter === t.key
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-accent-ink"
                         : "border-hairline bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
                     }`}
                   >
@@ -284,17 +330,17 @@ export function OverviewPage() {
                           onClick={() => setSelectedNodeId(node.id)}
                           className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                             isSelected
-                              ? "border-accent bg-accent text-white"
+                              ? "border-accent bg-accent text-accent-ink"
                               : "border-hairline bg-surface text-ink hover:border-hairline-strong"
                           }`}
                         >
                           <span className="font-medium">{node.id}</span>
-                          <span className={isSelected ? "text-white/80" : "text-ink-muted"}>
+                          <span className={isSelected ? "text-accent-ink/80" : "text-ink-muted"}>
                             {node.name ?? node.label}
                           </span>
                           <span
                             className={`text-[10px] uppercase ${
-                              isSelected ? "text-white/75" : "text-ink-subtle"
+                              isSelected ? "text-accent-ink/75" : "text-ink-subtle"
                             }`}
                           >
                             {tier}
@@ -405,6 +451,6 @@ export function OverviewPage() {
           ) : null}
         </>
       )}
-    </div>
+    </PageTransition>
   );
 }

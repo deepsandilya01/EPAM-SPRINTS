@@ -12,7 +12,7 @@ export function Card({ children, className }: CardProps) {
   return (
     <section
       className={cn(
-        "min-w-0 rounded-md border border-hairline bg-surface",
+        "glass-surface min-w-0 rounded-xl border border-hairline shadow-card",
         className
       )}
     >

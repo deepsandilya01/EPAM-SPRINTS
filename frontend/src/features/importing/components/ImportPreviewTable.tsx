@@ -186,7 +186,7 @@ export function ImportPreviewTable({ preview }: ImportPreviewTableProps) {
                 className={cn(
                   "inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   selected
-                    ? "bg-accent text-white"
+                    ? "bg-accent text-accent-ink"
                     : "text-ink-secondary hover:bg-rail hover:text-ink"
                 )}
               >
@@ -196,7 +196,7 @@ export function ImportPreviewTable({ preview }: ImportPreviewTableProps) {
                     className={cn(
                       "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors duration-150",
                       selected
-                        ? "bg-white/20 text-white"
+                        ? "bg-accent-ink/15 text-accent-ink"
                         : "bg-rail text-ink-muted"
                     )}
                   >

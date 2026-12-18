@@ -15,9 +15,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover active:bg-accent-active",
+    "border-accent bg-accent text-accent-ink hover:border-accent-hover hover:bg-accent-hover active:bg-accent-active",
   secondary:
-    "border-hairline bg-surface text-ink hover:border-hairline-strong hover:bg-subtle active:bg-subtle-hover",
+    "border-hairline bg-surface/80 text-ink hover:border-hairline-strong hover:bg-subtle active:bg-subtle-hover",
   tertiary:
     "border-transparent bg-transparent text-ink-secondary hover:bg-subtle hover:text-ink active:bg-subtle-hover",
   destructive:

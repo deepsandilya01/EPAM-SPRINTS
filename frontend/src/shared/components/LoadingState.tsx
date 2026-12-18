@@ -15,11 +15,11 @@ export function LoadingState({
       role="status"
       aria-live="polite"
       className={cn(
-        "flex items-center justify-center gap-2.5 rounded-md border border-hairline bg-surface px-5 py-8 text-xs text-ink-muted",
+        "glass-surface flex items-center justify-center gap-2.5 rounded-xl border border-hairline px-5 py-8 text-xs text-ink-muted",
         className
       )}
     >
-      <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+      <Loader2 className="h-4 w-4 animate-spin text-accent-label" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -29,8 +29,81 @@ export function SkeletonBlock({ className }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={cn("animate-pulse rounded bg-subtle", className)}
+      className={cn("animate-pulse rounded-lg bg-subtle/80", className)}
     />
+  );
+}
+
+export function DashboardSkeleton({ label = "Loading supply network…" }: { label?: string }) {
+  return (
+    <div role="status" aria-live="polite" aria-label={label} className="space-y-5">
+      <div className="glass-surface grid grid-cols-1 gap-4 rounded-xl border border-hairline p-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <div key={idx} className="space-y-2">
+            <SkeletonBlock className="h-3.5 w-24" />
+            <SkeletonBlock className="h-7 w-20" />
+            <SkeletonBlock className="h-3 w-28" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="glass-surface space-y-3 rounded-xl border border-hairline p-5 lg:col-span-6">
+          <SkeletonBlock className="h-4 w-40" />
+          <SkeletonBlock className="h-8 w-32" />
+          <SkeletonBlock className="h-3 w-full" />
+        </div>
+        <div className="glass-surface space-y-3 rounded-xl border border-hairline p-5 lg:col-span-6">
+          <SkeletonBlock className="h-4 w-44" />
+          <SkeletonBlock className="h-3 w-full" />
+          <SkeletonBlock className="h-3 w-5/6" />
+          <SkeletonBlock className="h-3 w-4/6" />
+        </div>
+      </div>
+      <p className="text-center text-xs text-ink-muted">{label}</p>
+    </div>
+  );
+}
+
+export function GraphSkeleton({ label = "Loading supply chain graph…" }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+      className="glass-surface space-y-4 rounded-xl border border-hairline p-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SkeletonBlock className="h-4 w-44" />
+        <SkeletonBlock className="h-7 w-36" />
+      </div>
+      <SkeletonBlock className="h-[420px] w-full rounded-xl" />
+      <p className="text-center text-xs text-ink-muted">{label}</p>
+    </div>
+  );
+}
+
+export function TableSkeleton({
+  rows = 4,
+  label = "Loading data…",
+}: {
+  rows?: number;
+  label?: string;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+      className="glass-surface space-y-3 rounded-xl border border-hairline p-5"
+    >
+      <SkeletonBlock className="h-4 w-40" />
+      <div className="space-y-2.5 pt-2">
+        {Array.from({ length: rows }).map((_, idx) => (
+          <SkeletonBlock key={idx} className="h-9 w-full" />
+        ))}
+      </div>
+      <p className="text-center text-xs text-ink-muted">{label}</p>
+    </div>
   );
 }
 
@@ -53,7 +126,7 @@ export function ErrorAlert({
     <div
       role="alert"
       className={cn(
-        "flex flex-wrap items-start justify-between gap-3 rounded border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs text-status-danger",
+        "glass-secondary flex flex-wrap items-start justify-between gap-3 rounded-xl border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs text-status-danger",
         className
       )}
     >

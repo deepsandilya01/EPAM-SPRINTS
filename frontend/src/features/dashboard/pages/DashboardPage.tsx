@@ -45,8 +45,9 @@ import {
   TableRow,
 } from "@/shared/components/DataTable";
 import { EmptyState } from "@/shared/components/EmptyState";
-import { ErrorAlert, LoadingState } from "@/shared/components/LoadingState";
+import { ErrorAlert, DashboardSkeleton } from "@/shared/components/LoadingState";
 import { MetricStrip, type MetricItem } from "@/shared/components/MetricStrip";
+import { PageTransition } from "@/shared/components/Motion";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { StatusIndicator } from "@/shared/components/StatusIndicator";
 import { formatDeltaT, formatNumber } from "@/shared/utils/format";
@@ -129,7 +130,7 @@ export function DashboardPage() {
           icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" />,
         },
         {
-          label: "Margin (ΔT)",
+          label: "Additional Margin",
           value: (
             <span className="inline-flex items-center gap-2">
               <span>{formatDeltaT(deltaT)}</span>
@@ -281,7 +282,7 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <PageTransition className="space-y-5">
       <PageHeader
         title="Dashboard"
         meta={
@@ -316,13 +317,13 @@ export function DashboardPage() {
               }
               title={
                 canonicalBenchmarkAvailable
-                  ? "Execute canonical 8-hour SUP-01 / PART-05 benchmark"
-                  : "Canonical 8-hour benchmark requires SUP-01 and PART-05 in active PostgreSQL data"
+                  ? "Run the standard 8-hour SUP-01 / PART-05 scenario"
+                  : "Standard scenario requires SUP-01 and PART-05 in active PostgreSQL data"
               }
               onClick={() => void dispatch(runBenchmarkSimulationThunk())}
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              Run Benchmark
+              Run Standard Scenario
             </Button>
           </>
         }
@@ -356,7 +357,7 @@ export function DashboardPage() {
       ) : null}
 
       {isInitialLoading ? (
-        <LoadingState label="Loading supply network…" />
+        <DashboardSkeleton label="Loading supply network…" />
       ) : isBackendOffline ? (
         <EmptyState
           icon={<Network className="h-7 w-7 text-status-danger" />}
@@ -414,7 +415,7 @@ export function DashboardPage() {
                   action={
                     <div className="flex items-center gap-1.5">
                       <Badge tone="neutral">
-                        {latestRunIsBenchmark ? "Canonical 8h Benchmark" : "Standard Simulation"}
+                        {latestRunIsBenchmark ? "Standard Disruption Scenario" : "Custom Simulation"}
                       </Badge>
                       <Badge tone={statusTone}>{interventionStatus}</Badge>
                     </div>
@@ -485,7 +486,7 @@ export function DashboardPage() {
                               : "bg-status-danger"
                           }`}
                         />
-                        Margin (ΔT)
+                        Additional Margin
                       </span>
                     </div>
                   </div>
@@ -638,7 +639,7 @@ export function DashboardPage() {
                         <TableHeaderCell>Type</TableHeaderCell>
                         <TableHeaderCell align="right">Delay</TableHeaderCell>
                         <TableHeaderCell align="right">Stockout</TableHeaderCell>
-                        <TableHeaderCell align="right">ΔT</TableHeaderCell>
+                        <TableHeaderCell align="right">Additional Margin</TableHeaderCell>
                         <TableHeaderCell>Status</TableHeaderCell>
                         <TableHeaderCell align="right">Breached</TableHeaderCell>
                       </tr>
@@ -685,6 +686,6 @@ export function DashboardPage() {
           ) : null}
         </>
       )}
-    </div>
+    </PageTransition>
   );
 }

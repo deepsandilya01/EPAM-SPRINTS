@@ -110,7 +110,7 @@ export function ImportModeModal({
                       active
                         ? mode === "REPLACE"
                           ? "bg-status-critical text-white"
-                          : "bg-accent text-white"
+                          : "bg-accent text-accent-ink"
                         : "text-ink-secondary hover:text-ink"
                     )}
                   >

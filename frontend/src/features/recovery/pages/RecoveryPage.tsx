@@ -24,7 +24,8 @@ import { Badge } from "@/shared/components/Badge";
 import { Button } from "@/shared/components/Button";
 import { Card, CardBody } from "@/shared/components/Card";
 import { FormField, Input, Select } from "@/shared/components/FormControls";
-import { ErrorAlert, LoadingState } from "@/shared/components/LoadingState";
+import { ErrorAlert, TableSkeleton } from "@/shared/components/LoadingState";
+import { PageTransition } from "@/shared/components/Motion";
 import { PageHeader } from "@/shared/components/PageHeader";
 import type { RecoveryRecommendRequest } from "@/shared/types/recovery";
 import type { SimulationResponse } from "@/shared/types/simulation";
@@ -236,7 +237,7 @@ export function RecoveryPage() {
   const activeWeightCfg = WEIGHT_PRESETS[weightPreset];
 
   return (
-    <div className="space-y-5">
+    <PageTransition className="space-y-5">
       <PageHeader
         title="Recovery"
         meta={
@@ -420,7 +421,7 @@ export function RecoveryPage() {
                       onClick={() => handleWeightChange(key)}
                       className={`rounded px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
                         active
-                          ? "bg-accent text-white"
+                          ? "bg-accent text-accent-ink"
                           : "text-ink-secondary hover:text-ink"
                       }`}
                     >
@@ -558,7 +559,7 @@ export function RecoveryPage() {
       ) : null}
 
       {loading ? (
-        <LoadingState label="Generating recovery options…" />
+        <TableSkeleton rows={4} label="Evaluating alternate suppliers and optimization constraints…" />
       ) : (
         <>
           <RecoveryComparisonCards
@@ -578,6 +579,6 @@ export function RecoveryPage() {
           />
         </>
       )}
-    </div>
+    </PageTransition>
   );
 }

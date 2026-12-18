@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Activity,
-  ChevronLeft,
-  ChevronRight,
   LayoutDashboard,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
   Upload,
@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import reflowLogo from "@/assets/reflow-logo.svg";
+import { BrandLogo } from "@/shared/components/BrandLogo";
 import { cn } from "@/shared/utils/format";
 
 interface NavItem {
@@ -39,7 +39,7 @@ const NAV_GROUPS: NavGroup[] = [
       {
         label: "Dashboard",
         href: "/dashboard",
-        matchPaths: ["/", "/dashboard"],
+        matchPaths: ["/dashboard"],
         icon: LayoutDashboard,
       },
       {
@@ -93,40 +93,6 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-function BrandMark({ collapsed }: { collapsed: boolean }) {
-  return (
-    <Link
-      href="/dashboard"
-      title={collapsed ? "RE:Flow" : undefined}
-      className={cn(
-        "flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-rail",
-        collapsed && "justify-center"
-      )}
-    >
-      <Image
-        src={reflowLogo}
-        alt="RE:Flow logo"
-        unoptimized
-        priority
-        className={cn(
-          "block shrink-0 object-contain",
-          collapsed ? "aspect-[1000/540] h-auto w-11" : "aspect-[1000/540] h-8 w-auto"
-        )}
-      />
-      {!collapsed ? (
-        <span className="min-w-0 leading-tight">
-          <span className="block text-base font-semibold tracking-tight text-ink">
-            RE:Flow
-          </span>
-          <span className="block text-[10px] font-medium tracking-wide text-ink-muted">
-            Team PHOTON
-          </span>
-        </span>
-      ) : null}
-    </Link>
-  );
-}
-
 export function Sidebar({
   collapsed,
   onToggleCollapse,
@@ -173,23 +139,25 @@ export function Sidebar({
                       aria-current={isActive ? "page" : undefined}
                       title={isCollapsed ? item.label : undefined}
                       className={cn(
-                        "group relative flex items-center gap-2.5 rounded px-2.5 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-rail",
+                        "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-rail",
                         isActive
-                          ? "border border-hairline bg-surface font-medium text-ink"
+                          ? "border border-hairline bg-surface font-medium text-ink shadow-sm"
                           : "border border-transparent font-normal text-ink-secondary hover:bg-subtle-hover/80 hover:text-ink",
                         isCollapsed && "justify-center px-2"
                       )}
                     >
                       {isActive && !isCollapsed ? (
-                        <span
+                        <motion.span
+                          layoutId="sidebar-active-pill"
                           aria-hidden="true"
+                          transition={{ type: "spring", stiffness: 380, damping: 32 }}
                           className="absolute inset-y-1.5 left-0.5 w-0.5 rounded-full bg-accent"
                         />
                       ) : null}
                       <Icon
                         className={cn(
                           "h-4 w-4 shrink-0 transition-colors",
-                          isActive ? "text-accent" : "text-ink-muted group-hover:text-ink"
+                          isActive ? "text-accent-label" : "text-ink-muted group-hover:text-ink"
                         )}
                         aria-hidden="true"
                       />
@@ -210,46 +178,49 @@ export function Sidebar({
       <aside
         aria-label="Sidebar"
         className={cn(
-          "hidden shrink-0 flex-col border-r border-hairline bg-rail text-ink transition-[width] duration-200 lg:flex",
+          "glass-secondary hidden shrink-0 flex-col border-r border-hairline text-ink transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-dvh",
           collapsed ? "w-16" : "w-60"
         )}
       >
         <div
           className={cn(
             "flex h-14 items-center border-b border-hairline",
-            collapsed ? "justify-center px-2" : "justify-between px-3.5"
+            collapsed ? "justify-center gap-1 px-1.5" : "justify-between px-3.5"
           )}
         >
-          <BrandMark collapsed={collapsed} />
+          <Link
+            href="/"
+            title={collapsed ? "RE:Flow Home" : undefined}
+            className={cn(
+              "flex min-w-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-rail",
+              collapsed && "justify-center"
+            )}
+          >
+            <BrandLogo variant="sidebar" collapsed={collapsed} subtitle="Team PHOTON" />
+          </Link>
 
-          {!collapsed ? (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label="Collapse sidebar"
-              aria-expanded={true}
-              className="rounded p-1.5 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : null}
+          <button
+            type="button"
+            data-testid="sidebar-toggle"
+            onClick={onToggleCollapse}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            className="shrink-0 rounded-lg border border-transparent p-1.5 text-ink-muted transition-colors hover:border-hairline hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
         {renderNav(collapsed)}
 
-        <div className="border-t border-hairline p-2.5">
-          {collapsed ? (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-label="Expand sidebar"
-              aria-expanded={false}
-              className="flex w-full items-center justify-center rounded p-2 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
-            <div className="rounded border border-hairline bg-surface px-3 py-2">
+        {!collapsed ? (
+          <div className="border-t border-hairline p-2.5">
+            <div className="glass-surface rounded-lg border border-hairline px-3 py-2">
               <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
                 Decision Engine
               </p>
@@ -257,8 +228,8 @@ export function Sidebar({
                 DAG · 72h Sim · CP-SAT
               </p>
             </div>
-          )}
-        </div>
+          </div>
+        ) : null}
       </aside>
 
       <dialog
@@ -275,12 +246,18 @@ export function Sidebar({
       >
         <div className="flex h-full flex-col">
           <div className="flex h-14 items-center justify-between border-b border-hairline px-4">
-            <BrandMark collapsed={false} />
+            <Link
+              href="/"
+              onClick={onCloseMobile}
+              className="flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <BrandLogo variant="sidebar" subtitle="Team PHOTON" />
+            </Link>
             <button
               type="button"
               onClick={onCloseMobile}
               aria-label="Close navigation menu"
-              className="rounded p-1.5 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="rounded-lg p-1.5 text-ink-muted hover:bg-subtle-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -289,7 +266,7 @@ export function Sidebar({
           {renderNav(false, onCloseMobile)}
 
           <div className="border-t border-hairline p-3">
-            <div className="rounded border border-hairline bg-surface px-3 py-2">
+            <div className="glass-surface rounded-lg border border-hairline px-3 py-2">
               <p className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">
                 Decision Engine
               </p>

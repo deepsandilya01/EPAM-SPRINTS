@@ -23,6 +23,7 @@ import type {
   RecoveryStatus,
 } from "@/shared/types/recovery";
 import { formatNumber } from "@/shared/utils/format";
+import { describeReasonCode, formatRecoveryLever } from "@/shared/utils/recoveryLabels";
 
 interface RecoveryComparisonCardsProps {
   status: RecoveryStatus | "IDLE";
@@ -126,11 +127,14 @@ export function RecoveryComparisonCards({
                       {cand.supplier_id} · {cand.transport_mode}
                     </span>
                     <div className="flex flex-wrap gap-1">
-                      {cand.reason_codes.map((code) => (
-                        <Badge key={code} tone="breached">
-                          {code}
-                        </Badge>
-                      ))}
+                      {cand.reason_codes.map((code) => {
+                        const desc = describeReasonCode(code);
+                        return (
+                          <Badge key={code} tone="breached" title={desc.explanation}>
+                            {desc.label}
+                          </Badge>
+                        );
+                      })}
                     </div>
                   </div>
                   <p className="mt-1 text-ink-muted">{cand.message}</p>
@@ -185,7 +189,7 @@ export function RecoveryComparisonCards({
           <Badge tone={getOptionBadgeTone(activeOption)}>{activeOption.status}</Badge>
           {activeOption.levers.map((lever) => (
             <Badge key={lever} tone="neutral">
-              {lever.replace(/_/g, " ")}
+              {formatRecoveryLever(lever)}
             </Badge>
           ))}
         </div>
