@@ -22,7 +22,8 @@ function getStatusConfig(status: string): {
   if (normalized === "FEASIBLE") {
     return {
       tone: "feasible",
-      panelClass: "border-status-feasible-border bg-status-feasible-bg text-status-feasible",
+      panelClass:
+        "border-status-feasible-border bg-status-feasible-bg text-status-feasible",
       barClass: "bg-status-feasible",
       Icon: CheckCircle2,
     };
@@ -30,15 +31,17 @@ function getStatusConfig(status: string): {
   if (normalized === "CRITICAL") {
     return {
       tone: "critical",
-      panelClass: "border-status-critical-border bg-status-critical-bg text-status-critical",
-      barClass: "bg-carbon-800",
+      panelClass:
+        "border-status-critical-border bg-status-critical-bg text-status-critical",
+      barClass: "bg-signal-orange",
       Icon: AlertTriangle,
     };
   }
   return {
     tone: "breached",
-    panelClass: "border-status-breached-border bg-status-breached-bg text-status-breached",
-    barClass: "bg-status-breached",
+    panelClass:
+      "border-status-breached-border bg-status-breached-bg text-status-breached",
+    barClass: "bg-status-danger",
     Icon: XCircle,
   };
 }
@@ -46,16 +49,15 @@ function getStatusConfig(status: string): {
 export function InterventionGauge({ intervention }: InterventionGaugeProps) {
   if (!intervention) {
     return (
-      <Card>
+      <Card className="h-full">
         <CardHeader
-          title="Intervention Window (ΔT)"
-          subtitle="Formula: ΔT = T_stockout − T_current − t_recovery"
+          title="Intervention Window"
+          helpText="ΔT = T_stockout − T_current − t_recovery"
         />
         <CardBody>
           <EmptyState
-            icon={<Gauge className="h-8 w-8" />}
-            title="No Intervention Window Calculated"
-            description="Execute a simulation to compute ΔT feasibility, recovery lead time, and impacted order IDs from the backend."
+            icon={<Gauge className="h-6 w-6" aria-hidden="true" />}
+            title="No Intervention Data"
           />
         </CardBody>
       </Card>
@@ -75,102 +77,93 @@ export function InterventionGauge({ intervention }: InterventionGaugeProps) {
       : 0;
 
   return (
-    <Card>
+    <Card className="h-full">
       <CardHeader
-        title="Intervention Window (ΔT)"
-        subtitle="Authoritative decision status calculated by FastAPI"
+        title="Intervention Window"
+        helpText="ΔT = T_stockout − T_current − t_recovery"
         action={<Badge tone={config.tone}>{intervention.status}</Badge>}
       />
       <CardBody className="space-y-4">
-        <div className={`rounded-sm border p-4 ${config.panelClass}`}>
+        <div className={`rounded border p-3.5 ${config.panelClass}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <StatusIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <div>
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider">
-                  {intervention.status} ·{" "}
-                  {intervention.is_feasible ? "Action Window Open" : "Window Breached"}
-                </p>
-                <p className="mt-0.5 text-xs opacity-90">{intervention.message}</p>
-              </div>
-            </div>
-            <div className="text-right">
-              <span className="block font-mono text-[10px] uppercase tracking-wider opacity-80">
-                Delta T (ΔT)
-              </span>
-              <span className="font-mono text-2xl font-bold tracking-tight">
-                {formatDeltaT(intervention.delta_t_hours)}
+            <div className="flex items-center gap-2">
+              <StatusIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="text-xs font-semibold">
+                {formatDeltaT(intervention.delta_t_hours)} Buffer ·{" "}
+                {intervention.is_feasible ? "Feasible" : "Breached"}
               </span>
             </div>
+            <span className="text-xl font-normal tracking-[-0.02em] tabular-nums">
+              {formatDeltaT(intervention.delta_t_hours)}
+            </span>
           </div>
         </div>
 
-        <div className="rounded-sm border border-hairline bg-canvas p-3.5">
-          <div className="mb-2 flex items-center justify-between font-mono text-[11px] text-ink-muted">
-            <span>T_current: {formatNumber(intervention.current_hour)}h</span>
-            <span>T_stockout: {formatNumber(intervention.stockout_hour)}h</span>
+        <div className="rounded border border-hairline bg-canvas/70 p-3">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+            <span>Now {formatNumber(intervention.current_hour)}h</span>
+            <span>
+              Stockout{" "}
+              {intervention.stockout_hour !== null
+                ? `${formatNumber(intervention.stockout_hour)}h`
+                : "None"}
+            </span>
           </div>
 
           <div
-            className="flex h-3 w-full overflow-hidden rounded-sm border border-hairline bg-surface"
-            aria-label="Intervention window proportion gauge"
+            className="flex h-3 w-full overflow-hidden rounded border border-hairline bg-surface"
+            role="img"
+            aria-label={`Intervention proportion bar: recovery lead time ${formatNumber(recoveryVal)}h, buffer ${formatDeltaT(intervention.delta_t_hours)}`}
           >
             <div
-              className="h-full bg-carbon-950"
+              className="h-full bg-ink"
               style={{ width: `${recoveryPct}%` }}
-              title={`Recovery lead time: ${recoveryVal}h`}
             />
             {deltaPct > 0 ? (
               <div
                 className={`h-full ${config.barClass}`}
                 style={{ width: `${deltaPct}%` }}
-                title={`Intervention window ΔT: ${formatDeltaT(intervention.delta_t_hours)}`}
               />
             ) : null}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted tabular-nums">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-xs bg-carbon-950" />
-              Recovery Lead Time ({formatNumber(recoveryVal)}h)
+              <span className="h-2 w-2 rounded-sm bg-ink" />
+              Lead {formatNumber(recoveryVal)}h
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-xs ${config.barClass}`} />
-              Remaining Window ({formatDeltaT(intervention.delta_t_hours)})
+              <span className={`h-2 w-2 rounded-sm ${config.barClass}`} />
+              Buffer {formatDeltaT(intervention.delta_t_hours)}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
-          <div className="rounded-sm border border-hairline bg-surface p-3">
-            <span className="text-[11px] text-ink-muted">T_stockout</span>
-            <p className="mt-1 font-mono text-sm font-semibold text-ink">
-              {formatNumber(intervention.stockout_hour)}h
-            </p>
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-2">
+          <div className="rounded border border-hairline bg-surface p-2.5">
+            <dt className="text-[11px] text-ink-muted">Stockout</dt>
+            <dd className="mt-0.5 text-sm font-medium text-ink tabular-nums">
+              {intervention.stockout_hour !== null
+                ? `${formatNumber(intervention.stockout_hour)}h`
+                : "None"}
+            </dd>
           </div>
-          <div className="rounded-sm border border-hairline bg-surface p-3">
-            <span className="text-[11px] text-ink-muted">T_current</span>
-            <p className="mt-1 font-mono text-sm font-semibold text-ink">
-              {formatNumber(intervention.current_hour)}h
-            </p>
-          </div>
-          <div className="rounded-sm border border-hairline bg-surface p-3">
-            <span className="text-[11px] text-ink-muted">t_recovery</span>
-            <p className="mt-1 font-mono text-sm font-semibold text-ink">
+          <div className="rounded border border-hairline bg-surface p-2.5">
+            <dt className="text-[11px] text-ink-muted">Lead Time</dt>
+            <dd className="mt-0.5 text-sm font-medium text-ink tabular-nums">
               {formatNumber(intervention.recovery_lead_time_hours)}h
-            </p>
+            </dd>
           </div>
-          <div className="rounded-sm border border-hairline bg-surface p-3">
-            <span className="text-[11px] text-ink-muted">Breached Orders</span>
-            <p className="mt-1 font-mono text-sm font-semibold text-ink">
+          <div className="col-span-2 rounded border border-hairline bg-surface p-2.5">
+            <dt className="text-[11px] text-ink-muted">Breached Orders</dt>
+            <dd className="mt-0.5 text-xs font-medium text-ink tabular-nums">
               {intervention.affected_order_ids.length > 0
                 ? intervention.affected_order_ids.join(", ")
                 : "None"}
-            </p>
+            </dd>
           </div>
-        </div>
+        </dl>
       </CardBody>
     </Card>
   );
 }
-

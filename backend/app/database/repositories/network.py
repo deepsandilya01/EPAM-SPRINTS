@@ -206,33 +206,51 @@ class SupplierMaterialRepository(BaseRepository[SupplierMaterial]):
         *,
         supplier_id: uuid.UUID,
         material_id: uuid.UUID,
-        lead_time_hours: int | None = None,
+        lead_time_hours: float | int | None = None,
         max_capacity_units_per_day: int | None = None,
         unit_cost: Decimal | None = None,
         min_order_qty: int | None = None,
         is_primary: bool = True,
+        available_quantity: int | None = None,
+        capacity_units: int | None = None,
+        recovery_unit_cost: Decimal | None = None,
+        express_available: bool = False,
+        express_lead_time_hours: float | None = None,
+        express_unit_cost: Decimal | None = None,
     ) -> tuple[SupplierMaterial, bool]:
         existing = self.get_link(supplier_id, material_id)
         if existing is None:
             link = SupplierMaterial(
                 supplier_id=supplier_id,
                 material_id=material_id,
-                lead_time_hours=lead_time_hours,
+                lead_time_hours=float(lead_time_hours) if lead_time_hours is not None else None,
                 max_capacity_units_per_day=max_capacity_units_per_day,
                 unit_cost=unit_cost,
                 min_order_qty=min_order_qty,
                 is_primary=is_primary,
+                available_quantity=available_quantity,
+                capacity_units=capacity_units,
+                recovery_unit_cost=recovery_unit_cost,
+                express_available=express_available,
+                express_lead_time_hours=express_lead_time_hours,
+                express_unit_cost=express_unit_cost,
             )
             return (
                 self.add_and_flush(link, identifier=f"{supplier_id}:{material_id}"),
                 True,
             )
 
-        existing.lead_time_hours = lead_time_hours
+        existing.lead_time_hours = float(lead_time_hours) if lead_time_hours is not None else None
         existing.max_capacity_units_per_day = max_capacity_units_per_day
         existing.unit_cost = unit_cost
         existing.min_order_qty = min_order_qty
         existing.is_primary = is_primary
+        existing.available_quantity = available_quantity
+        existing.capacity_units = capacity_units
+        existing.recovery_unit_cost = recovery_unit_cost
+        existing.express_available = express_available
+        existing.express_lead_time_hours = express_lead_time_hours
+        existing.express_unit_cost = express_unit_cost
         self._flush_with_translation(identifier=f"{supplier_id}:{material_id}")
         return existing, False
 

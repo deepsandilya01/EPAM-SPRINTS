@@ -45,6 +45,29 @@ export interface HealthResponse {
   version: string;
   node_count: number;
   edge_count: number;
+  data_source?: string;
+  database_backed?: boolean;
+}
+
+export interface ReadinessResponse {
+  status: "ready" | "not_ready" | string;
+  database_configured: boolean;
+  database_connected: boolean;
+  graph_initialized?: boolean;
+  data_source?: string;
+  node_count?: number;
+  edge_count?: number;
+  error_code?: string;
+  error?: string;
+}
+
+export interface DatabaseHealthResponse {
+  status: string;
+  database: string;
+  driver?: string;
+  connected: boolean;
+  error_code?: string;
+  error?: string;
 }
 
 export interface DownstreamResponse {
@@ -63,5 +86,15 @@ export interface GraphMutationResponse {
   graph?: GraphResponse;
   node_count?: number;
   edge_count?: number;
+}
+
+export interface WarehouseRecord {
+  id: string;
+  warehouse_code: string;
+  name: string;
+  location?: string | null;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
 }
 

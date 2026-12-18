@@ -9,6 +9,7 @@ import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -27,6 +28,7 @@ from backend.app.database.models import (
     OrderLine,
     Product,
     ProductionUnit,
+    RecoveryOption,
     Supplier,
     SupplierMaterial,
     Warehouse,
@@ -325,6 +327,35 @@ def _validate_dataset_for_seed(dataset: dict[str, Any]) -> None:
                 f"'{order_product_map.get(ord_code)}'."
             )
 
+    recovery_options = dataset.get("recovery_options") or {}
+    if not isinstance(recovery_options, dict):
+        raise SeedValidationError("'recovery_options' must be a mapping keyed by material/part code.")
+    for part_code, raw_opts in recovery_options.items():
+        if part_code not in material_codes:
+            raise SeedValidationError(
+                f"recovery_options references unknown material '{part_code}'."
+            )
+        if not isinstance(raw_opts, list):
+            raise SeedValidationError(
+                f"recovery_options['{part_code}'] must be a list of supplier quote objects."
+            )
+        seen_opt_suppliers: set[str] = set()
+        for opt in raw_opts:
+            if not isinstance(opt, dict):
+                raise SeedValidationError(
+                    f"recovery_options['{part_code}'] entries must be JSON objects."
+                )
+            sup_code = str(opt.get("supplier_id") or opt.get("supplier_code") or "").strip()
+            if not sup_code:
+                raise SeedValidationError(
+                    f"recovery_options['{part_code}'] entry is missing supplier_id."
+                )
+            if sup_code in seen_opt_suppliers:
+                raise SeedValidationError(
+                    f"Duplicate recovery_options supplier '{sup_code}' for material '{part_code}'."
+                )
+            seen_opt_suppliers.add(sup_code)
+
 
 def verify_seeded_relationships(session: Session) -> dict[str, Any]:
     """Verify relational row counts and integrity after seeding."""
@@ -345,6 +376,10 @@ def verify_seeded_relationships(session: Session) -> dict[str, Any]:
         "inventory": session.scalar(select(func.count()).select_from(Inventory)) or 0,
         "production_units": session.scalar(
             select(func.count()).select_from(ProductionUnit)
+        )
+        or 0,
+        "recovery_options": session.scalar(
+            select(func.count()).select_from(RecoveryOption)
         )
         or 0,
     }
@@ -369,17 +404,31 @@ def verify_seeded_relationships(session: Session) -> dict[str, Any]:
         )
         or 0
     )
+    orphan_recovery_options = (
+        session.scalar(
+            select(func.count())
+            .select_from(RecoveryOption)
+            .outerjoin(Material, RecoveryOption.material_id == Material.id)
+            .where(Material.id.is_(None))
+        )
+        or 0
+    )
 
     return {
         "table_counts": counts,
         "orphan_order_lines": orphan_lines,
         "orphan_bom_items": orphan_bom_items,
+        "orphan_recovery_options": orphan_recovery_options,
         "empty_tables_preserved": (
             counts["warehouses"] == 0
             and counts["inventory"] == 0
             and counts["production_units"] == 0
         ),
-        "valid": orphan_lines == 0 and orphan_bom_items == 0,
+        "valid": (
+            orphan_lines == 0
+            and orphan_bom_items == 0
+            and orphan_recovery_options == 0
+        ),
     }
 
 
@@ -528,7 +577,7 @@ def _seed_entities_into_session(
         key = (sup.id, mat.id)
         values = {
             "lead_time_hours": (
-                int(edge["lead_time_hours"])
+                float(edge["lead_time_hours"])
                 if edge.get("lead_time_hours") is not None
                 else None
             ),
@@ -537,10 +586,46 @@ def _seed_entities_into_session(
                 if edge.get("max_capacity_units_per_day") is not None
                 else None
             ),
-            "unit_cost": edge.get("unit_cost"),
+            "unit_cost": (
+                Decimal(str(edge["unit_cost"])).quantize(Decimal("0.0001"))
+                if edge.get("unit_cost") is not None
+                else None
+            ),
             "min_order_qty": edge.get("min_order_qty"),
             "is_primary": True,
         }
+        if "available_quantity" in edge:
+            values["available_quantity"] = (
+                int(edge["available_quantity"])
+                if edge["available_quantity"] is not None
+                else None
+            )
+        if "capacity_units" in edge:
+            values["capacity_units"] = (
+                int(edge["capacity_units"])
+                if edge["capacity_units"] is not None
+                else None
+            )
+        if "recovery_unit_cost" in edge:
+            values["recovery_unit_cost"] = (
+                Decimal(str(edge["recovery_unit_cost"])).quantize(Decimal("0.0001"))
+                if edge["recovery_unit_cost"] is not None
+                else None
+            )
+        if "express_available" in edge:
+            values["express_available"] = bool(edge["express_available"])
+        if "express_lead_time_hours" in edge:
+            values["express_lead_time_hours"] = (
+                float(edge["express_lead_time_hours"])
+                if edge["express_lead_time_hours"] is not None
+                else None
+            )
+        if "express_unit_cost" in edge:
+            values["express_unit_cost"] = (
+                Decimal(str(edge["express_unit_cost"])).quantize(Decimal("0.0001"))
+                if edge["express_unit_cost"] is not None
+                else None
+            )
         existing = existing_sm.get(key)
         if existing is None:
             sm = SupplierMaterial(supplier_id=sup.id, material_id=mat.id, **values)
@@ -680,6 +765,55 @@ def _seed_entities_into_session(
         else:
             ol_counts.skipped += 1
     report.by_entity["order_lines"] = ol_counts
+
+    # 10. RecoveryOptions (approved dataset["recovery_options"] map keyed by material code)
+    ro_counts = SeedEntityCounts()
+    existing_ro = {
+        (ro.material_id, ro.supplier_code): ro
+        for ro in session.scalars(select(RecoveryOption)).all()
+    }
+    raw_recovery_options = dataset.get("recovery_options") or {}
+    for part_code, raw_opts in raw_recovery_options.items():
+        mat = material_by_code[part_code]
+        for opt in raw_opts:
+            sup_code = str(opt.get("supplier_id") or opt.get("supplier_code")).strip()
+            matched_sup = supplier_by_code.get(sup_code)
+            express_avail = bool(opt.get("express_available", False))
+            values = {
+                "supplier_id": matched_sup.id if matched_sup is not None else None,
+                "available_quantity": int(opt["available_quantity"]),
+                "capacity_units": int(opt["capacity_units"]),
+                "lead_time_hours": float(opt["lead_time_hours"]),
+                "unit_cost": Decimal(str(opt["unit_cost"])).quantize(Decimal("0.0001")),
+                "express_available": express_avail,
+                "express_lead_time_hours": (
+                    float(opt["express_lead_time_hours"])
+                    if opt.get("express_lead_time_hours") is not None
+                    else None
+                ),
+                "express_unit_cost": (
+                    Decimal(str(opt["express_unit_cost"])).quantize(Decimal("0.0001"))
+                    if opt.get("express_unit_cost") is not None
+                    else None
+                ),
+                "is_active": bool(opt.get("is_active", True)),
+            }
+            key = (mat.id, sup_code)
+            existing = existing_ro.get(key)
+            if existing is None:
+                ro = RecoveryOption(
+                    material_id=mat.id,
+                    supplier_code=sup_code,
+                    **values,
+                )
+                session.add(ro)
+                existing_ro[key] = ro
+                ro_counts.inserted += 1
+            elif _apply_updates(existing, values):
+                ro_counts.updated += 1
+            else:
+                ro_counts.skipped += 1
+    report.by_entity["recovery_options"] = ro_counts
 
 
 def seed_scenario_dataset(

@@ -74,12 +74,12 @@ EPAM-SPRINTS/
 │   │   ├── schemas/                        # Request/response Pydantic API contracts
 │   │   └── services/                       # Graph, GraphData, Simulation, Recovery, Import, Validation, Benchmark
 │   └── tests/                              # Unit, integration & production-hardening test suites
+├── docs/                                   # Architecture, testing, deployment & audit reports
 ├── frontend/                               # Next.js 15 App Router UI + server API proxy rewrites
 ├── .github/workflows/ci.yml                # GitHub Actions CI (Ruff, Pytest, Alembic, Next.js, Docker)
 ├── Dockerfile                              # Multi-stage builds: backend, frontend, unified
 ├── docker-compose.yml                      # Local production Compose (+ optional postgres & migrate profiles)
-├── render.yaml                             # Unified Render Docker blueprint
-└── PRODUCTION_*.md                         # Production readiness, deployment, env & test documentation
+└── render.yaml                             # Unified Render Docker blueprint
 ```
 
 ---
@@ -165,4 +165,4 @@ BACKEND_INTERNAL_URL="http://backend:5001" NEXT_PUBLIC_API_BASE_URL="" npm run b
 NEXT_EXPORT=true NEXT_PUBLIC_API_BASE_URL="" npm run build
 ```
 
-See [PRODUCTION_READINESS_REPORT.md](file:///Users/deepsandilya01/Projects/EPAM-SPRINTS/PRODUCTION_READINESS_REPORT.md), [PRODUCTION_DEPLOYMENT_GUIDE.md](file:///Users/deepsandilya01/Projects/EPAM-SPRINTS/PRODUCTION_DEPLOYMENT_GUIDE.md), [PRODUCTION_ENV_VARIABLES.md](file:///Users/deepsandilya01/Projects/EPAM-SPRINTS/PRODUCTION_ENV_VARIABLES.md), and [PRODUCTION_TEST_REPORT.md](file:///Users/deepsandilya01/Projects/EPAM-SPRINTS/PRODUCTION_TEST_REPORT.md) for complete deployment checklists and verified test outputs.
+See [PROJECT_ARCHITECTURE.md](docs/architecture/PROJECT_ARCHITECTURE.md), [FINAL_PROJECT_AUDIT.md](docs/FINAL_PROJECT_AUDIT.md), [FINAL_TEST_REPORT.md](docs/testing/FINAL_TEST_REPORT.md), [FINAL_DEPLOYMENT_GUIDE.md](docs/deployment/FINAL_DEPLOYMENT_GUIDE.md), and [FINAL_PRODUCTION_READINESS_REPORT.md](docs/FINAL_PRODUCTION_READINESS_REPORT.md) for architecture details, deployment checklists, and verified test outputs.

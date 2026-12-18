@@ -1,0 +1,16 @@
+part_id,name,initial_stock_units,hourly_consumption_units,unit_cost
+PART-01,SiC Gate Driver IC,15,2.5,42.0
+PART-02,800V SiC MOSFET Die,24,3.0,58.0
+PART-03,32-bit Traction MCU,36,3.0,34.0
+PART-04,LFP Prismatic Cell 100Ah,180,3.0,76.0
+PART-05,HV Interlock Wiring Harness,10,1.25,24.0
+PART-06,BMS Telemetry Transceiver,40,2.5,19.5
+PART-07,Isolated CAN-FD Isolator,55,2.2,8.4
+PART-08,DC-Link Film Capacitor,90,3.0,16.0
+PART-09,Copper Laminate Busbar,72,2.4,21.0
+PART-10,Liquid Cold-Plate Core,48,1.6,64.0
+PART-11,Die-Cast Inverter Housing,12,2.0,112.0
+PART-12,Neodymium Rotor Magnet,60,1.5,95.0
+PART-13,Hairpin Copper Stator,45,1.5,88.0
+PART-14,Optical Resolver Encoder,28,1.4,37.0
+PART-15,EPDM Coolant Gasket Kit,240,4.0,4.5

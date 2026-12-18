@@ -18,20 +18,21 @@ export function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
-export const DEFAULT_BENCHMARK_REQUEST = {
-  supplier_id: "SUP-01" as const,
+export const CANONICAL_BENCHMARK_SPEC = {
+  supplierId: "SUP-01",
+  criticalPartId: "PART-05",
+  delayDurationHours: 8.0,
+  disruptionType: "SUPPLIER_DELAY" as const,
+} as const;
+
+export const DEFAULT_SIMULATION_PARAMS = {
   disruption_type: "SUPPLIER_DELAY" as const,
   delay_duration_hours: 8.0,
-  description: "Benchmark test disruption",
+  description: "Supply-chain disruption simulation",
 };
 
 export const TIMELINE_MIN_HOUR = 0;
 export const TIMELINE_MAX_HOUR = 72;
-
-export const SUPPORTED_SUPPLIERS = [
-  { id: "SUP-01", label: "SUP-01 — Apex Components (Pune)" },
-  { id: "SUP-02", label: "SUP-02 — Bharat Precision Parts (Indore)" },
-] as const;
 
 export const SUPPORTED_DISRUPTION_TYPES = [
   { value: "SUPPLIER_DELAY", label: "SUPPLIER_DELAY — Inbound Shipment Delay" },

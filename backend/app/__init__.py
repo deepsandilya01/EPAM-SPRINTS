@@ -13,8 +13,12 @@ from backend.app.services.graph_service import (
     service_instance,
 )
 
-# On module load/reload, ensure state starts from clean canonical baseline
-service_instance.reset()
+# On module reload in explicit fixture mode only, reset fixture state cleanly without
+# triggering duplicate PostgreSQL initialization (production startup is owned by FastAPI lifespan).
+if not getattr(service_instance, "use_database", True) and getattr(
+    service_instance, "_initialized", False
+):
+    service_instance.reset()
 GRAPH = service_instance.graph
 
 __all__ = [

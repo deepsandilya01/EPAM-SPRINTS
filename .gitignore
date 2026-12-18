@@ -57,6 +57,7 @@ scratch/
 node_modules/
 .next/
 out/
+*.tsbuildinfo
 
 # Logs & local database files / backups
 *.log
@@ -66,3 +67,8 @@ logs/
 *.db
 *.dump
 *.sql.bak
+
+# Local PostgreSQL connectivity audit outputs
+soumya/postgresql-connectivity-audit/
+docs/reports/postgresql-migration-audit
+docs/reports/supabase-migration

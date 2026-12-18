@@ -382,3 +382,62 @@ def test_committed_update_import_propagates_lead_time_to_simulation(app_client):
     ).get_json()
     assert restored_sim["intervention"]["recovery_lead_time_hours"] == 5.0
     assert restored_sim["intervention"]["delta_t_hours"] == 3.0
+
+
+@pytest.mark.integration
+def test_imported_alternate_supplier_flows_into_simulation_and_recovery(app_client):
+    """End-to-end Sprint 3 -> Sprint 1 -> Sprint 2 -> Sprint 3 recovery integration."""
+    xlsx = _make_xlsx_bytes(
+        {
+            "Suppliers": [
+                ["supplier_id", "name", "location", "recovery_lead_time_hours"],
+                ["SUP-04", "Rapid Logistics", "Mumbai", 3.0],
+            ],
+            "Supplies": [
+                ["supplier_id", "part_id", "lead_time_hours", "unit_cost", "capacity_units"],
+                ["SUP-04", "PART-05", 3.5, 11.0, 120],
+            ],
+        }
+    )
+    up = app_client.post(
+        "/api/v1/import/upload",
+        files={
+            "file": (
+                "recovery_supplier.xlsx",
+                xlsx,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert up.status_code == 201
+    import_id = up.get_json()["import_id"]
+
+    val = app_client.post("/api/v1/import/validate", json={"import_id": import_id})
+    assert val.status_code == 200 and val.get_json()["can_execute"] is True
+
+    exe = app_client.post(f"/api/v1/import/{import_id}/execute", json={"mode": "UPDATE"})
+    assert exe.status_code == 200 and exe.get_json()["committed"] is True
+
+    # Graph now includes SUP-04
+    graph_data = app_client.get("/api/v1/graph").get_json()
+    assert any(n["id"] == "SUP-04" for n in graph_data["nodes"])
+
+    # Simulation accepts SUP-04
+    sim = app_client.post(
+        "/api/v1/simulation/disrupt",
+        json={"supplier_id": "SUP-04", "delay_duration_hours": 8.0},
+    )
+    assert sim.status_code == 200
+    assert sim.get_json()["stockout"]["part_id"] == "PART-05"
+
+    # Recovery for SUP-01 disruption automatically considers newly imported SUP-04
+    rec = app_client.post(
+        "/api/v1/recovery/recommend",
+        json={"supplier_id": "SUP-01", "delay_duration_hours": 8.0, "cost_weight": 0.9, "delay_weight": 0.1},
+    )
+    assert rec.status_code == 200
+    rec_data = rec.get_json()
+    assert rec_data["status"] == "SUCCESS"
+    assert any(opt["supplier_id"] == "SUP-04" for opt in rec_data["options"])
+
+    app_client.post("/api/v1/reset")

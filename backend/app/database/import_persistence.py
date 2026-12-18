@@ -25,6 +25,7 @@ from backend.app.database.models import (
     OrderLine,
     Product,
     ProductionUnit,
+    RecoveryOption,
     Supplier,
     SupplierMaterial,
     Warehouse,
@@ -145,6 +146,7 @@ _REPLACE_SCOPE_DELETE_ORDER: dict[str, tuple[type[Any], ...]] = {
         Inventory,
         BOMItem,
         BOM,
+        RecoveryOption,
         SupplierMaterial,
         Product,
         Material,
@@ -472,14 +474,26 @@ def _upsert_payload_entities(
                 code="MISSING_FOREIGN_KEY",
             )
         pair = (sup.id, mat.id)
+        cap_units = _parse_optional_int(row.get("capacity_units"))
+        max_cap = _parse_optional_int(row.get("max_capacity_units_per_day"))
+        if max_cap is None and cap_units is not None:
+            max_cap = cap_units
         vals = {
-            "lead_time_hours": _parse_optional_int(row.get("lead_time_hours")),
-            "max_capacity_units_per_day": _parse_optional_int(
-                row.get("max_capacity_units_per_day")
-            ),
+            "lead_time_hours": _parse_optional_float(row.get("lead_time_hours")),
+            "max_capacity_units_per_day": max_cap,
             "unit_cost": _parse_optional_decimal(row.get("unit_cost")),
             "min_order_qty": _parse_optional_int(row.get("min_order_qty")),
             "is_primary": bool(row.get("is_primary", True)),
+            "available_quantity": _parse_optional_int(row.get("available_quantity")),
+            "capacity_units": cap_units if cap_units is not None else max_cap,
+            "recovery_unit_cost": _parse_optional_decimal(
+                row.get("recovery_unit_cost")
+            ),
+            "express_available": bool(row.get("express_available", False)),
+            "express_lead_time_hours": _parse_optional_float(
+                row.get("express_lead_time_hours")
+            ),
+            "express_unit_cost": _parse_optional_decimal(row.get("express_unit_cost")),
         }
         existing = sm_by_pair.get(pair)
         if existing is None:

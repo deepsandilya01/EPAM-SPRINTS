@@ -9,9 +9,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.database.models import ImportError, ImportJob
+from backend.app.database.models import ImportError, ImportJob, StagedImport
 from backend.app.database.repositories.base import BaseRepository
-from backend.app.database.repositories.exceptions import EntityNotFoundError
+from backend.app.database.repositories.exceptions import (
+    DuplicateEntityError,
+    EntityNotFoundError,
+)
 
 
 def _utc_now() -> datetime:
@@ -136,4 +139,46 @@ class ImportAuditRepository(BaseRepository[ImportJob]):
         return self.session.scalar(stmt)
 
 
-__all__ = ["ImportAuditRepository"]
+class StagedImportRepository(BaseRepository[StagedImport]):
+    """CRUD and lifecycle queries for ``staged_imports``."""
+
+    def __init__(self, session: Session) -> None:
+        super().__init__(session, StagedImport)
+
+    def get_by_import_code(self, import_code: str) -> StagedImport | None:
+        stmt = select(StagedImport).where(
+            StagedImport.import_code == import_code.strip()
+        )
+        return self.session.scalar(stmt)
+
+    def list_recent(
+        self, *, offset: int = 0, limit: int = 50
+    ) -> list[StagedImport]:
+        stmt = (
+            select(StagedImport)
+            .order_by(
+                StagedImport.uploaded_at.desc(),
+                StagedImport.created_at.desc(),
+            )
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).all())
+
+    def create_staged(self, staged: StagedImport) -> StagedImport:
+        if self.get_by_import_code(staged.import_code) is not None:
+            raise DuplicateEntityError("StagedImport", staged.import_code)
+        return self.add_and_flush(staged, identifier=staged.import_code)
+
+    def save(self, staged: StagedImport) -> StagedImport:
+        self._flush_with_translation(identifier=staged.import_code)
+        return staged
+
+    def delete_by_import_code(self, import_code: str) -> None:
+        existing = self.get_by_import_code(import_code)
+        if existing is None:
+            raise EntityNotFoundError("StagedImport", import_code)
+        self.delete_instance(existing, identifier=import_code)
+
+
+__all__ = ["ImportAuditRepository", "StagedImportRepository"]

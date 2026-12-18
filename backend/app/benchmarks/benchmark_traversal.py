@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import networkx as nx
+from sqlalchemy.engine import Engine
 
 try:
     from datetime import UTC  # type: ignore[attr-defined]
@@ -22,15 +23,26 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from backend.app.benchmarks.benchmark_results import _percentile  # noqa: E402
-from backend.app.data.loader import load_scenario_dataset  # noqa: E402
-from backend.app.domain.graph.builder import build_graph  # noqa: E402
+from backend.app.benchmarks.data_source import (  # noqa: E402
+    build_graph_for_script,
+    format_cli_error,
+)
 from backend.app.domain.graph.traversal import trace_downstream_with_metrics  # noqa: E402
 
 
-def load_canonical_graph(json_path: pathlib.Path | None = None) -> nx.DiGraph:
-    """Construct canonical NetworkX DiGraph from the JSON dataset."""
-    raw = load_scenario_dataset(json_path)
-    return build_graph(raw)
+def load_canonical_graph(
+    json_path: pathlib.Path | None = None,
+    *,
+    data_source: str | None = None,
+    engine: Engine | None = None,
+) -> nx.DiGraph:
+    """Construct canonical NetworkX DiGraph from PostgreSQL (default) or explicit fixture."""
+    graph, _, _ = build_graph_for_script(
+        data_source=data_source,
+        fixture_path=json_path,
+        engine=engine,
+    )
+    return graph
 
 
 def run_benchmark(
@@ -148,17 +160,40 @@ def run_traversal_benchmark(
     graph: nx.DiGraph | None = None,
     nodes: list[str] | None = None,
     threshold_ms: float = 10.0,
+    *,
+    data_source: str | None = None,
+    fixture_path: str | pathlib.Path | None = None,
+    engine: Engine | None = None,
 ) -> dict[str, Any]:
     """Execute benchmark and return verified latency metrics."""
+    resolved_source = "injected_graph"
     if graph is None:
-        graph = load_canonical_graph()
+        graph, _, resolved_source = build_graph_for_script(
+            data_source=data_source,
+            fixture_path=fixture_path,
+            engine=engine,
+        )
     if nodes is None:
         nodes = ["SUP-01", "SUP-02"]
-    return run_benchmark(graph, nodes=nodes, threshold_ms=threshold_ms)
+    result = run_benchmark(graph, nodes=nodes, threshold_ms=threshold_ms)
+    result["data_source"] = resolved_source
+    return result
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="RE:Flow Downstream Tracing Latency Benchmark")
+    parser.add_argument(
+        "--data-source",
+        choices=["db", "fixture"],
+        default=None,
+        help="Authoritative data source: 'db' (PostgreSQL, default) or 'fixture' (explicit JSON)",
+    )
+    parser.add_argument(
+        "--fixture-path",
+        type=str,
+        default=None,
+        help="Optional JSON fixture file path (implies --data-source fixture unless --data-source db)",
+    )
     parser.add_argument(
         "--iterations",
         type=int,
@@ -191,22 +226,34 @@ def main():
     )
     args = parser.parse_args()
 
-    graph = load_canonical_graph()
-    target_nodes = [n.strip() for n in args.nodes.split(",") if n.strip()]
-    result = run_benchmark(
-        graph=graph,
-        nodes=target_nodes,
-        warmup_runs=args.warmup,
-        measured_runs=args.iterations,
-        threshold_ms=args.threshold_ms,
-    )
+    try:
+        graph, _, source_label = build_graph_for_script(
+            data_source=args.data_source,
+            fixture_path=args.fixture_path,
+        )
+        target_nodes = [n.strip() for n in args.nodes.split(",") if n.strip()]
+        result = run_benchmark(
+            graph=graph,
+            nodes=target_nodes,
+            warmup_runs=args.warmup,
+            measured_runs=args.iterations,
+            threshold_ms=args.threshold_ms,
+        )
+        result["data_source"] = source_label
+    except Exception as exc:
+        print(format_cli_error(exc), file=sys.stderr)
+        sys.exit(1)
 
     out_path = pathlib.Path(args.output)
+    if not out_path.is_absolute():
+        out_path = _REPO_ROOT / out_path
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
 
-    print("Benchmark complete. Status:", result["overall_status"])
+    print(
+        f"Benchmark complete (source={source_label}). Status: {result['overall_status']}"
+    )
     sys.exit(0 if result["overall_status"] == "PASS" else 1)
 
 

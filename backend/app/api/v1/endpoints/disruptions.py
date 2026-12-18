@@ -5,7 +5,13 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 
+from backend.app.database.connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+    DatabaseEmptyError,
+)
 from backend.app.schemas.disruption import DisruptionRequest, SimulationResponse
 from backend.app.services.simulation_service import simulation_service
 
@@ -47,6 +53,13 @@ def api_simulate_disruption(request: DisruptionRequest):
             status_code=422,
             detail=str(e),
         )
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except Exception:
         logger.exception("Unhandled error during disruption simulation")
         raise HTTPException(
@@ -81,6 +94,13 @@ def api_benchmark_disruption():
             status_code=422,
             detail=str(e),
         )
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError,
+        DatabaseEmptyError,
+        SQLAlchemyError,
+    ):
+        raise
     except Exception:
         logger.exception("Unhandled error during benchmark simulation")
         raise HTTPException(

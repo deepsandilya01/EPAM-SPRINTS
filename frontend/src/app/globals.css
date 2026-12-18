@@ -1,65 +1,349 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --font-geist-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --font-geist-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-display: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-serif: var(--font-display);
+    --font-geist-sans: var(--font-sans);
+    --font-geist-mono: var(--font-mono);
+
+    /* Light Theme — Warm Ivory Stone (from RE:Flow UI Color Palette PDF) */
+    --color-canvas: #FDFCFC;
+    --color-rail: #F5F3F1;
+    --color-surface: #FFFFFF;
+    --color-warm-surface: #F5F3F1;
+    --color-surface-glass: #FFFFFF;
+    --color-glass-secondary: #F5F3F1;
+    --color-glass-amber: #FFF5F0;
+    --color-subtle: #F5F3F1;
+    --color-subtle-hover: #EAE7E3;
+    --color-secondary: #F5F3F1;
+
+    --color-block-charcoal: #000000;
+    --color-block-charcoal-2: #1C1B19;
+    --color-block-charcoal-ink: #FFFFFF;
+    --color-block-charcoal-muted: #A59F97;
+
+    /* Ink & Text tokens */
+    --color-ink: #000000;
+    --color-ink-secondary: #777169;
+    --color-ink-muted: #777169;
+    --color-ink-subtle: #A59F97;
+    --color-deep-neutral: #44403B;
+
+    /* Ultra-fine alpha borders */
+    --color-hairline: rgba(0, 0, 0, 0.08);
+    --color-border-strong: rgba(0, 0, 0, 0.16);
+
+    /* Monochrome Editorial Primary CTA */
+    --color-accent: #000000;
+    --color-accent-hover: #2A2825;
+    --color-accent-active: #44403B;
+    --color-accent-ink: #FFFFFF;
+    --color-accent-label: #000000;
+    --color-accent-soft: #F5F3F1;
+    --color-accent-border: rgba(0, 0, 0, 0.14);
+
+    /* Gold decorative brand tokens (PDF Section 8) */
+    --color-gold: #E7B45F;
+    --color-gold-highlight: #F3D49A;
+
+    /* Deep Carbon Compatibility Scale */
+    --color-carbon-950: #000000;
+    --color-carbon-900: #1C1B19;
+    --color-carbon-800: #44403B;
+    --color-carbon-ink: #FFFFFF;
+
+    /* Tooltip Surface */
+    --color-tooltip: #000000;
+    --color-tooltip-ink: #FFFFFF;
+    --color-tooltip-border: rgba(255, 255, 255, 0.14);
+
+    /* Subtle Surfaces */
+    --gradient-page: #FDFCFC;
+    --gradient-hero: radial-gradient(62% 65% at 72% 18%, rgba(231, 180, 95, 0.10) 0%, rgba(21, 128, 61, 0.04) 50%, transparent 78%);
+    --gradient-charcoal: linear-gradient(155deg, #1C1B19 0%, #000000 100%);
+    --gradient-amber: #F5F3F1;
+    --gradient-glass: #FFFFFF;
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+    /* Clean Shadows */
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 18px -12px rgba(0, 0, 0, 0.07);
+    --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.07), 0 14px 28px -14px rgba(0, 0, 0, 0.11);
+
+    /* Restrained Signal Accents & Semantic Telemetry (PDF Sections 5 & 6) */
+    --color-signal-orange: #FF4704;
+    --color-signal-blue: #0447FF;
+    --color-deep-blue: #052F70;
+
+    --color-feasible: #15803D;
+    --color-feasible-bg: #F0FDF4;
+    --color-feasible-border: #BBF7D0;
+
+    --color-warning: #C93600;
+    --color-warning-ink: #C93600;
+    --color-warning-bg: #FFF5F0;
+    --color-warning-border: #FFD4C2;
+
+    --color-danger: #B91C1C;
+    --color-danger-ink: #B91C1C;
+    --color-danger-bg: #FEF2F2;
+    --color-danger-border: #FECACA;
+
+    --color-info: #052F70;
+    --color-info-ink: #052F70;
+    --color-info-bg: #F0F4FF;
+    --color-info-border: #C4D4FF;
+
+    --ring-focus: #000000;
+    --slider-track-color: rgba(0, 0, 0, 0.16);
+  }
+
+  html.dark,
+  :root[data-theme="dark"] {
+    /* Dark Theme — Obsidian Warm Carbon (from RE:Flow UI Color Palette PDF) */
+    --color-canvas: #0E0D0C;
+    --color-rail: #141311;
+    --color-surface: #191815;
+    --color-warm-surface: #22201D;
+    --color-surface-glass: #191815;
+    --color-glass-secondary: #141311;
+    --color-glass-amber: #262420;
+    --color-subtle: #22201D;
+    --color-subtle-hover: #2C2925;
+    --color-secondary: #22201D;
+
+    --color-block-charcoal: #0A0908;
+    --color-block-charcoal-2: #191815;
+    --color-block-charcoal-ink: #F5F3F1;
+    --color-block-charcoal-muted: #A39C93;
+
+    /* Ink & Text tokens */
+    --color-ink: #F5F3F1;
+    --color-ink-secondary: #A39C93;
+    --color-ink-muted: #A39C93;
+    --color-ink-subtle: #6E6860;
+    --color-deep-neutral: #D6D1CA;
+
+    /* Warm Ivory Alpha Hairlines */
+    --color-hairline: rgba(255, 252, 247, 0.09);
+    --color-border-strong: rgba(255, 252, 247, 0.18);
+
+    /* Inverted Monochrome Primary CTA */
+    --color-accent: #F5F3F1;
+    --color-accent-hover: #EAE7E3;
+    --color-accent-active: #D6D1CA;
+    --color-accent-ink: #0E0D0C;
+    --color-accent-label: #F5F3F1;
+    --color-accent-soft: #262420;
+    --color-accent-border: rgba(245, 243, 241, 0.18);
+
+    --color-gold: #E7B45F;
+    --color-gold-highlight: #F3D49A;
+
+    --color-carbon-950: #0A0908;
+    --color-carbon-900: #191815;
+    --color-carbon-800: #2E2B27;
+    --color-carbon-ink: #F5F3F1;
+
+    --color-tooltip: #0A0908;
+    --color-tooltip-ink: #F5F3F1;
+    --color-tooltip-border: rgba(255, 252, 247, 0.18);
+
+    --gradient-page: #0E0D0C;
+    --gradient-hero: radial-gradient(62% 65% at 72% 18%, rgba(231, 180, 95, 0.08) 0%, rgba(91, 196, 137, 0.04) 50%, transparent 78%);
+    --gradient-charcoal: linear-gradient(155deg, #0E0D0C 0%, #191815 100%);
+    --gradient-amber: #22201D;
+    --gradient-glass: #191815;
+    --glass-highlight: inset 0 1px 0 rgba(255, 252, 247, 0.04);
+
+    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 24px -14px rgba(0, 0, 0, 0.52);
+    --shadow-card-hover: 0 6px 16px rgba(0, 0, 0, 0.45), 0 16px 32px -14px rgba(0, 0, 0, 0.62);
+
+    /* Operational Signal Colors — Luminous Dark Semantic Telemetry */
+    --color-signal-orange: #FF6B35;
+    --color-signal-blue: #4D82FF;
+    --color-deep-blue: #93B4FF;
+
+    --color-feasible: #4ADE80;
+    --color-feasible-bg: rgba(34, 197, 94, 0.12);
+    --color-feasible-border: rgba(74, 222, 128, 0.28);
+
+    --color-warning: #FF8559;
+    --color-warning-ink: #FF8559;
+    --color-warning-bg: rgba(255, 71, 4, 0.14);
+    --color-warning-border: rgba(255, 133, 89, 0.30);
+
+    --color-danger: #F87171;
+    --color-danger-ink: #F87171;
+    --color-danger-bg: rgba(239, 68, 68, 0.14);
+    --color-danger-border: rgba(248, 113, 113, 0.30);
+
+    --color-info: #85A9FF;
+    --color-info-ink: #85A9FF;
+    --color-info-bg: rgba(4, 71, 255, 0.16);
+    --color-info-border: rgba(133, 169, 255, 0.30);
+
+    --ring-focus: #F5F3F1;
+    --slider-track-color: rgba(255, 252, 247, 0.18);
   }
 
   * {
     box-sizing: border-box;
-    border-color: #e5e5e5;
+    border-color: var(--color-hairline);
   }
 
   html,
   body {
     margin: 0;
     padding: 0;
-    background-color: #f5f5f5;
-    color: #171717;
-    font-family: var(--font-geist-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    transition: background-color 0.2s ease, color 0.2s ease;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring-focus);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-accent-soft);
+    color: var(--color-ink);
+  }
 }
 
-/* Custom restrained range slider for Hour 0-72 Scrubber */
+@layer utilities {
+  .bg-page-gradient {
+    background-color: var(--color-canvas);
+  }
+
+  .glass-surface {
+    background-color: var(--color-surface);
+    border-color: var(--color-hairline);
+    box-shadow: var(--glass-highlight), var(--shadow-card);
+  }
+
+  .glass-secondary {
+    background-color: var(--color-rail);
+    border-color: var(--color-hairline);
+  }
+
+  .glass-amber {
+    background-color: var(--color-surface);
+    border-color: var(--color-accent-border);
+    box-shadow: var(--glass-highlight), var(--shadow-card);
+  }
+
+  .bg-block-charcoal {
+    background: var(--gradient-charcoal);
+    color: var(--color-block-charcoal-ink);
+  }
+}
+
+/* Supply-chain graph flow & operational alert pulse animations */
+@keyframes reflowDashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes reflowAlertPulse {
+  0%,
+  100% {
+    opacity: 0.40;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.1);
+  }
+}
+
+.reflow-edge-flow {
+  animation: reflowDashFlow 1.75s linear infinite;
+}
+
+.reflow-node-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: reflowAlertPulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reflow-edge-flow,
+  .reflow-node-pulse {
+    animation: none !important;
+  }
+}
+
+/* High-contrast range input styling */
 input[type="range"].reflow-slider {
   -webkit-appearance: none;
   appearance: none;
-  width: 100%;
   height: 6px;
-  background: #e5e5e5;
-  border-radius: 3px;
-  outline: none;
+  border-radius: 9999px;
+  background: var(--slider-track-color);
+  cursor: pointer;
 }
 
 input[type="range"].reflow-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
   height: 18px;
-  border-radius: 2px;
-  background: #111111;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  cursor: pointer;
+  width: 18px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+input[type="range"].reflow-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  background: var(--color-accent-hover);
 }
 
 input[type="range"].reflow-slider::-moz-range-thumb {
-  width: 18px;
   height: 18px;
-  border-radius: 2px;
-  background: #111111;
-  border: 2px solid #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  cursor: pointer;
+  width: 18px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
-input[type="range"].reflow-slider:focus-visible {
-  outline: 2px solid #111111;
-  outline-offset: 4px;
+/* Warm carbon / stone scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-ink-subtle);
+}

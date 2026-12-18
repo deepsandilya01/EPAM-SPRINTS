@@ -10,8 +10,30 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import joinedload
+from sqlalchemy.pool import StaticPool
+
+from backend.app.database.base import Base
+from backend.app.database.models import (
+    Material,
+    RecoveryPlan,
+    RecoveryPlanOption,
+    Supplier,
+    SupplierMaterial,
+)
+from backend.app.database.repositories import (
+    MaterialRepository,
+    OrderRepository,
+    RecoveryOptionRepository,
+    RecoveryPlanRepository,
+    SupplierRepository,
+)
+from backend.app.database.session import session_scope
 from backend.app.models.recovery import (
     RecoveryLever,
     RecoveryOption,
@@ -227,16 +249,54 @@ def _run_pure_python_engine(request: RecoveryRequest) -> RecoveryResult:
 
 
 class RecoveryService:
-    """High-level service coordinating simulation lookup, recovery generation, ranking, and plan storage."""
+    """High-level service coordinating simulation lookup, recovery generation, ranking, and plan persistence."""
 
     def __init__(
         self,
         sim_svc: SimulationService | None = None,
         graph_svc: GraphService | None = None,
+        db_engine: Engine | None = None,
     ) -> None:
         self._sim_service = sim_svc or simulation_service
         self._graph_service = graph_svc or service_instance
-        self._plans: Dict[str, RecoveryPlanResponseSchema] = {}
+        self._db_engine = db_engine
+        self._fixture_engine: Engine | None = None
+
+    def _uses_database(self) -> bool:
+        """Return True when recovery reads/writes must target a configured relational DB."""
+        return (
+            self._db_engine is not None
+            or getattr(self._graph_service, "_engine", None) is not None
+            or bool(getattr(self._graph_service, "use_database", True))
+        )
+
+    def _get_or_create_fixture_engine(self) -> Engine:
+        """Create an isolated in-memory SQLite engine ONLY when explicitly in fixture mode."""
+        with _RECOVERY_LOCK:
+            if self._fixture_engine is None:
+                engine = create_engine(
+                    "sqlite+pysqlite:///:memory:",
+                    connect_args={"check_same_thread": False},
+                    poolclass=StaticPool,
+                )
+                Base.metadata.create_all(engine)
+                self._fixture_engine = engine
+            return self._fixture_engine
+
+    def _resolve_persistence_engine(self) -> Engine | None:
+        """Return the Engine to use for RecoveryPlan persistence.
+
+        In production/database mode, returns the explicit engine or ``None`` so
+        ``session_scope()`` uses the configured PostgreSQL ``DATABASE_URL`` (never
+        falling back to SQLite or in-memory dicts). Only creates a local SQLite
+        ORM store when ``GraphService`` was explicitly constructed in fixture mode.
+        """
+        explicit = self._db_engine or getattr(self._graph_service, "_engine", None)
+        if explicit is not None:
+            return explicit
+        if getattr(self._graph_service, "use_database", True):
+            return None
+        return self._get_or_create_fixture_engine()
 
     def recommend(self, payload: RecoveryRecommendRequest) -> RecoveryPlanResponseSchema:
         """Generate, validate, rank, and store a recovery plan."""
@@ -341,14 +401,237 @@ class RecoveryService:
         )
 
         with _RECOVERY_LOCK:
-            self._plans[plan_id] = plan
+            self._persist_plan(
+                plan=plan,
+                payload=payload,
+                current_hour=payload.current_hour,
+            )
 
         return plan
 
     def get_plan(self, plan_id: str) -> Optional[RecoveryPlanResponseSchema]:
-        """Retrieve a previously generated recovery plan by ID."""
-        with _RECOVERY_LOCK:
-            return self._plans.get(plan_id)
+        """Retrieve a previously generated recovery plan by ID from PostgreSQL."""
+        engine = self._resolve_persistence_engine()
+        with session_scope(engine=engine) as session:
+            plan_row = RecoveryPlanRepository(session).get_by_plan_code(plan_id)
+            if plan_row is None:
+                return None
+            return self._orm_to_plan_schema(plan_row)
+
+    def _persist_plan(
+        self,
+        *,
+        plan: RecoveryPlanResponseSchema,
+        payload: RecoveryRecommendRequest,
+        current_hour: float,
+    ) -> None:
+        """Persist a generated RecoveryPlan and ordered RecoveryPlanOptions transactionally."""
+        engine = self._resolve_persistence_engine()
+        with session_scope(engine=engine) as session:
+            mat = (
+                MaterialRepository(session).get_by_code(plan.part_id)
+                if plan.part_id and plan.part_id != "UNKNOWN_PART"
+                else None
+            )
+            sup = (
+                SupplierRepository(session).get_by_code(plan.current_supplier_id)
+                if plan.current_supplier_id
+                else None
+            )
+            recovery_opt_rows = (
+                RecoveryOptionRepository(session).list_for_material_code(
+                    plan.part_id, active_only=False
+                )
+                if mat is not None
+                else []
+            )
+            rec_opt_id_by_sup_code = {
+                ro.supplier_code: ro.id for ro in recovery_opt_rows
+            }
+            all_sup_codes = {opt.supplier_id for opt in plan.options} | {
+                rej.supplier_id for rej in plan.rejected_candidates
+            }
+            sup_id_by_code: Dict[str, Any] = {}
+            if all_sup_codes:
+                sup_rows = session.scalars(
+                    select(Supplier).where(Supplier.supplier_code.in_(sorted(all_sup_codes)))
+                ).all()
+                sup_id_by_code = {s.supplier_code: s.id for s in sup_rows}
+
+            plan_row = RecoveryPlan(
+                plan_code=plan.plan_id,
+                disruption_id=plan.disruption_id,
+                material_id=mat.id if mat is not None else None,
+                part_code=plan.part_id,
+                supplier_id=sup.id if sup is not None else None,
+                current_supplier_code=plan.current_supplier_id,
+                current_hour=float(current_hour),
+                stockout_hour=plan.stockout_hour,
+                delay_duration_hours=float(payload.delay_duration_hours),
+                cost_weight=float(payload.cost_weight),
+                delay_weight=float(payload.delay_weight),
+                status=plan.status.value,
+                recommended_option_code=plan.recommended_option_id,
+                total_feasible_options=plan.total_feasible_options,
+                execution_time_ms=plan.execution_time_ms,
+                message=plan.message,
+                simulation_summary_json=plan.simulation_summary,
+                request_context_json={
+                    "current_hour": float(current_hour),
+                    "top_k": int(payload.top_k),
+                    "created_at": plan.created_at,
+                },
+            )
+
+            option_rows: List[RecoveryPlanOption] = []
+            seq = 1
+            for opt in plan.options:
+                option_rows.append(
+                    RecoveryPlanOption(
+                        recovery_option_id=rec_opt_id_by_sup_code.get(opt.supplier_id),
+                        supplier_id=sup_id_by_code.get(opt.supplier_id),
+                        sequence_order=seq,
+                        option_code=opt.option_id,
+                        supplier_code=opt.supplier_id,
+                        transport_mode=opt.transport_mode,
+                        feasible=True,
+                        option_status=opt.status,
+                        solver_status=opt.solver_status,
+                        expected_arrival_hour=float(opt.expected_arrival_hour),
+                        units_requested=int(opt.units_requested),
+                        units_fulfilled=int(opt.units_fulfilled),
+                        total_cost=Decimal(str(round(float(opt.total_cost), 4))),
+                        rank=int(opt.rank),
+                        score=float(opt.score),
+                        delivery_delay_hours=float(opt.delivery_delay_hours),
+                        fulfillment_rate=float(opt.fulfillment_rate),
+                        cost_score=float(opt.cost_score) if opt.cost_score is not None else None,
+                        delay_score=float(opt.delay_score) if opt.delay_score is not None else None,
+                        final_score=float(opt.final_score) if opt.final_score is not None else None,
+                        ranking_status=opt.ranking_status,
+                        ranking_rationale=opt.ranking_rationale,
+                        recommended=bool(opt.recommended),
+                        message=None,
+                        levers_json=[lever.value for lever in opt.levers],
+                        fulfilled_order_ids_json=list(opt.fulfilled_order_ids),
+                        at_risk_order_ids_json=list(opt.at_risk_order_ids),
+                        reason_codes_json=list(opt.reason_codes),
+                        rationale_json=list(opt.rationale),
+                    )
+                )
+                seq += 1
+
+            for rej in plan.rejected_candidates:
+                option_rows.append(
+                    RecoveryPlanOption(
+                        recovery_option_id=rec_opt_id_by_sup_code.get(rej.supplier_id),
+                        supplier_id=sup_id_by_code.get(rej.supplier_id),
+                        sequence_order=seq,
+                        option_code=None,
+                        supplier_code=rej.supplier_id,
+                        transport_mode=rej.transport_mode,
+                        feasible=False,
+                        option_status="REJECTED",
+                        solver_status=None,
+                        expected_arrival_hour=None,
+                        units_requested=None,
+                        units_fulfilled=None,
+                        total_cost=None,
+                        rank=None,
+                        score=None,
+                        delivery_delay_hours=None,
+                        fulfillment_rate=None,
+                        cost_score=None,
+                        delay_score=None,
+                        final_score=None,
+                        ranking_status=None,
+                        ranking_rationale=None,
+                        recommended=False,
+                        message=rej.message,
+                        levers_json=None,
+                        fulfilled_order_ids_json=None,
+                        at_risk_order_ids_json=None,
+                        reason_codes_json=list(rej.reason_codes),
+                        rationale_json=None,
+                    )
+                )
+                seq += 1
+
+            RecoveryPlanRepository(session).create_with_options(
+                plan=plan_row,
+                options=option_rows,
+            )
+
+    @staticmethod
+    def _orm_to_plan_schema(plan_row: RecoveryPlan) -> RecoveryPlanResponseSchema:
+        """Convert persisted ORM RecoveryPlan and options back into API schema."""
+        feasible_rows = sorted(
+            (opt for opt in plan_row.options if opt.feasible),
+            key=lambda opt: (opt.rank if opt.rank is not None else 999999, opt.sequence_order),
+        )
+        rejected_rows = sorted(
+            (opt for opt in plan_row.options if not opt.feasible),
+            key=lambda opt: opt.sequence_order,
+        )
+
+        ranked_options = [
+            RankedRecoveryOptionSchema(
+                option_id=row.option_code or f"{row.supplier_code}-{row.transport_mode}",
+                supplier_id=row.supplier_code,
+                transport_mode=row.transport_mode,
+                levers=[RecoveryLever(val) for val in (row.levers_json or [])],
+                feasible=True,
+                status=row.option_status or "FEASIBLE",
+                solver_status=row.solver_status or "OPTIMAL",
+                expected_arrival_hour=float(row.expected_arrival_hour or 0.0),
+                units_requested=int(row.units_requested or 0),
+                units_fulfilled=int(row.units_fulfilled or 0),
+                total_cost=float(row.total_cost or 0.0),
+                fulfilled_order_ids=list(row.fulfilled_order_ids_json or []),
+                at_risk_order_ids=list(row.at_risk_order_ids_json or []),
+                reason_codes=list(row.reason_codes_json or []),
+                rationale=list(row.rationale_json or []),
+                rank=int(row.rank or row.sequence_order),
+                score=float(row.score or 0.0),
+                delivery_delay_hours=float(row.delivery_delay_hours or 0.0),
+                fulfillment_rate=float(row.fulfillment_rate or 0.0),
+                ranking_rationale=row.ranking_rationale,
+                cost_score=row.cost_score,
+                delay_score=row.delay_score,
+                final_score=row.final_score,
+                ranking_status=row.ranking_status,
+                recommended=bool(row.recommended),
+            )
+            for row in feasible_rows
+        ]
+        rejected_candidates = [
+            RejectedCandidate(
+                supplier_id=row.supplier_code,
+                transport_mode=row.transport_mode,
+                reason_codes=list(row.reason_codes_json or []),
+                message=row.message or "Candidate rejected.",
+            )
+            for row in rejected_rows
+        ]
+        created_at = (plan_row.request_context_json or {}).get("created_at") or (
+            plan_row.created_at.isoformat() if plan_row.created_at else _utc_now_iso()
+        )
+        return RecoveryPlanResponseSchema(
+            plan_id=plan_row.plan_code,
+            disruption_id=plan_row.disruption_id,
+            part_id=plan_row.part_code,
+            current_supplier_id=plan_row.current_supplier_code,
+            stockout_hour=plan_row.stockout_hour,
+            status=RecoveryStatus(plan_row.status),
+            recommended_option_id=plan_row.recommended_option_code,
+            total_feasible_options=plan_row.total_feasible_options,
+            options=ranked_options,
+            rejected_candidates=rejected_candidates,
+            simulation_summary=plan_row.simulation_summary_json,
+            execution_time_ms=plan_row.execution_time_ms,
+            created_at=str(created_at),
+            message=plan_row.message,
+        )
 
     def compare_plan(self, plan_id: str) -> Optional[RecoveryCompareResponseSchema]:
         """Return structured cost vs. delay comparison metrics for a stored plan."""
@@ -378,6 +661,11 @@ class RecoveryService:
         )
 
     def _extract_orders_from_scenario(self, order_ids: List[str]) -> List[RecoveryOrder]:
+        if not order_ids:
+            return []
+        if self._uses_database():
+            return self._extract_orders_from_db(order_ids)
+
         scenario = self._sim_service.get_scenario()
         orders_by_id: Dict[str, Dict[str, Any]] = {}
         for item in scenario.get("nodes", {}).get("orders", []):
@@ -403,12 +691,61 @@ class RecoveryService:
             )
         return result
 
+    def _extract_orders_from_db(self, order_ids: List[str]) -> List[RecoveryOrder]:
+        """Load affected customer order quantities, deadlines, and priorities from PostgreSQL."""
+        engine = self._resolve_persistence_engine()
+        with session_scope(engine=engine) as session:
+            all_orders = OrderRepository(session).list_with_details(limit=500)
+            orders_by_code = {o.order_code: o for o in all_orders}
+
+            result: List[RecoveryOrder] = []
+            for oid in order_ids:
+                order = orders_by_code.get(oid)
+                if order is None:
+                    continue
+                total_qty = sum(int(line.quantity) for line in order.lines)
+                if total_qty <= 0:
+                    continue
+                first_line_deadline = next(
+                    (line.delivery_deadline_hours for line in order.lines if line.delivery_deadline_hours is not None),
+                    None,
+                )
+                deadline_raw = (
+                    first_line_deadline
+                    if first_line_deadline is not None
+                    else order.delivery_deadline_hours
+                )
+                if deadline_raw is None:
+                    continue
+                deadline = float(deadline_raw)
+                first_line_prio = next(
+                    (line.priority for line in order.lines if line.priority is not None),
+                    None,
+                )
+                raw_prio = first_line_prio if first_line_prio is not None else order.priority
+                default_prio = 5 if deadline <= 16.0 else (4 if deadline <= 36.0 else 3)
+                result.append(
+                    RecoveryOrder(
+                        order_id=order.order_code,
+                        required_quantity=total_qty,
+                        deadline_hours=max(0.0, deadline),
+                        priority=int(raw_prio if raw_prio is not None else default_prio),
+                    )
+                )
+            return result
+
     def _extract_supplier_options_from_scenario(
         self,
         *,
         excluded_supplier_id: str,
         part_id: str,
     ) -> List[SupplierOption]:
+        if self._uses_database():
+            return self._extract_supplier_options_from_db(
+                excluded_supplier_id=excluded_supplier_id,
+                part_id=part_id,
+            )
+
         scenario = self._sim_service.get_scenario()
 
         configured_options = scenario.get("recovery_options") or []
@@ -421,18 +758,17 @@ class RecoveryService:
             candidate_dicts = [item for item in configured_options if isinstance(item, dict)]
 
         results: List[SupplierOption] = []
+        seen_suppliers: set[str] = set()
         for opt in candidate_dicts:
             if opt.get("part_id") and opt.get("part_id") != part_id:
                 continue
             sid = str(opt.get("supplier_id") or "")
             if not sid or sid == excluded_supplier_id:
                 continue
+            seen_suppliers.add(sid)
             results.append(SupplierOption(**opt))
 
-        if results:
-            return results
-
-        # Otherwise derive authentic alternate candidates from dataset edges & supplier metadata
+        # Merge any newly imported alternate SUPPLIES edges not already covered by recovery_options
         edges = scenario.get("edges", {}).get("supplies", [])
         parts = {
             str(p.get("part_id") or p.get("id")): p
@@ -442,10 +778,11 @@ class RecoveryService:
         base_stock = int(float(part_meta.get("initial_stock_units") or part_meta.get("stock_on_hand") or 0))
 
         for edge in edges:
-            sup_id = str(edge.get("from_supplier") or edge.get("source") or "")
-            to_part = str(edge.get("to_part") or edge.get("target") or "")
-            if not sup_id or sup_id == excluded_supplier_id or to_part != part_id:
+            sup_id = str(edge.get("from_supplier") or edge.get("source") or edge.get("supplier_id") or "")
+            to_part = str(edge.get("to_part") or edge.get("target") or edge.get("part_id") or "")
+            if not sup_id or sup_id == excluded_supplier_id or sup_id in seen_suppliers or to_part != part_id:
                 continue
+            seen_suppliers.add(sup_id)
             cap = int(float(edge.get("max_capacity_units_per_day") or edge.get("capacity_units") or 100))
             lead = float(edge.get("lead_time_hours") or 24.0)
             unit_cost = float(edge.get("unit_cost") or 15.0)
@@ -462,6 +799,107 @@ class RecoveryService:
                 )
             )
         return results
+
+    def _extract_supplier_options_from_db(
+        self,
+        *,
+        excluded_supplier_id: str,
+        part_id: str,
+    ) -> List[SupplierOption]:
+        """Load recovery options and supplemental supplier_materials candidates from PostgreSQL."""
+        engine = self._resolve_persistence_engine()
+        with session_scope(engine=engine) as session:
+            db_options = RecoveryOptionRepository(session).list_for_material_code(
+                part_id, active_only=True
+            )
+            results: List[SupplierOption] = []
+            seen_suppliers: set[str] = set()
+            for row in db_options:
+                sup_code = row.supplier_code
+                if not sup_code or sup_code == excluded_supplier_id:
+                    continue
+                seen_suppliers.add(sup_code)
+                results.append(
+                    SupplierOption(
+                        supplier_id=sup_code,
+                        available_quantity=int(row.available_quantity),
+                        capacity_units=int(row.capacity_units),
+                        lead_time_hours=float(row.lead_time_hours),
+                        unit_cost=float(row.unit_cost),
+                        express_available=bool(row.express_available),
+                        express_lead_time_hours=(
+                            float(row.express_lead_time_hours)
+                            if row.express_lead_time_hours is not None
+                            else None
+                        ),
+                        express_unit_cost=(
+                            float(row.express_unit_cost)
+                            if row.express_unit_cost is not None
+                            else None
+                        ),
+                    )
+                )
+
+            # Merge active SupplierMaterial edges for part_id not already in recovery_options
+            stmt = (
+                select(SupplierMaterial)
+                .join(Material, SupplierMaterial.material_id == Material.id)
+                .join(Supplier, SupplierMaterial.supplier_id == Supplier.id)
+                .where(
+                    Material.material_code == part_id.strip(),
+                    Supplier.is_active.is_(True),
+                )
+                .options(
+                    joinedload(SupplierMaterial.supplier),
+                    joinedload(SupplierMaterial.material),
+                )
+                .order_by(Supplier.supplier_code.asc())
+            )
+            links = list(session.scalars(stmt).unique().all())
+            for link in links:
+                sup_code = link.supplier.supplier_code
+                if not sup_code or sup_code == excluded_supplier_id or sup_code in seen_suppliers:
+                    continue
+                cap = (
+                    link.capacity_units
+                    if link.capacity_units is not None
+                    else link.max_capacity_units_per_day
+                )
+                cost = (
+                    link.recovery_unit_cost
+                    if link.recovery_unit_cost is not None
+                    else link.unit_cost
+                )
+                # Do not fabricate missing capacity, cost, or lead_time values
+                if cap is None or cost is None or link.lead_time_hours is None:
+                    continue
+                avail = (
+                    int(link.available_quantity)
+                    if link.available_quantity is not None
+                    else int(cap)
+                )
+                seen_suppliers.add(sup_code)
+                results.append(
+                    SupplierOption(
+                        supplier_id=sup_code,
+                        available_quantity=avail,
+                        capacity_units=int(cap),
+                        lead_time_hours=float(link.lead_time_hours),
+                        unit_cost=float(cost),
+                        express_available=bool(link.express_available),
+                        express_lead_time_hours=(
+                            float(link.express_lead_time_hours)
+                            if link.express_lead_time_hours is not None
+                            else None
+                        ),
+                        express_unit_cost=(
+                            float(link.express_unit_cost)
+                            if link.express_unit_cost is not None
+                            else None
+                        ),
+                    )
+                )
+            return results
 
     def _rank_options(
         self,

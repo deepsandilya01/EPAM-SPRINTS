@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -137,4 +139,95 @@ class ImportError(TimestampMixin, Base):
     )
 
 
-__all__ = ["ImportError", "ImportJob"]
+class StagedImport(TimestampMixin, Base):
+    """Persistent staging record for uploaded and validated CSV/XLSX imports."""
+
+    __tablename__ = "staged_imports"
+    __table_args__ = (
+        CheckConstraint(
+            "file_format IN ('csv', 'xlsx')",
+            name="file_format_valid",
+        ),
+        CheckConstraint(
+            "status IN ('uploaded', 'validated_valid', 'validated_invalid', 'committed', 'failed')",
+            name="status_valid",
+        ),
+        CheckConstraint(
+            "import_mode IS NULL OR import_mode IN ('replace', 'update')",
+            name="import_mode_valid",
+        ),
+        CheckConstraint("rows_inserted >= 0", name="rows_inserted_non_negative"),
+        CheckConstraint("rows_updated >= 0", name="rows_updated_non_negative"),
+        CheckConstraint("rows_deleted >= 0", name="rows_deleted_non_negative"),
+        Index("ix_staged_imports_status", "status"),
+        Index("ix_staged_imports_import_job_id", "import_job_id"),
+        Index("ix_staged_imports_uploaded_at", "uploaded_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    import_code: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, index=True
+    )
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(16), nullable=False)
+    entity_type: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="uploaded", server_default="uploaded"
+    )
+    import_mode: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    rows_inserted: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    rows_updated: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    rows_deleted: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    graph_refreshed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    import_job_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("import_jobs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    sheet_headers_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONVariant, nullable=True
+    )
+    parsed_sheets_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONVariant, nullable=True
+    )
+    sheet_display_names_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONVariant, nullable=True
+    )
+    errors_json: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSONVariant, nullable=True
+    )
+    warnings_json: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSONVariant, nullable=True
+    )
+    entity_summaries_json: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSONVariant, nullable=True
+    )
+    message: Mapped[str] = mapped_column(
+        Text, nullable=False, default="", server_default=""
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    validated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    executed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    import_job: Mapped[Optional[ImportJob]] = relationship(
+        "ImportJob", lazy="select"
+    )
+
+
+__all__ = ["ImportError", "ImportJob", "StagedImport"]

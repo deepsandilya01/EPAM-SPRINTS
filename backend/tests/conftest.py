@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import os
 from typing import Any
 
 import networkx as nx
@@ -10,8 +11,17 @@ from fastapi.testclient import TestClient
 from backend.app.data.loader import get_data_file_path, load_scenario_dataset
 from backend.app.domain.graph.builder import build_graph
 from backend.app.domain.validation import ValidationPolicy
-from backend.app.main import app
-from backend.app.services.graph_service import GRAPH, UNDO_STACK
+from backend.app.services.graph_service import (
+    GRAPH,
+    UNDO_STACK,
+    service_instance,
+)
+
+# Configure explicit fixture-backed singleton graph for test clients before FastAPI imports
+# initialize simulation/recovery singletons, keeping production GraphService() strict DB-only.
+service_instance.configure_fixture_mode()
+
+from backend.app.main import app  # noqa: E402
 
 
 class FastAPITestResponseWrapper:
@@ -95,19 +105,28 @@ def app_client():
     orig_nodes = copy.deepcopy(dict(GRAPH.nodes(data=True)))
     orig_edges = copy.deepcopy(list(GRAPH.edges(data=True)))
     orig_undo = copy.deepcopy(UNDO_STACK)
+    had_db_url = "DATABASE_URL" in os.environ
+    orig_db_url = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = ""
 
-    with TestClient(app) as client:
-        wrapped_client = FastAPITestClientWrapper(client)
-        yield wrapped_client
+    try:
+        with TestClient(app) as client:
+            wrapped_client = FastAPITestClientWrapper(client)
+            yield wrapped_client
+    finally:
+        if had_db_url and orig_db_url is not None:
+            os.environ["DATABASE_URL"] = orig_db_url
+        else:
+            os.environ.pop("DATABASE_URL", None)
 
-    # Restore global state after test
-    GRAPH.clear()
-    for n, d in orig_nodes.items():
-        GRAPH.add_node(n, **d)
-    for u, v, d in orig_edges:
-        GRAPH.add_edge(u, v, **d)
-    UNDO_STACK.clear()
-    UNDO_STACK.extend(orig_undo)
+        # Restore global state after test
+        GRAPH.clear()
+        for n, d in orig_nodes.items():
+            GRAPH.add_node(n, **d)
+        for u, v, d in orig_edges:
+            GRAPH.add_edge(u, v, **d)
+        UNDO_STACK.clear()
+        UNDO_STACK.extend(orig_undo)
 
 
 # Target aliases for complete test-harness compatibility

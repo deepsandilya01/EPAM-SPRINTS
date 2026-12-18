@@ -135,12 +135,15 @@ def test_customer_code_derivation_is_deterministic_and_collision_resistant():
 
 
 def test_alembic_revision_chain_has_single_expected_head():
-    """The migration history must have one head and 0002 must follow 0001."""
+    """The migration history must have one head and chain cleanly 0001 -> 0002 -> 0003."""
     repository_root = Path(__file__).resolve().parents[3]
     alembic_config = Config(str(repository_root / "alembic.ini"))
     scripts = ScriptDirectory.from_config(alembic_config)
 
-    assert scripts.get_heads() == ["0002"]
-    revision = scripts.get_revision("0002")
-    assert revision is not None
-    assert revision.down_revision == "0001"
+    assert scripts.get_heads() == ["0003"]
+    rev_0002 = scripts.get_revision("0002")
+    assert rev_0002 is not None
+    assert rev_0002.down_revision == "0001"
+    rev_0003 = scripts.get_revision("0003")
+    assert rev_0003 is not None
+    assert rev_0003.down_revision == "0002"

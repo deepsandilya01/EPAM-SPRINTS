@@ -24,10 +24,12 @@ from backend.app.database.models import (
     OrderLine,
     Product,
     ProductionUnit,
+    RecoveryOption,
     Supplier,
     SupplierMaterial,
     Warehouse,
 )
+from backend.app.database.repositories import RecoveryOptionRepository
 from backend.app.database.seeds import (
     SeedValidationError,
     inspect_json_field_mapping,
@@ -87,11 +89,11 @@ def test_inspect_json_field_mapping_reports_unmapped_and_derived():
 def test_initial_seed_populates_canonical_entities_and_preserves_empty_tables(
     migrated_local_engine,
 ):
-    """Initial seed inserts all 19 nodes / 21 edges cleanly while leaving empty tables untouched."""
+    """Initial seed inserts all 52 canonical records (49 graph + 3 recovery options) cleanly."""
     canonical = load_scenario_dataset()
     report = run_scenario_seed(engine=migrated_local_engine)
 
-    assert report.inserted == 49
+    assert report.inserted == 52
     assert report.updated == 0
     assert report.skipped == 0
     assert report.failed == 0
@@ -104,17 +106,33 @@ def test_initial_seed_populates_canonical_entities_and_preserves_empty_tables(
     assert report.by_entity["customers"].inserted == 7
     assert report.by_entity["orders"].inserted == 10
     assert report.by_entity["order_lines"].inserted == 10
+    assert report.by_entity["recovery_options"].inserted == 3
 
     assert report.preserved_metadata == canonical["metadata"]
     assert report.preserved_simulation == canonical["simulation"]
+    assert report.preserved_recovery_options == canonical["recovery_options"]
     assert report.relationship_check["valid"] is True
     assert report.relationship_check["empty_tables_preserved"] is True
+    assert report.relationship_check["table_counts"]["recovery_options"] == 3
     assert report.audit_job_id is not None
 
     with Session(migrated_local_engine) as session:
         assert session.scalar(select(func.count()).select_from(Warehouse)) == 0
         assert session.scalar(select(func.count()).select_from(Inventory)) == 0
         assert session.scalar(select(func.count()).select_from(ProductionUnit)) == 0
+        assert session.scalar(select(func.count()).select_from(RecoveryOption)) == 3
+
+        part05_opts = RecoveryOptionRepository(session).list_for_material_code("PART-05")
+        assert [o.supplier_code for o in part05_opts] == ["SUP-02", "SUP-03"]
+        sup03_opt = next(o for o in part05_opts if o.supplier_code == "SUP-03")
+        assert sup03_opt.supplier_id is None  # Off-graph alternate vendor
+        assert sup03_opt.available_quantity == 200
+        assert sup03_opt.capacity_units == 160
+        assert sup03_opt.lead_time_hours == 6.5
+        assert float(sup03_opt.unit_cost) == 16.5
+        assert sup03_opt.express_available is True
+        assert sup03_opt.express_lead_time_hours == 4.0
+        assert float(sup03_opt.express_unit_cost) == 24.0
 
         # Verify persisted audit summary preserves metadata and simulation blocks
         audit_job = session.scalar(select(ImportJob))
@@ -148,14 +166,14 @@ def test_initial_seed_populates_canonical_entities_and_preserves_empty_tables(
 
 
 def test_repeated_seeding_is_idempotent_and_tracks_updates(migrated_local_engine):
-    """Re-running seed with unchanged data skips all 49 records; updates only changed fields."""
+    """Re-running seed with unchanged data skips all 52 records; updates only changed fields."""
     first = run_scenario_seed(engine=migrated_local_engine)
-    assert first.inserted == 49
+    assert first.inserted == 52
 
     second = run_scenario_seed(engine=migrated_local_engine)
     assert second.inserted == 0
     assert second.updated == 0
-    assert second.skipped == 49
+    assert second.skipped == 52
     assert second.failed == 0
 
     # Mutate an in-memory copy of the dataset (original JSON stays untouched)
@@ -164,12 +182,13 @@ def test_repeated_seeding_is_idempotent_and_tracks_updates(migrated_local_engine
     third = run_scenario_seed(engine=migrated_local_engine, dataset=modified)
     assert third.inserted == 0
     assert third.updated == 1
-    assert third.skipped == 48
+    assert third.skipped == 51
     assert third.failed == 0
 
     with Session(migrated_local_engine) as session:
         assert session.scalar(select(func.count()).select_from(Supplier)) == 2
         assert session.scalar(select(func.count()).select_from(OrderLine)) == 10
+        assert session.scalar(select(func.count()).select_from(RecoveryOption)) == 3
         sup01 = session.scalar(select(Supplier).where(Supplier.supplier_code == "SUP-01"))
         assert sup01 is not None and sup01.location == "Mumbai"
 
@@ -216,7 +235,7 @@ def test_caller_owned_transaction_and_json_loader_sprint2_compatibility(migrated
     """seed_scenario_dataset respects caller rollback and preserves Sprint 2 JSON simulation."""
     with Session(migrated_local_engine) as session:
         report = seed_scenario_dataset(session, record_audit_job=False)
-        assert report.inserted == 49
+        assert report.inserted == 52
         session.rollback()
 
     with Session(migrated_local_engine) as verify_session:

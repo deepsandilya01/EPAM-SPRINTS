@@ -15,6 +15,7 @@ from backend.app.database.repositories import (
     BOMRepository,
     ImportAuditRepository,
     OrderRepository,
+    RecoveryOptionRepository,
     SupplierMaterialRepository,
     SupplierRepository,
 )
@@ -62,36 +63,43 @@ def isolated_db_engine(tmp_path):
 
 
 @pytest.mark.integration
-def test_empty_db_raises_and_graph_service_falls_back_safely(isolated_db_engine):
-    """Empty DB raises DatabaseEmptyError cleanly while GraphService boot falls back to JSON."""
+def test_empty_db_raises_without_silent_json_fallback(isolated_db_engine):
+    """Empty DB raises DatabaseEmptyError cleanly for both GraphDataService and GraphService."""
     data_service = GraphDataService()
     with pytest.raises(DatabaseEmptyError):
         data_service.load_scenario(engine=isolated_db_engine)
 
-    gs = GraphService(engine=isolated_db_engine, data_service=data_service)
-    assert gs.data_source == "json_fallback"
-    assert gs.last_db_error is not None
-    assert gs.graph.number_of_nodes() == 19
-    assert gs.graph.number_of_edges() == 21
+    with pytest.raises(DatabaseEmptyError):
+        GraphService(engine=isolated_db_engine, data_service=data_service)
+
+    # Explicit JSON fixture initialization stays available for tests
+    fixture_gs = GraphService.from_fixture()
+    assert fixture_gs.data_source == "json_file"
+    assert fixture_gs.last_db_error is None
+    assert fixture_gs.graph.number_of_nodes() == 19
+    assert fixture_gs.graph.number_of_edges() == 21
 
 
 @pytest.mark.integration
 def test_eager_repositories_and_graph_service_db_bootstrap(isolated_db_engine):
     """Seeded DB populates eager repositories, GraphService, and preserves Sprint 2 simulation oracle."""
     seed_report = run_scenario_seed(engine=isolated_db_engine)
-    assert seed_report.inserted == 49
+    assert seed_report.inserted == 52
+    assert seed_report.by_entity["recovery_options"].inserted == 3
     assert seed_report.relationship_check["valid"] is True
 
     with session_scope(engine=isolated_db_engine) as session:
         sm_edges = SupplierMaterialRepository(session).list_with_relations()
         active_boms = BOMRepository(session).list_active_with_items()
         orders = OrderRepository(session).list_with_details()
+        rec_opts = RecoveryOptionRepository(session).list_with_relations()
         latest_job = ImportAuditRepository(session).get_latest_completed_job(
             dataset_scope="canonical_scenario_seed"
         )
         assert len(sm_edges) == 6
         assert len(active_boms) == 2
         assert len(orders) == 10
+        assert len(rec_opts) == 3
         assert latest_job is not None
         assert latest_job.summary_json is not None
 
@@ -101,6 +109,10 @@ def test_eager_repositories_and_graph_service_db_bootstrap(isolated_db_engine):
     assert gs.startup_report.valid is True
     assert gs.graph.number_of_nodes() == 19
     assert gs.graph.number_of_edges() == 21
+    assert "SUP-03" not in gs.graph
+    rec_opts_map = gs.get_scenario_data()["recovery_options"]
+    assert {opt["supplier_id"] for opt in rec_opts_map["PART-05"]} == {"SUP-02", "SUP-03"}
+    assert {opt["supplier_id"] for opt in rec_opts_map["PART-01"]} == {"SUP-02"}
 
     # Verify SimulationService wired to DB-backed GraphService reproduces Sprint 2 oracle
     sim = SimulationService(graph_service=gs)
@@ -257,7 +269,8 @@ def test_live_local_postgres_graph_and_simulation_when_configured():
         command.upgrade(cfg, "head")
 
         seed_report = run_scenario_seed(engine=pg_engine)
-        assert seed_report.inserted == 49
+        assert seed_report.inserted == 52
+        assert seed_report.by_entity["recovery_options"].inserted == 3
         assert seed_report.relationship_check["valid"] is True
 
         pg_gs = GraphService(engine=pg_engine)
@@ -265,6 +278,9 @@ def test_live_local_postgres_graph_and_simulation_when_configured():
         assert pg_gs.startup_report.valid is True
         assert pg_gs.graph.number_of_nodes() == 19
         assert pg_gs.graph.number_of_edges() == 21
+        assert "SUP-03" not in pg_gs.graph
+        pg_rec_opts = pg_gs.get_scenario_data()["recovery_options"]
+        assert {o["supplier_id"] for o in pg_rec_opts["PART-05"]} == {"SUP-02", "SUP-03"}
 
         pg_sim = SimulationService(graph_service=pg_gs)
         bench = pg_sim.simulate_benchmark()

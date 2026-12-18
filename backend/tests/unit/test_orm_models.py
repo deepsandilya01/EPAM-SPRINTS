@@ -24,9 +24,17 @@ from backend.app.database.models import (
     OrderLine,
     Product,
     ProductionUnit,
+    RecoveryOption,
+    RecoveryPlan,
+    RecoveryPlanOption,
+    StagedImport,
     Supplier,
     SupplierMaterial,
     Warehouse,
+)
+from backend.app.database.repositories import (
+    RecoveryOptionRepository,
+    RecoveryPlanRepository,
 )
 
 EXPECTED_TABLES = {
@@ -44,6 +52,10 @@ EXPECTED_TABLES = {
     "production_units",
     "import_jobs",
     "import_errors",
+    "staged_imports",
+    "recovery_options",
+    "recovery_plans",
+    "recovery_plan_options",
 }
 
 
@@ -64,12 +76,12 @@ def sqlite_db():
     engine.dispose()
 
 
-def test_all_14_baseline_tables_registered_in_metadata():
-    """Centralized Base.metadata must register all 14 supply-chain tables."""
+def test_all_18_phase1_tables_registered_in_metadata():
+    """Centralized Base.metadata must register all 18 supply-chain, recovery, and staging tables."""
     assert orm_models is not None
     registered = set(Base.metadata.tables.keys())
     assert EXPECTED_TABLES.issubset(registered)
-    assert len(EXPECTED_TABLES) == 14
+    assert len(EXPECTED_TABLES) == 18
 
 
 def test_metadata_constraints_and_indexes_defined():
@@ -282,3 +294,139 @@ def test_master_fk_restrict_and_import_audit_models(sqlite_db):
     fetched_job = session.query(ImportJob).one()
     assert len(fetched_job.errors) == 1
     assert fetched_job.errors[0].business_key == "ORD-BAD"
+
+
+def test_phase1_recovery_models_express_fields_and_staging_constraints(sqlite_db):
+    """Verify SupplierMaterial express fields, RecoveryOption, RecoveryPlan/Options, and StagedImport."""
+    _, session = sqlite_db
+    sup02 = Supplier(supplier_code="SUP-02", name="Bharat Precision", label="SUP-02")
+    part05 = Material(material_code="PART-05", name="Wiring Harness", label="PART-05")
+    session.add_all([sup02, part05])
+    session.flush()
+
+    link = SupplierMaterial(
+        supplier=sup02,
+        material=part05,
+        lead_time_hours=3.5,
+        unit_cost=Decimal("14.0000"),
+        available_quantity=150,
+        capacity_units=120,
+        recovery_unit_cost=Decimal("14.0000"),
+        express_available=True,
+        express_lead_time_hours=2.0,
+        express_unit_cost=Decimal("21.5000"),
+    )
+    session.add(link)
+    session.flush()
+    assert link.lead_time_hours == 3.5
+
+    ro_repo = RecoveryOptionRepository(session)
+    opt_sup02, created_sup02 = ro_repo.upsert_option(
+        material_id=part05.id,
+        supplier_id=sup02.id,
+        supplier_code="SUP-02",
+        available_quantity=150,
+        capacity_units=120,
+        lead_time_hours=10.0,
+        unit_cost=Decimal("14.0000"),
+        express_available=True,
+        express_lead_time_hours=5.0,
+        express_unit_cost=Decimal("21.5000"),
+    )
+    opt_sup03, created_sup03 = ro_repo.upsert_option(
+        material_id=part05.id,
+        supplier_id=None,
+        supplier_code="SUP-03",
+        available_quantity=200,
+        capacity_units=160,
+        lead_time_hours=6.5,
+        unit_cost=Decimal("16.5000"),
+        express_available=True,
+        express_lead_time_hours=4.0,
+        express_unit_cost=Decimal("24.0000"),
+    )
+    assert created_sup02 is True and created_sup03 is True
+    assert len(ro_repo.list_for_material_code("PART-05")) == 2
+
+    plan_repo = RecoveryPlanRepository(session)
+    plan = RecoveryPlan(
+        plan_code="REC-PHASE1TEST",
+        disruption_id="EVT-PHASE1TEST",
+        material_id=part05.id,
+        part_code="PART-05",
+        supplier_id=sup02.id,
+        current_supplier_code="SUP-01",
+        status="SUCCESS",
+        recommended_option_code="SUP-03-STANDARD",
+        total_feasible_options=1,
+        execution_time_ms=1.25,
+        message="Feasible plan",
+    )
+    plan_opt = RecoveryPlanOption(
+        recovery_option_id=opt_sup03.id,
+        supplier_id=None,
+        sequence_order=1,
+        option_code="SUP-03-STANDARD",
+        supplier_code="SUP-03",
+        transport_mode="STANDARD",
+        feasible=True,
+        option_status="FEASIBLE",
+        solver_status="OPTIMAL",
+        expected_arrival_hour=6.5,
+        units_requested=100,
+        units_fulfilled=100,
+        total_cost=Decimal("1650.0000"),
+        rank=1,
+        score=0.1,
+        delivery_delay_hours=0.0,
+        fulfillment_rate=1.0,
+        recommended=True,
+        levers_json=["ALTERNATE_SOURCING"],
+        fulfilled_order_ids_json=["ORD-01"],
+        at_risk_order_ids_json=[],
+    )
+    plan_repo.create_with_options(plan=plan, options=[plan_opt])
+
+    from datetime import datetime, timezone
+
+    staged = StagedImport(
+        import_code="IMP-PHASE1TEST",
+        source_filename="test.csv",
+        file_format="csv",
+        entity_type="suppliers",
+        status="uploaded",
+        uploaded_at=datetime.now(timezone.utc),
+    )
+    session.add(staged)
+    session.commit()
+
+    fetched_plan = plan_repo.get_by_plan_code("REC-PHASE1TEST")
+    assert fetched_plan is not None
+    assert fetched_plan.options[0].option_code == "SUP-03-STANDARD"
+
+    # UniqueConstraint on (material_id, supplier_code) in recovery_options must fail on duplicate
+    session.add(
+        RecoveryOption(
+            material_id=part05.id,
+            supplier_code="SUP-03",
+            available_quantity=10,
+            capacity_units=10,
+            lead_time_hours=5.0,
+            unit_cost=Decimal("10.0000"),
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+    # CheckConstraint on express_unit_cost >= 0 in supplier_materials
+    session.add(
+        SupplierMaterial(
+            supplier_id=sup02.id,
+            material_id=part05.id,
+            express_unit_cost=Decimal("-1.0000"),
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()

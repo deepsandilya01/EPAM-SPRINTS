@@ -4,6 +4,7 @@ import { useCallback, useEffect } from "react";
 
 import {
   fetchBackendHealthThunk,
+  fetchBackendReadinessThunk,
   fetchSupplyChainGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -14,6 +15,7 @@ export function useBackendSync() {
 
   const refreshBackendData = useCallback(() => {
     void dispatch(fetchBackendHealthThunk());
+    void dispatch(fetchBackendReadinessThunk());
     void dispatch(fetchSupplyChainGraphThunk());
   }, [dispatch]);
 
@@ -22,6 +24,7 @@ export function useBackendSync() {
       refreshBackendData();
     } else if (dashboard.connectionStatus === "checking" && !dashboard.health) {
       void dispatch(fetchBackendHealthThunk());
+      void dispatch(fetchBackendReadinessThunk());
     }
   }, [
     dashboard.connectionStatus,

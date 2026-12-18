@@ -2,6 +2,8 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
+import { Button } from "@/shared/components/Button";
+
 interface Props {
   children: ReactNode;
 }
@@ -31,18 +33,22 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="m-6 rounded-md border border-status-breached-border bg-status-breached-bg p-6 text-status-breached">
-          <h2 className="text-sm font-semibold uppercase tracking-wider">
+        <div
+          role="alert"
+          className="m-6 rounded-md border border-status-danger-border bg-status-danger-bg p-6 text-status-danger"
+        >
+          <h2 className="text-sm font-semibold tracking-tight">
             Application Rendering Error
           </h2>
-          <p className="mt-2 text-xs">{this.state.message}</p>
-          <button
-            type="button"
+          <p className="mt-2 text-xs leading-relaxed">{this.state.message}</p>
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => this.setState({ hasError: false, message: "" })}
-            className="mt-4 rounded-sm border border-carbon-950 bg-carbon-950 px-3 py-1.5 text-xs font-medium text-white hover:bg-carbon-800"
+            className="mt-4"
           >
             Recover View
-          </button>
+          </Button>
         </div>
       );
     }
@@ -50,4 +56,3 @@ export class ErrorBoundary extends Component<Props, State> {
     return this.props.children;
   }
 }
-

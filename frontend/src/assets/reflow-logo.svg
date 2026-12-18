@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="reflow-medallion" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22201D" />
+      <stop offset="100%" stop-color="#0E0D0C" />
+    </linearGradient>
+    <linearGradient id="reflow-gold" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3D49A" />
+      <stop offset="100%" stop-color="#E7B45F" />
+    </linearGradient>
+  </defs>
+
+  <circle cx="32" cy="32" r="29.5" fill="url(#reflow-medallion)" stroke="url(#reflow-gold)" stroke-width="2.2" />
+  <circle cx="32" cy="32" r="24" stroke="#A39C93" stroke-opacity="0.22" stroke-width="1" />
+
+  <path
+    d="M14 23.5 C21 15.5, 34 12.5, 48.5 18.5"
+    stroke="#F5F3F1"
+    stroke-opacity="0.48"
+    stroke-width="1.4"
+    stroke-dasharray="2.5 2.5"
+    stroke-linecap="round"
+  />
+  <g transform="translate(36.5 16.2) rotate(-14)">
+    <path d="M-7.5 0 L4.5 -1.8 L8.5 0 L4.5 1.8 Z" fill="#F5F3F1" />
+    <path d="M-1.8 -1.0 L-5.2 -7.2 L-2.1 -7.2 L2.4 -1.0 Z" fill="url(#reflow-gold)" />
+    <path d="M-1.8 1.0 L-5.2 7.2 L-2.1 7.2 L2.4 1.0 Z" fill="url(#reflow-gold)" />
+    <path d="M-6.2 0 L-8.6 -3.2 L-6.7 -3.2 L-4.4 0 Z" fill="#F5F3F1" />
+  </g>
+
+  <path d="M12.5 35 H51.5" stroke="#E7B45F" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round" />
+  <rect x="18" y="25.5" width="13.5" height="7.4" rx="1.3" fill="url(#reflow-gold)" />
+  <path d="M32.4 27.1 H37.8 L41.4 30.2 V32.9 H32.4 Z" fill="#F5F3F1" />
+  <path d="M34.1 28.4 H37.2 L39.2 30.2 H34.1 Z" fill="#141311" />
+  <circle cx="22.2" cy="34.2" r="2.1" fill="#F5F3F1" stroke="#141311" stroke-width="1.1" />
+  <circle cx="37.4" cy="34.2" r="2.1" fill="#F5F3F1" stroke="#141311" stroke-width="1.1" />
+
+  <path
+    d="M14.5 47.6 Q20.5 45.2 26.5 47.6 T38.5 47.6 T50 47.6"
+    stroke="#5BC489"
+    stroke-width="1.8"
+    stroke-linecap="round"
+  />
+  <path d="M19.5 41.8 H44.8 L42.2 46.1 H22.1 Z" fill="#F5F3F1" />
+  <rect x="23.2" y="38.5" width="4.5" height="3.1" rx="0.6" fill="#E7B45F" />
+  <rect x="28.4" y="38.5" width="4.5" height="3.1" rx="0.6" fill="#F3D49A" />
+  <rect x="34.1" y="37.6" width="5.2" height="4.0" rx="0.7" fill="#5BC489" />
+
+  <circle cx="14" cy="23.5" r="2.0" fill="#F5F3F1" />
+  <circle cx="12.5" cy="35" r="2.1" fill="#E7B45F" />
+  <circle cx="50" cy="47.6" r="2.1" fill="#5BC489" />
+</svg>

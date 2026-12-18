@@ -92,31 +92,59 @@ def _resolve_edge_endpoint(
     return ""
 
 
-def _filter_edges_for_nodes(edges: List[Dict[str, Any]], known_node_ids: set[str]) -> List[Dict[str, Any]]:
-    """Keep edges whose endpoints both exist in the committed node set."""
+def _normalize_and_filter_edges(
+    edges: List[Dict[str, Any]],
+    known_node_ids: set[str],
+    *,
+    relation: str,
+    src_keys: tuple[str, ...],
+    tgt_keys: tuple[str, ...],
+) -> List[Dict[str, Any]]:
+    """Normalize source/target/relation and keep edges whose endpoints exist."""
     kept: List[Dict[str, Any]] = []
     for edge in edges:
-        src = (
-            edge.get("source")
-            or edge.get("from_supplier")
-            or edge.get("from_part")
-            or edge.get("from_product")
-            or edge.get("supplier_code")
-            or edge.get("material_code")
-            or edge.get("product_code")
-        )
-        tgt = (
-            edge.get("target")
-            or edge.get("to_part")
-            or edge.get("to_product")
-            or edge.get("to_order")
-            or edge.get("material_code")
-            or edge.get("product_code")
-            or edge.get("order_code")
-        )
-        if src and tgt and str(src).strip() in known_node_ids and str(tgt).strip() in known_node_ids:
-            kept.append(edge)
+        src = _resolve_edge_endpoint(edge, edge, *src_keys)
+        tgt = _resolve_edge_endpoint(edge, edge, *tgt_keys)
+        if src and tgt and src in known_node_ids and tgt in known_node_ids:
+            normalized = dict(edge)
+            normalized["source"] = src
+            normalized["target"] = tgt
+            normalized.setdefault("relation", relation)
+            kept.append(normalized)
     return kept
+
+
+def _filter_edges_for_nodes(edges: List[Dict[str, Any]], known_node_ids: set[str]) -> List[Dict[str, Any]]:
+    """Keep edges whose endpoints both exist in the committed node set."""
+    return _normalize_and_filter_edges(
+        edges,
+        known_node_ids,
+        relation="DEPENDS_ON",
+        src_keys=(
+            "source",
+            "from_supplier",
+            "from_part",
+            "from_product",
+            "supplier_code",
+            "supplier_id",
+            "material_code",
+            "part_id",
+            "product_code",
+            "product_id",
+        ),
+        tgt_keys=(
+            "target",
+            "to_part",
+            "to_product",
+            "to_order",
+            "material_code",
+            "part_id",
+            "product_code",
+            "product_id",
+            "order_code",
+            "order_id",
+        ),
+    )
 
 
 def records_to_raw_graph_dict(committed_data: Mapping[str, Any]) -> Dict[str, Any]:
@@ -162,9 +190,27 @@ def records_to_raw_graph_dict(committed_data: Mapping[str, Any]) -> Dict[str, An
                     "orders": orders,
                 },
                 "edges": {
-                    "supplies": _filter_edges_for_nodes([_record_to_dict(e) for e in edges_block.get("supplies", [])], known_ids),
-                    "used_in": _filter_edges_for_nodes([_record_to_dict(e) for e in edges_block.get("used_in", [])], known_ids),
-                    "fulfills": _filter_edges_for_nodes([_record_to_dict(e) for e in edges_block.get("fulfills", [])], known_ids),
+                    "supplies": _normalize_and_filter_edges(
+                        [_record_to_dict(e) for e in edges_block.get("supplies", [])],
+                        known_ids,
+                        relation="SUPPLIES",
+                        src_keys=("source", "from_supplier", "supplier_code", "supplier_id"),
+                        tgt_keys=("target", "to_part", "material_code", "part_id", "material_id"),
+                    ),
+                    "used_in": _normalize_and_filter_edges(
+                        [_record_to_dict(e) for e in edges_block.get("used_in", [])],
+                        known_ids,
+                        relation="USED_IN",
+                        src_keys=("source", "from_part", "material_code", "part_id", "material_id"),
+                        tgt_keys=("target", "to_product", "product_code", "product_id"),
+                    ),
+                    "fulfills": _normalize_and_filter_edges(
+                        [_record_to_dict(e) for e in edges_block.get("fulfills", [])],
+                        known_ids,
+                        relation="FULFILLS",
+                        src_keys=("source", "from_product", "product_code", "product_id"),
+                        tgt_keys=("target", "to_order", "order_code", "order_id"),
+                    ),
                 },
             }
 

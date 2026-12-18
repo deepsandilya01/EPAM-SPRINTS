@@ -55,7 +55,7 @@ def seeded_local_engine(tmp_path):
         conn.exec_driver_sql("BEGIN")
 
     seed_report = run_scenario_seed(engine=engine)
-    assert seed_report.inserted == 49
+    assert seed_report.inserted == 52
     yield engine
     engine.dispose()
 

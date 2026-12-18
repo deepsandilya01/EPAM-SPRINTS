@@ -1,15 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, FileWarning, Table2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 
 import { Badge } from "@/shared/components/Badge";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
-import { EmptyState } from "@/shared/components/EmptyState";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from "@/shared/components/DataTable";
+import { MetricStrip } from "@/shared/components/MetricStrip";
 import type { ImportIssue, ImportPreviewResponse } from "@/shared/types/importing";
+import { cn } from "@/shared/utils/format";
+
+type PreviewTab = "summary" | "errors" | "warnings" | "samples";
 
 interface ImportPreviewTableProps {
-  preview: ImportPreviewResponse | null;
+  preview: ImportPreviewResponse;
 }
 
 function IssueList({
@@ -19,260 +31,251 @@ function IssueList({
 }: {
   issues: ImportIssue[];
   emptyLabel: string;
-  tone: "breached" | "critical";
+  tone: "critical" | "warning";
 }) {
   if (issues.length === 0) {
     return (
-      <p className="rounded-sm border border-hairline bg-canvas px-3.5 py-3 text-xs text-ink-muted">
+      <div className="flex items-center gap-2 rounded border border-hairline bg-canvas/60 px-3.5 py-3 text-xs text-ink-secondary">
+        <CheckCircle2 className="h-4 w-4 text-status-feasible" aria-hidden="true" />
         {emptyLabel}
-      </p>
+      </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-sm border border-hairline">
-      <table className="w-full border-collapse text-left text-xs">
-        <thead>
-          <tr className="border-b border-hairline bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            <th className="px-3 py-2">Sheet / Entity</th>
-            <th className="px-3 py-2">Row</th>
-            <th className="px-3 py-2">Field</th>
-            <th className="px-3 py-2">Code</th>
-            <th className="px-3 py-2">Message</th>
+    <TableContainer label={tone === "critical" ? "Blocking errors" : "Warnings"}>
+      <Table>
+        <TableHead>
+          <tr>
+            <TableHeaderCell>Severity</TableHeaderCell>
+            <TableHeaderCell>Sheet / Entity</TableHeaderCell>
+            <TableHeaderCell align="right">Row</TableHeaderCell>
+            <TableHeaderCell>Field</TableHeaderCell>
+            <TableHeaderCell>Record ID</TableHeaderCell>
+            <TableHeaderCell>Issue</TableHeaderCell>
           </tr>
-        </thead>
-        <tbody className="divide-y divide-hairline bg-surface">
+        </TableHead>
+        <TableBody>
           {issues.map((issue, idx) => (
-            <tr key={`${issue.code}-${issue.row_number ?? "x"}-${idx}`} className="hover:bg-canvas/60">
-              <td className="whitespace-nowrap px-3 py-2 font-mono text-ink">
+            <TableRow key={`${issue.code}-${issue.row_number ?? "x"}-${idx}`}>
+              <TableCell>
+                <Badge tone={issue.severity === "BLOCKING" ? "breached" : "critical"}>
+                  {issue.severity === "BLOCKING" ? "Error" : "Warning"}
+                </Badge>
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
                 {issue.sheet_name}
-                {issue.entity_type ? (
-                  <span className="ml-1 text-ink-muted">({issue.entity_type})</span>
-                ) : null}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 font-mono">
-                {issue.row_number ?? "—"}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 font-mono text-ink-muted">
-                {issue.field ?? "—"}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2">
-                <Badge tone={tone}>{issue.code}</Badge>
-              </td>
-              <td className="px-3 py-2 text-ink">{issue.message}</td>
-            </tr>
+                {issue.entity_type && issue.entity_type !== issue.sheet_name
+                  ? ` · ${issue.entity_type}`
+                  : ""}
+              </TableCell>
+              <TableCell numeric>
+                {issue.row_number !== null ? issue.row_number : "—"}
+              </TableCell>
+              <TableCell mono>{issue.field ?? "—"}</TableCell>
+              <TableCell mono>{issue.entity_id ?? "—"}</TableCell>
+              <TableCell className="min-w-[240px] text-ink-secondary">
+                {issue.message}
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
 export function ImportPreviewTable({ preview }: ImportPreviewTableProps) {
-  const [issueTab, setIssueTab] = useState<"errors" | "warnings" | "samples">("errors");
+  const [activeTab, setActiveTab] = useState<PreviewTab>(() =>
+    preview.blocking_error_count > 0 ? "errors" : "summary"
+  );
 
-  if (!preview) {
-    return (
-      <Card>
-        <CardHeader
-          title="Step 2 · Validation & Impact Preview"
-          subtitle="Row counts, blocking errors vs warnings, and sample parsed records"
-        />
-        <CardBody>
-          <EmptyState
-            icon={<Table2 className="h-8 w-8" />}
-            title="No Staged Import Preview"
-            description="Upload a .csv or .xlsx file above to validate headers, foreign keys, and preview inserts/updates before committing."
-          />
-        </CardBody>
-      </Card>
-    );
-  }
+  const sampleEntries = Object.entries(preview.sample_rows ?? {});
+  const invalidRows = Math.max(0, preview.total_incoming_rows - preview.valid_rows);
+  const validPct =
+    preview.total_incoming_rows > 0
+      ? Math.round((preview.valid_rows / preview.total_incoming_rows) * 100)
+      : 0;
 
-  const sampleEntries = Object.entries(preview.sample_rows);
+  const tabs: Array<{ id: PreviewTab; label: string; count?: number }> = [
+    { id: "summary", label: "Summary", count: preview.entities.length },
+    { id: "errors", label: "Errors", count: preview.blocking_error_count },
+    { id: "warnings", label: "Warnings", count: preview.warning_count },
+    { id: "samples", label: "Sample Rows", count: sampleEntries.length },
+  ];
 
   return (
     <Card>
       <CardHeader
-        title="Step 2 · Validation & Impact Preview"
-        subtitle={`${preview.filename} · Import ID: ${preview.import_id}`}
+        title={`Validation · ${preview.filename}`}
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={preview.can_execute ? "feasible" : "breached"}>
-              {preview.can_execute ? "Ready to Commit" : "Commit Blocked"}
-            </Badge>
-            <Badge tone="dark">{preview.status}</Badge>
-          </div>
+          <Badge tone={preview.can_execute ? "feasible" : "critical"}>
+            {preview.can_execute ? (
+              <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
+            ) : (
+              <XCircle className="mr-1 h-3 w-3" aria-hidden="true" />
+            )}
+            {preview.can_execute ? "Ready to Commit" : "Blocked"}
+          </Badge>
         }
       />
-      <CardBody className="space-y-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-sm border border-hairline bg-canvas p-3">
-            <span className="text-[11px] text-ink-muted">Incoming Rows</span>
-            <p className="mt-1 font-mono text-lg font-semibold text-ink">
-              {preview.total_incoming_rows}
-            </p>
-          </div>
-          <div className="rounded-sm border border-hairline bg-canvas p-3">
-            <span className="text-[11px] text-ink-muted">Valid Rows</span>
-            <p className="mt-1 font-mono text-lg font-semibold text-status-feasible">
-              {preview.valid_rows}
-            </p>
-          </div>
-          <div className="rounded-sm border border-hairline bg-canvas p-3">
-            <span className="text-[11px] text-ink-muted">Blocking Errors</span>
-            <p
-              className={`mt-1 font-mono text-lg font-semibold ${
-                preview.blocking_error_count > 0 ? "text-status-breached" : "text-ink"
-              }`}
-            >
-              {preview.blocking_error_count}
-            </p>
-          </div>
-          <div className="rounded-sm border border-hairline bg-canvas p-3">
-            <span className="text-[11px] text-ink-muted">Warnings</span>
-            <p
-              className={`mt-1 font-mono text-lg font-semibold ${
-                preview.warning_count > 0 ? "text-status-critical" : "text-ink"
-              }`}
-            >
-              {preview.warning_count}
-            </p>
-          </div>
-        </div>
 
-        <div
-          className={`flex items-center gap-2.5 rounded-sm border px-3.5 py-2.5 text-xs ${
-            preview.can_execute
-              ? "border-status-feasible-border bg-status-feasible-bg text-status-feasible"
-              : "border-status-breached-border bg-status-breached-bg text-status-breached"
-          }`}
-        >
-          {preview.can_execute ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          ) : (
-            <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          )}
-          <span>{preview.message}</span>
-        </div>
+      <CardBody className="space-y-4">
+        <MetricStrip
+          items={[
+            { label: "Total Rows", value: preview.total_incoming_rows },
+            { label: "Valid Rows", value: preview.valid_rows, detail: `${validPct}%` },
+            { label: "Errors", value: preview.blocking_error_count },
+            { label: "Warnings", value: preview.warning_count },
+          ]}
+        />
 
-        {preview.entities.length > 0 ? (
-          <div className="overflow-x-auto rounded-sm border border-hairline">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-hairline bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  <th className="px-3.5 py-2.5">Entity</th>
-                  <th className="px-3.5 py-2.5">Sheet</th>
-                  <th className="px-3.5 py-2.5">Incoming</th>
-                  <th className="px-3.5 py-2.5">Valid</th>
-                  <th className="px-3.5 py-2.5">Inserts</th>
-                  <th className="px-3.5 py-2.5">Updates</th>
-                  <th className="px-3.5 py-2.5">Deletes (Replace)</th>
-                  <th className="px-3.5 py-2.5">Issues</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline bg-surface">
-                {preview.entities.map((ent) => (
-                  <tr key={ent.entity_type} className="hover:bg-canvas/60">
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-ink">
-                      {ent.entity_type}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-ink-muted">
-                      {ent.sheet_name}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono">
-                      {ent.incoming_rows}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-status-feasible">
-                      {ent.valid_rows}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono">
-                      +{ent.inserts}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono">
-                      ~{ent.updates}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-ink-muted">
-                      {ent.deletes_on_replace}
-                    </td>
-                    <td className="whitespace-nowrap px-3.5 py-2.5">
-                      <div className="flex items-center gap-1.5">
-                        {ent.blocking_errors > 0 ? (
-                          <Badge tone="breached">{ent.blocking_errors} err</Badge>
-                        ) : null}
-                        {ent.warnings > 0 ? (
-                          <Badge tone="critical">{ent.warnings} warn</Badge>
-                        ) : null}
-                        {ent.blocking_errors === 0 && ent.warnings === 0 ? (
-                          <Badge tone="feasible">Clean</Badge>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {preview.total_incoming_rows > 0 ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
+              <span>Row Integrity</span>
+              <span>
+                {preview.valid_rows} valid · {invalidRows} invalid
+              </span>
+            </div>
+            <div
+              className="flex h-2 w-full overflow-hidden rounded-full bg-rail"
+              aria-label={`Row integrity: ${preview.valid_rows} valid, ${invalidRows} invalid`}
+            >
+              <div
+                className="bg-status-feasible transition-all"
+                style={{ width: `${validPct}%` }}
+              />
+              {invalidRows > 0 ? (
+                <div
+                  className="bg-status-critical transition-all"
+                  style={{ width: `${100 - validPct}%` }}
+                />
+              ) : null}
+            </div>
           </div>
         ) : null}
 
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 border-b border-hairline pb-2.5">
-            <button
-              type="button"
-              onClick={() => setIssueTab("errors")}
-              className={`inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
-                issueTab === "errors"
-                  ? "border-carbon-950 bg-carbon-950 text-white"
-                  : "border-hairline bg-surface text-ink-muted hover:bg-canvas hover:text-ink"
-              }`}
-            >
-              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              Blocking Errors ({preview.blocking_error_count})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIssueTab("warnings")}
-              className={`inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
-                issueTab === "warnings"
-                  ? "border-carbon-950 bg-carbon-950 text-white"
-                  : "border-hairline bg-surface text-ink-muted hover:bg-canvas hover:text-ink"
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              Warnings ({preview.warning_count})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIssueTab("samples")}
-              className={`inline-flex items-center gap-1.5 rounded-sm border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
-                issueTab === "samples"
-                  ? "border-carbon-950 bg-carbon-950 text-white"
-                  : "border-hairline bg-surface text-ink-muted hover:bg-canvas hover:text-ink"
-              }`}
-            >
-              <FileWarning className="h-3.5 w-3.5" aria-hidden="true" />
-              Sample Rows ({sampleEntries.length} sheets)
-            </button>
+        {!preview.can_execute && preview.blocking_error_count > 0 ? (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded border border-status-critical-border bg-status-critical-bg px-3.5 py-2 text-xs text-status-critical"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {preview.blocking_error_count} blocking error
+              {preview.blocking_error_count === 1 ? "" : "s"} must be resolved before commit.
+            </span>
           </div>
+        ) : null}
 
-          {issueTab === "errors" ? (
+        <div
+          role="tablist"
+          aria-label="Validation preview tabs"
+          className="flex flex-wrap gap-1 border-b border-hairline pb-2"
+        >
+          {tabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  selected
+                    ? "bg-accent text-accent-ink"
+                    : "text-ink-secondary hover:bg-rail hover:text-ink"
+                )}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" ? (
+                  <span
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums transition-colors duration-150",
+                      selected
+                        ? "bg-accent-ink/15 text-accent-ink"
+                        : "bg-rail text-ink-muted"
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <div>
+          {activeTab === "summary" ? (
+            <TableContainer label="Entity validation summary">
+              <Table>
+                <TableHead>
+                  <tr>
+                    <TableHeaderCell>Entity</TableHeaderCell>
+                    <TableHeaderCell>Sheet</TableHeaderCell>
+                    <TableHeaderCell align="right">Rows</TableHeaderCell>
+                    <TableHeaderCell align="right">Valid</TableHeaderCell>
+                    <TableHeaderCell align="right">Inserts</TableHeaderCell>
+                    <TableHeaderCell align="right">Updates</TableHeaderCell>
+                    <TableHeaderCell align="right">Deletes</TableHeaderCell>
+                    <TableHeaderCell align="right">Errors</TableHeaderCell>
+                    <TableHeaderCell align="right">Warnings</TableHeaderCell>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {preview.entities.map((entity) => (
+                    <TableRow key={`${entity.sheet_name}-${entity.entity_type}`}>
+                      <TableCell className="font-medium capitalize">
+                        {entity.entity_type}
+                      </TableCell>
+                      <TableCell className="text-ink-secondary">
+                        {entity.sheet_name}
+                      </TableCell>
+                      <TableCell numeric>{entity.incoming_rows}</TableCell>
+                      <TableCell numeric>{entity.valid_rows}</TableCell>
+                      <TableCell numeric>{entity.inserts}</TableCell>
+                      <TableCell numeric>{entity.updates}</TableCell>
+                      <TableCell numeric>{entity.deletes_on_replace}</TableCell>
+                      <TableCell
+                        numeric
+                        className={
+                          entity.blocking_errors > 0 ? "text-status-critical font-semibold" : ""
+                        }
+                      >
+                        {entity.blocking_errors}
+                      </TableCell>
+                      <TableCell
+                        numeric
+                        className={
+                          entity.warnings > 0 ? "text-status-critical font-semibold" : ""
+                        }
+                      >
+                        {entity.warnings}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          ) : activeTab === "errors" ? (
             <IssueList
               issues={preview.errors}
-              emptyLabel="No blocking errors detected."
-              tone="breached"
-            />
-          ) : issueTab === "warnings" ? (
-            <IssueList
-              issues={preview.warnings}
-              emptyLabel="No non-blocking warnings detected."
+              emptyLabel="No blocking errors."
               tone="critical"
             />
+          ) : activeTab === "warnings" ? (
+            <IssueList
+              issues={preview.warnings}
+              emptyLabel="No warnings."
+              tone="warning"
+            />
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {sampleEntries.length === 0 ? (
-                <p className="rounded-sm border border-hairline bg-canvas px-3.5 py-3 text-xs text-ink-muted">
+                <p className="rounded border border-hairline bg-canvas/60 px-3.5 py-3 text-xs text-ink-muted">
                   No sample rows available.
                 </p>
               ) : (
@@ -280,42 +283,40 @@ export function ImportPreviewTable({ preview }: ImportPreviewTableProps) {
                   const firstRow = rows[0];
                   const columns = firstRow ? Object.keys(firstRow) : [];
                   return (
-                    <div key={entityName} className="space-y-1.5">
-                      <p className="font-mono text-[11px] font-semibold uppercase text-ink">
-                        {entityName} (showing {rows.length} sample row{rows.length === 1 ? "" : "s"})
+                    <div key={entityName} className="space-y-2">
+                      <p className="text-xs font-semibold capitalize text-ink tabular-nums">
+                        {entityName} ({rows.length})
                       </p>
                       {rows.length === 0 ? (
                         <p className="text-xs text-ink-muted">Empty sheet.</p>
                       ) : (
-                        <div className="overflow-x-auto rounded-sm border border-hairline">
-                          <table className="w-full border-collapse text-left text-[11px]">
-                            <thead>
-                              <tr className="border-b border-hairline bg-canvas font-mono font-semibold text-ink-muted">
+                        <TableContainer label={`Sample rows for ${entityName}`}>
+                          <Table>
+                            <TableHead>
+                              <tr>
                                 {columns.map((col) => (
-                                  <th key={col} className="whitespace-nowrap px-3 py-1.5">
-                                    {col}
-                                  </th>
+                                  <TableHeaderCell key={col}>{col}</TableHeaderCell>
                                 ))}
                               </tr>
-                            </thead>
-                            <tbody className="divide-y divide-hairline bg-surface">
+                            </TableHead>
+                            <TableBody>
                               {rows.map((row, rowIdx) => (
-                                <tr key={`${entityName}-${rowIdx}`}>
+                                <TableRow key={`${entityName}-${rowIdx}`}>
                                   {columns.map((col) => (
-                                    <td
+                                    <TableCell
                                       key={col}
-                                      className="whitespace-nowrap px-3 py-1.5 font-mono text-ink"
+                                      className="whitespace-nowrap tabular-nums"
                                     >
                                       {row[col] === null || row[col] === undefined
                                         ? "—"
                                         : String(row[col])}
-                                    </td>
+                                    </TableCell>
                                   ))}
-                                </tr>
+                                </TableRow>
                               ))}
-                            </tbody>
-                          </table>
-                        </div>
+                            </TableBody>
+                          </Table>
+                        </TableContainer>
                       )}
                     </div>
                   );

@@ -1,53 +1,55 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { AlertCircle, Download, FileSpreadsheet, Loader2, RotateCcw, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileSpreadsheet,
+  RotateCcw,
+  SlidersHorizontal,
+  Upload,
+  X,
+} from "lucide-react";
 
 import {
-  buildCsvTemplateContent,
   IMPORT_TEMPLATES,
-  type ImportTemplateDefinition,
+  buildCsvTemplateContent,
 } from "@/features/importing/services/importApi";
-import { Badge } from "@/shared/components/Badge";
+import { Button } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
+import { Checkbox, FormField, Select } from "@/shared/components/FormControls";
+import { HelpTip } from "@/shared/components/Tooltip";
+import { cn } from "@/shared/utils/format";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 const ENTITY_OPTIONS = [
-  { value: "", label: "Auto-detect (XLSX sheets or CSV filename/headers)" },
-  { value: "suppliers", label: "suppliers — Tier-1 & Alternate Suppliers" },
-  { value: "parts", label: "parts — BOM Materials & Stock" },
-  { value: "products", label: "products — Finished Products" },
-  { value: "bom", label: "bom — Part-to-Product Links" },
-  { value: "supplies", label: "supplies — Supplier-to-Part Links" },
-  { value: "orders", label: "orders — Customer Orders" },
-  { value: "inventory", label: "inventory — Warehouse Stock" },
-  { value: "customers", label: "customers — Customer Master" },
-  { value: "order_lines", label: "order_lines — Order Line Items" },
-  { value: "warehouses", label: "warehouses — Storage Locations" },
-  { value: "production_units", label: "production_units — Manufacturing Units" },
-] as const;
+  { value: "", label: "Auto-detect" },
+  { value: "suppliers", label: "Suppliers" },
+  { value: "parts", label: "Parts" },
+  { value: "products", label: "Products" },
+  { value: "bom", label: "Bill of Materials (BOM)" },
+  { value: "supplies", label: "Supplier-Part Links" },
+  { value: "orders", label: "Customer Orders" },
+  { value: "inventory", label: "Inventory" },
+  { value: "customers", label: "Customers" },
+  { value: "order_lines", label: "Order Lines" },
+  { value: "warehouses", label: "Warehouses" },
+  { value: "production_units", label: "Production Units" },
+];
 
 interface FileUploadDropzoneProps {
-  isBusy: boolean;
+  selectedFile: File | null;
+  onFileSelect: (file: File | null) => void;
+  entityType: string;
+  onEntityTypeChange: (value: string) => void;
   strictWarnings: boolean;
-  hasStagedImport: boolean;
-  onToggleStrictWarnings: (strict: boolean) => void;
-  onUploadFile: (file: File, entityType?: string) => void;
-  onReset: () => void;
-}
-
-function downloadTemplate(template: ImportTemplateDefinition): void {
-  const csv = buildCsvTemplateContent(template);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = template.filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
+  onStrictWarningsChange: (checked: boolean) => void;
+  isBusy: boolean;
+  onUploadAndValidate: () => void;
+  onResetSession: () => void;
+  hasPreviewOrResult: boolean;
 }
 
 function formatBytes(bytes: number): string {
@@ -57,217 +59,270 @@ function formatBytes(bytes: number): string {
 }
 
 export function FileUploadDropzone({
-  isBusy,
+  selectedFile,
+  onFileSelect,
+  entityType,
+  onEntityTypeChange,
   strictWarnings,
-  hasStagedImport,
-  onToggleStrictWarnings,
-  onUploadFile,
-  onReset,
+  onStrictWarningsChange,
+  isBusy,
+  onUploadAndValidate,
+  onResetSession,
+  hasPreviewOrResult,
 }: FileUploadDropzoneProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [entityType, setEntityType] = useState("");
   const [clientError, setClientError] = useState<string | null>(null);
+  const [showOptions, setShowOptions] = useState(false);
 
-  const validateAndSelect = (file: File | undefined | null) => {
-    if (!file) return;
-    const ext = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "";
-    if (ext !== "csv" && ext !== "xlsx") {
-      setClientError("Unsupported file type. Only .csv and .xlsx files are accepted.");
-      setSelectedFile(null);
+  const handleCandidateFile = (file: File | null) => {
+    setClientError(null);
+    if (!file) {
+      onFileSelect(null);
+      return;
+    }
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
+      setClientError("Only .csv and .xlsx files are supported.");
       return;
     }
     if (file.size === 0) {
       setClientError("Selected file is empty.");
-      setSelectedFile(null);
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setClientError("File exceeds the 10 MB upload limit.");
-      setSelectedFile(null);
+      setClientError("File exceeds the 10 MB size limit.");
       return;
     }
-    setClientError(null);
-    setSelectedFile(file);
+
+    onFileSelect(file);
   };
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    validateAndSelect(e.target.files?.[0]);
-  };
+  const handleDownloadTemplate = (entityTypeKey: string) => {
+    const template = IMPORT_TEMPLATES.find(
+      (item) => item.entityType === entityTypeKey
+    );
+    if (!template) return;
 
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDragActive(false);
-    if (isBusy) return;
-    validateAndSelect(e.dataTransfer.files?.[0]);
-  };
-
-  const handleSubmit = () => {
-    if (!selectedFile || isBusy) return;
-    onUploadFile(selectedFile, entityType || undefined);
-  };
-
-  const handleClear = () => {
-    setSelectedFile(null);
-    setClientError(null);
-    setEntityType("");
-    if (inputRef.current) {
-      inputRef.current.value = "";
-    }
-    onReset();
+    const csvContent = buildCsvTemplateContent(template);
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = template.filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
   };
 
   return (
     <Card>
       <CardHeader
-        title="Step 1 · Upload CSV or Excel Workbook"
-        subtitle="Stage and validate predefined supply-chain templates (.csv or .xlsx, max 10 MB)"
-        action={<Badge tone="neutral">CSV · XLSX</Badge>}
+        title="Upload File"
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="tertiary"
+              size="sm"
+              aria-expanded={showOptions}
+              onClick={() => setShowOptions((prev) => !prev)}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              Templates &amp; Options
+              {showOptions ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
+
+            {hasPreviewOrResult ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isBusy}
+                onClick={onResetSession}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            ) : null}
+          </div>
+        }
       />
       <CardBody className="space-y-4">
         <div
+          role="button"
+          tabIndex={0}
+          aria-label="Upload CSV or XLSX file"
+          onClick={() => !isBusy && inputRef.current?.click()}
+          onKeyDown={(e) => {
+            if ((e.key === "Enter" || e.key === " ") && !isBusy) {
+              e.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
           onDragOver={(e) => {
             e.preventDefault();
             if (!isBusy) setDragActive(true);
           }}
           onDragLeave={() => setDragActive(false)}
-          onDrop={handleDrop}
-          className={`flex flex-col items-center justify-center rounded-sm border border-dashed px-6 py-8 text-center transition-colors ${
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragActive(false);
+            if (isBusy) return;
+            const file = e.dataTransfer.files?.[0] ?? null;
+            handleCandidateFile(file);
+          }}
+          className={cn(
+            "flex flex-col items-center justify-center gap-2 rounded border border-dashed px-5 py-7 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:flex-row sm:justify-between sm:text-left",
             dragActive
-              ? "border-carbon-950 bg-canvas"
-              : "border-hairline bg-canvas/50 hover:border-carbon-700"
-          }`}
+              ? "border-accent bg-accent-soft/60"
+              : "border-hairline-strong bg-canvas/50 hover:border-ink-muted hover:bg-rail/60",
+            isBusy && "cursor-not-allowed opacity-60"
+          )}
         >
-          <FileSpreadsheet className="h-8 w-8 text-ink-muted" aria-hidden="true" />
-          <p className="mt-2 text-xs font-semibold text-ink">
-            {selectedFile
-              ? `${selectedFile.name} (${formatBytes(selectedFile.size)})`
-              : "Drag and drop a .csv or .xlsx file here"}
-          </p>
-          <p className="mt-1 text-[11px] text-ink-muted">
-            Supports single-entity CSVs or multi-sheet XLSX workbooks (Suppliers, Parts, Products, BOM, Supplies, Orders)
-          </p>
-
           <input
             ref={inputRef}
             type="file"
             accept=".csv,.xlsx"
-            disabled={isBusy}
-            onChange={handleFileChange}
-            aria-label="Choose CSV or XLSX file"
-            className="sr-only"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              handleCandidateFile(file);
+              e.target.value = "";
+            }}
           />
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              {selectedFile ? "Change File" : "Browse File"}
-            </button>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-hairline bg-surface text-ink">
+              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-ink">
+                {selectedFile ? selectedFile.name : "Drop CSV or XLSX"}
+              </p>
+              <p className="text-xs text-ink-secondary tabular-nums">
+                {selectedFile
+                  ? `${formatBytes(selectedFile.size)} · Ready to validate`
+                  : "CSV or XLSX · Max 10 MB"}
+              </p>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              disabled={!selectedFile || isBusy}
-              onClick={handleSubmit}
-              className="inline-flex items-center gap-1.5 rounded-sm border border-carbon-950 bg-carbon-950 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isBusy ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  Staging &amp; Validating…
-                </>
-              ) : (
-                "Upload & Preview"
-              )}
-            </button>
-
-            {(selectedFile || hasStagedImport) ? (
-              <button
+          <div
+            className="flex flex-wrap items-center gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {selectedFile ? (
+              <>
+                <Button
+                  type="button"
+                  variant="tertiary"
+                  size="sm"
+                  disabled={isBusy}
+                  aria-label="Remove selected file"
+                  onClick={() => handleCandidateFile(null)}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={Boolean(clientError) || isBusy}
+                  onClick={onUploadAndValidate}
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isBusy ? "Validating…" : "Upload & Validate"}
+                </Button>
+              </>
+            ) : (
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={isBusy}
-                onClick={handleClear}
-                className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink-muted hover:bg-canvas hover:text-ink disabled:opacity-50"
+                onClick={() => inputRef.current?.click()}
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Reset
-              </button>
-            ) : null}
+                Browse File
+              </Button>
+            )}
           </div>
         </div>
 
         {clientError ? (
-          <div
+          <p
             role="alert"
-            className="flex items-center gap-2 rounded-sm border border-status-breached-border bg-status-breached-bg px-3.5 py-2.5 text-xs text-status-breached"
+            className="rounded border border-status-critical-border bg-status-critical-bg px-3.5 py-2 text-xs text-status-critical"
           >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{clientError}</span>
-          </div>
+            {clientError}
+          </p>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label
-              htmlFor="import-entity-type"
-              className="mb-1.5 block text-xs font-medium text-ink"
-            >
-              CSV Entity Hint <span className="text-ink-muted">(Optional)</span>
-            </label>
-            <select
-              id="import-entity-type"
-              value={entityType}
-              disabled={isBusy}
-              onChange={(e) => setEntityType(e.target.value)}
-              className="w-full rounded-sm border border-hairline bg-surface px-3 py-2 text-xs text-ink focus:border-carbon-950 focus:outline-none focus:ring-1 focus:ring-carbon-950 disabled:bg-canvas"
-            >
-              {ENTITY_OPTIONS.map((opt) => (
-                <option key={opt.value || "auto"} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-end">
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-sm border border-hairline bg-canvas px-3.5 py-2 text-xs text-ink">
-              <input
-                type="checkbox"
-                checked={strictWarnings}
-                disabled={isBusy}
-                onChange={(e) => onToggleStrictWarnings(e.target.checked)}
-                className="h-3.5 w-3.5 rounded-xs border-hairline text-carbon-950 focus:ring-carbon-950"
-              />
-              <span>
-                Strict mode: treat non-blocking warnings as blocking errors
-              </span>
-            </label>
-          </div>
-        </div>
-
-        <div className="border-t border-hairline pt-3">
-          <p className="mb-2 text-[11px] font-medium text-ink-muted">
-            Download Sample CSV Templates (predefined column headers):
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {IMPORT_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.entityType}
-                type="button"
-                onClick={() => downloadTemplate(tpl)}
-                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] text-ink hover:bg-canvas"
-                title={`Headers: ${tpl.headers.join(", ")}`}
+        {showOptions ? (
+          <div className="space-y-4 rounded border border-hairline bg-canvas/50 p-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-end">
+              <FormField
+                id="csv-entity-hint"
+                label="CSV Entity Type"
+                helpText="Optional entity override for single-table CSV uploads when headers match multiple entities. Multi-sheet XLSX files auto-detect each sheet."
               >
-                <Download className="h-3 w-3 text-ink-muted" aria-hidden="true" />
-                {tpl.label}
-              </button>
-            ))}
+                <Select
+                  id="csv-entity-hint"
+                  value={entityType}
+                  disabled={isBusy}
+                  onChange={(e) => onEntityTypeChange(e.target.value)}
+                >
+                  {ENTITY_OPTIONS.map((option) => (
+                    <option key={option.value || "auto"} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <div className="pb-1">
+                <Checkbox
+                  id="strict-validation-mode"
+                  checked={strictWarnings}
+                  disabled={isBusy}
+                  onChange={(e) => onStrictWarningsChange(e.target.checked)}
+                  label="Strict Validation"
+                  helpText="Treats non-blocking validation warnings as errors that prevent commit."
+                />
+              </div>
+            </div>
+
+            <div className="border-t border-hairline pt-3">
+              <div className="mb-2 flex items-center gap-1.5">
+                <span className="text-xs font-medium text-ink-secondary">
+                  Sample CSV Templates
+                </span>
+                <HelpTip content="Download starter CSV schemas with required column headers and example records." />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {IMPORT_TEMPLATES.map((tpl) => (
+                  <Button
+                    key={tpl.entityType}
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleDownloadTemplate(tpl.entityType)}
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    {tpl.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : null}
       </CardBody>
     </Card>
   );
