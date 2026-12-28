@@ -3,24 +3,16 @@
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 
+import { isPublicAuthPath } from "@/features/auth/AuthProvider";
 import { useBackendSync } from "@/shared/hooks/useBackendSync";
 
 import { Sidebar } from "./Sidebar";
 import { TopNav } from "./TopNav";
 
-export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
-  const isStandalonePage =
-    normalizedPath === "/" || normalizedPath === "/privacy";
-
+function WorkspaceShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { refreshBackendData } = useBackendSync();
-
-  if (isStandalonePage) {
-    return <>{children}</>;
-  }
 
   return (
     <div className="bg-page-gradient flex min-h-screen w-full text-ink lg:h-dvh lg:overflow-hidden">
@@ -54,4 +46,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isStandalonePage = isPublicAuthPath(pathname);
+
+  if (isStandalonePage) {
+    return <>{children}</>;
+  }
+
+  return <WorkspaceShell>{children}</WorkspaceShell>;
 }

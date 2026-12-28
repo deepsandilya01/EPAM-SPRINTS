@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Provider } from "react-redux";
 
+import { AuthProvider } from "@/features/auth/AuthProvider";
 import { InitialAppPreloader } from "@/shared/components/BrandPreloader";
 import { ErrorBoundary } from "@/shared/components/ErrorBoundary";
 import { ToastProvider } from "@/shared/components/Toast";
@@ -16,7 +17,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <ToastProvider>
           <ErrorBoundary>
             <InitialAppPreloader />
-            {children}
+            <AuthProvider>{children}</AuthProvider>
           </ErrorBoundary>
         </ToastProvider>
       </ThemeProvider>

@@ -24,6 +24,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from backend.app.api import api_router  # noqa: E402
 from backend.app.core.exceptions import NodeNotFoundError, ReflowException  # noqa: E402
+from backend.app.core.security import can_apply_graph_state_cookie  # noqa: E402
 from backend.app.database.connection import (  # noqa: E402
     DatabaseConfigError,
     DatabaseConnectionError,
@@ -216,19 +217,25 @@ def _build_app(target_gs: GraphService) -> FastAPI:
 
         path = request.url.path
         cookie_val = request.cookies.get(STATE_COOKIE)
+        allow_state_cookie = can_apply_graph_state_cookie(request)
         if (
-            cookie_val
+            allow_state_cookie
+            and cookie_val
             and path.startswith("/api/")
             and path not in ("/api/reset", "/api/health", "/api/v1/reset", "/api/v1/health")
         ):
             target_gs.sync_state_from_cookie(cookie_val)
 
         response = await call_next(request)
-        if path.startswith(("/api/node", "/api/v1/node")) or path in (
-            "/api/undo",
-            "/api/reset",
-            "/api/v1/undo",
-            "/api/v1/reset",
+        if allow_state_cookie and (
+            path.startswith(("/api/node", "/api/v1/node"))
+            or path
+            in (
+                "/api/undo",
+                "/api/reset",
+                "/api/v1/undo",
+                "/api/v1/reset",
+            )
         ):
             target_gs.persist_state_cookie(response)
         response.headers.setdefault("X-Request-ID", request_id)
@@ -260,6 +267,8 @@ def _build_app(target_gs: GraphService) -> FastAPI:
     @fastapi_app.get("/overview")
     @fastapi_app.get("/settings")
     @fastapi_app.get("/privacy")
+    @fastapi_app.get("/login")
+    @fastapi_app.get("/signup")
     def frontend_routes(request: Request):
         """Serve Next.js static route HTML (or fallback SPA shell) in unified deployment."""
         route_name = request.url.path.strip("/")
@@ -281,6 +290,8 @@ def _build_app(target_gs: GraphService) -> FastAPI:
     @fastapi_app.get("/overview.txt")
     @fastapi_app.get("/settings.txt")
     @fastapi_app.get("/privacy.txt")
+    @fastapi_app.get("/login.txt")
+    @fastapi_app.get("/signup.txt")
     def frontend_rsc_payloads(request: Request):
         """Serve Next.js static export RSC payload (.txt) files for client-side Link transitions."""
         txt_path = FRONTEND_OUT_DIR / request.url.path.lstrip("/")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from backend.app.api.v1.endpoints.benchmarks import router as benchmarks_router
 from backend.app.api.v1.endpoints.disruptions import (
@@ -18,8 +18,12 @@ from backend.app.api.v1.endpoints.recovery import router as recovery_router
 from backend.app.api.v1.endpoints.traversal import router as traversal_router
 from backend.app.api.v1.endpoints.validation import router as validation_router
 from backend.app.api.v1.endpoints.warehouses import router as warehouses_router
+from backend.app.core.security import enforce_route_role
 
-v1_router = APIRouter(prefix="/api/v1")
+v1_router = APIRouter(
+    prefix="/api/v1",
+    dependencies=[Depends(enforce_route_role)],
+)
 v1_router.include_router(health_router, tags=["Health"])
 v1_router.include_router(graph_router, tags=["Graph"])
 v1_router.include_router(traversal_router, tags=["Traversal"])
@@ -31,7 +35,11 @@ v1_router.include_router(imports_router, tags=["Data Import"])
 v1_router.include_router(warehouses_router, tags=["Warehouses"])
 
 # Preserve existing unversioned /api/* endpoint paths for full backward compatibility.
-legacy_api_router = APIRouter(prefix="/api", include_in_schema=False)
+legacy_api_router = APIRouter(
+    prefix="/api",
+    include_in_schema=False,
+    dependencies=[Depends(enforce_route_role)],
+)
 legacy_api_router.include_router(health_router)
 legacy_api_router.include_router(graph_router)
 legacy_api_router.include_router(traversal_router)
