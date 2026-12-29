@@ -10,6 +10,7 @@ class RecoveryLever(str, Enum):
     ALTERNATE_SOURCING = "ALTERNATE_SOURCING"
     EXPRESS_FREIGHT = "EXPRESS_FREIGHT"
     ORDER_PRIORITIZATION = "ORDER_PRIORITIZATION"
+    SPLIT_SUPPLY = "SPLIT_SUPPLY"
 
 
 class RecoveryStatus(str, Enum):
@@ -18,13 +19,33 @@ class RecoveryStatus(str, Enum):
     INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
 
 
+class RecoveryRejectionCode(str, Enum):
+    """Structured rejection reason codes for recovery candidate validation."""
+
+    INSUFFICIENT_SUPPLIER_STOCK = "INSUFFICIENT_SUPPLIER_STOCK"
+    SUPPLIER_CAPACITY_EXCEEDED = "SUPPLIER_CAPACITY_EXCEEDED"
+    ARRIVAL_AFTER_ORDER_DEADLINE = "ARRIVAL_AFTER_ORDER_DEADLINE"
+    ARRIVAL_AFTER_STOCKOUT = "ARRIVAL_AFTER_STOCKOUT"
+    WORST_CASE_DELAY_INFEASIBLE = "WORST_CASE_DELAY_INFEASIBLE"
+    INSUFFICIENT_RECOVERY_QUANTITY = "INSUFFICIENT_RECOVERY_QUANTITY"
+    INVALID_RECOVERY_CANDIDATE = "INVALID_RECOVERY_CANDIDATE"
+
+
 class RecoveryOrder(BaseModel):
     """An affected customer order."""
 
     order_id: str
     required_quantity: int = Field(gt=0)
+    shortage_quantity: int | None = Field(default=None, ge=0)
     deadline_hours: float = Field(ge=0)
     priority: int = Field(default=3, ge=1, le=5)
+
+    @property
+    def effective_shortage(self) -> int:
+        """Return the shortage quantity to recover for this order."""
+        if self.shortage_quantity is not None:
+            return self.shortage_quantity
+        return self.required_quantity
 
 
 class SupplierOption(BaseModel):
@@ -33,12 +54,17 @@ class SupplierOption(BaseModel):
     supplier_id: str
     available_quantity: int = Field(ge=0)
     capacity_units: int = Field(ge=0)
+    action_capacity_units: int | None = Field(default=None, ge=0)
     lead_time_hours: float = Field(ge=0)
+    worst_case_delay_hours: float = Field(default=0.0, ge=0)
     unit_cost: float = Field(ge=0)
+    is_available: bool = True
 
     express_available: bool = False
     express_lead_time_hours: float | None = Field(default=None, ge=0)
+    express_worst_case_delay_hours: float | None = Field(default=None, ge=0)
     express_unit_cost: float | None = Field(default=None, ge=0)
+    express_action_capacity_units: int | None = Field(default=None, ge=0)
 
 
 class RecoveryRequest(BaseModel):
@@ -50,9 +76,39 @@ class RecoveryRequest(BaseModel):
 
     current_hour: float = Field(default=0.0, ge=0)
     stockout_hour: float | None = Field(default=None, ge=0)
+    cost_weight: float = Field(default=0.5, ge=0)
+    speed_weight: float = Field(default=0.5, ge=0)
+    require_full_shortage_recovery: bool = False
 
     affected_orders: list[RecoveryOrder] = Field(default_factory=list)
     supplier_options: list[SupplierOption] = Field(default_factory=list)
+
+
+class AllocationDetail(BaseModel):
+    """Per-order, per-supplier-action allocated recovery quantity."""
+
+    order_id: str
+    supplier_id: str
+    transport_mode: str
+    allocated_quantity: int = Field(ge=0)
+    unit_cost: float = Field(ge=0)
+    total_cost: float = Field(ge=0)
+    expected_arrival_hour: float = Field(ge=0)
+    worst_case_arrival_hour: float = Field(ge=0)
+
+
+class SupplierAllocationSummary(BaseModel):
+    """Aggregated allocation summary for a supplier transport candidate."""
+
+    supplier_id: str
+    transport_mode: str
+    allocated_quantity: int = Field(ge=0)
+    available_quantity: int = Field(ge=0)
+    capacity_units: int = Field(ge=0)
+    action_capacity_units: int | None = Field(default=None, ge=0)
+    expected_arrival_hour: float = Field(ge=0)
+    worst_case_arrival_hour: float = Field(ge=0)
+    total_cost: float = Field(ge=0)
 
 
 class RecoveryOption(BaseModel):
@@ -66,14 +122,27 @@ class RecoveryOption(BaseModel):
     feasible: bool
     status: str
     solver_status: str
+    rank: int | None = None
+    is_split_supply: bool = False
 
     expected_arrival_hour: float
+    worst_case_arrival_hour: float | None = None
     units_requested: int
     units_fulfilled: int
+    remaining_shortage: int = 0
     total_cost: float
+    cost_speed_score: float | None = None
+    priority_shortage_recovered: dict[int, int] = Field(default_factory=dict)
 
     fulfilled_order_ids: list[str]
+    partially_fulfilled_order_ids: list[str] = Field(default_factory=list)
     at_risk_order_ids: list[str]
+    order_fulfilled_quantities: dict[str, int] = Field(default_factory=dict)
+    order_remaining_shortages: dict[str, int] = Field(default_factory=dict)
+    supplier_allocations: list[SupplierAllocationSummary] = Field(
+        default_factory=list
+    )
+    allocations: list[AllocationDetail] = Field(default_factory=list)
     reason_codes: list[str] = Field(default_factory=list)
     rationale: list[str] = Field(default_factory=list)
 
