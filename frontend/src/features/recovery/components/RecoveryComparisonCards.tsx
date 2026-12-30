@@ -23,6 +23,7 @@ import type {
   RecoveryStatus,
 } from "@/shared/types/recovery";
 import { formatNumber } from "@/shared/utils/format";
+import { describeReasonCode, formatRecoveryLever } from "@/shared/utils/recoveryLabels";
 
 interface RecoveryComparisonCardsProps {
   status: RecoveryStatus | "IDLE";
@@ -61,30 +62,20 @@ export function RecoveryComparisonCards({
 }: RecoveryComparisonCardsProps) {
   if (status === "IDLE") {
     return (
-      <Card>
-        <CardBody>
-          <EmptyState
-            icon={<Sparkles className="h-8 w-8" aria-hidden="true" />}
-            title="No recovery evaluation executed yet"
-            description={
-              onRunDefault
-                ? "Run a disruption simulation first or click 'Generate Recovery Plan' above to compute ranked OR-Tools recovery options."
-                : "Select an active backend supplier or run a disruption simulation first to compute ranked OR-Tools recovery options."
-            }
-            action={
-              onRunDefault ? (
-                <button
-                  type="button"
-                  onClick={onRunDefault}
-                  className="inline-flex items-center gap-2 rounded-sm bg-carbon-950 px-3.5 py-2 text-xs font-medium text-white hover:bg-carbon-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-carbon-950"
-                >
-                  Evaluate Recovery Plan
-                </button>
-              ) : undefined
-            }
-          />
-        </CardBody>
-      </Card>
+      <EmptyState
+        icon={<Sparkles className="h-6 w-6" aria-hidden="true" />}
+        title="No recovery plan"
+        action={
+          !hasSimulation ? (
+            <Link
+              href="/simulation"
+              className={buttonClasses({ variant: "secondary", size: "sm" })}
+            >
+              Run Simulation
+            </Link>
+          ) : undefined
+        }
+      />
     );
   }
 
@@ -136,11 +127,14 @@ export function RecoveryComparisonCards({
                       {cand.supplier_id} · {cand.transport_mode}
                     </span>
                     <div className="flex flex-wrap gap-1">
-                      {cand.reason_codes.map((code) => (
-                        <Badge key={code} tone="breached">
-                          {code}
-                        </Badge>
-                      ))}
+                      {cand.reason_codes.map((code) => {
+                        const desc = describeReasonCode(code);
+                        return (
+                          <Badge key={code} tone="breached" title={desc.explanation}>
+                            {desc.label}
+                          </Badge>
+                        );
+                      })}
                     </div>
                   </div>
                   <p className="mt-1 text-ink-muted">{cand.message}</p>
@@ -195,7 +189,7 @@ export function RecoveryComparisonCards({
           <Badge tone={getOptionBadgeTone(activeOption)}>{activeOption.status}</Badge>
           {activeOption.levers.map((lever) => (
             <Badge key={lever} tone="neutral">
-              {lever.replace(/_/g, " ")}
+              {formatRecoveryLever(lever)}
             </Badge>
           ))}
         </div>

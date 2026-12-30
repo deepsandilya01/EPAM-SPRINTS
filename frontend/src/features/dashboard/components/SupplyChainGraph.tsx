@@ -6,7 +6,10 @@ import {
   Focus,
   Maximize2,
   Network,
+  Pause,
+  Play,
   RotateCcw,
+  ShieldCheck,
   Trash2,
   Undo2,
   X,
@@ -28,6 +31,7 @@ import { Drawer } from "@/shared/components/Drawer";
 import { EmptyState } from "@/shared/components/EmptyState";
 import { ErrorAlert } from "@/shared/components/LoadingState";
 import { Tooltip } from "@/shared/components/Tooltip";
+import { useTheme } from "@/shared/theme/ThemeProvider";
 import type { GraphEdge, GraphNode } from "@/shared/types/graph";
 import type { SimulationResponse } from "@/shared/types/simulation";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -128,9 +132,12 @@ export function SupplyChainGraph({
   filterActive = false,
 }: SupplyChainGraphProps) {
   const dispatch = useAppDispatch();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const { canUndo, graphLoading, connectionStatus, graphError } = useAppSelector(
     (state) => state.dashboard
   );
+  const recoveryResult = useAppSelector((state) => state.recovery.result);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -151,6 +158,9 @@ export function SupplyChainGraph({
     canQuickUndo?: boolean;
   } | null>(null);
   const [isXlDesktop, setIsXlDesktop] = useState(true);
+  const [replayCounter, setReplayCounter] = useState(0);
+  const [ripplePaused, setRipplePaused] = useState(false);
+  const [showRecoveryOverlay, setShowRecoveryOverlay] = useState(true);
   const [tooltip, setTooltip] = useState<HoverTooltipState>({
     visible: false,
     x: 0,
@@ -309,11 +319,11 @@ export function SupplyChainGraph({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0) {
-        const minDesktop = rect.width < 640 ? 440 : 580;
-        const desiredPitch = compactNodes ? 42 : 54;
+        const minDesktop = rect.width < 640 ? 440 : 540;
+        const desiredPitch = compactNodes ? 40 : 52;
         const dynamicHeight = Math.min(
-          740,
-          Math.max(minDesktop, tierDistribution.maxRowsInSubCol * desiredPitch + 88)
+          610,
+          Math.max(minDesktop, tierDistribution.maxRowsInSubCol * desiredPitch + 84)
         );
         setDimensions({
           width: Math.max(360, Math.floor(rect.width)),
@@ -479,6 +489,19 @@ export function SupplyChainGraph({
       .attr("width", width)
       .attr("height", height);
 
+    const palette = {
+      headerText: isDark ? "#A39C93" : "#777169",
+      dividerStroke: isDark ? "rgba(255, 252, 247, 0.09)" : "rgba(0, 0, 0, 0.08)",
+      defaultEdge: isDark ? "rgba(255, 252, 247, 0.24)" : "rgba(0, 0, 0, 0.22)",
+      dimEdge: isDark ? "rgba(255, 252, 247, 0.08)" : "rgba(0, 0, 0, 0.08)",
+      selectedEdge: isDark ? "#4D82FF" : "#0447FF",
+      affectedEdge: isDark ? "#FF6B35" : "#FF4704",
+      breachedEdge: isDark ? "#F87171" : "#B91C1C",
+      healthyEdge: isDark ? "#4ADE80" : "#15803D",
+      recoveryEdge: isDark ? "#5BC489" : "#22C55E",
+      outerLabel: isDark ? "#A39C93" : "#44403B",
+    };
+
     const defs = svg.append("defs");
     const addMarker = (id: string, color: string) => {
       defs
@@ -487,18 +510,19 @@ export function SupplyChainGraph({
         .attr("viewBox", "0 0 10 10")
         .attr("refX", 9)
         .attr("refY", 5)
-        .attr("markerWidth", 5)
-        .attr("markerHeight", 5)
+        .attr("markerWidth", 5.5)
+        .attr("markerHeight", 5.5)
         .attr("orient", "auto")
         .append("path")
         .attr("d", "M0,1.5 L9.5,5 L0,8.5 Z")
         .attr("fill", color);
     };
 
-    addMarker("arrow-default", "rgba(0, 0, 0, 0.32)");
-    addMarker("arrow-selected", "#0447FF");
-    addMarker("arrow-affected", "#FF4704");
-    addMarker("arrow-breached", "#B91C1C");
+    addMarker("arrow-default", palette.defaultEdge);
+    addMarker("arrow-selected", palette.selectedEdge);
+    addMarker("arrow-affected", palette.affectedEdge);
+    addMarker("arrow-breached", palette.breachedEdge);
+    addMarker("arrow-recovery", palette.recoveryEdge);
 
     const viewport = svg.append("g").attr("class", "zoom-viewport");
 
@@ -522,9 +546,9 @@ export function SupplyChainGraph({
         .attr("x", centerX)
         .attr("y", 24)
         .attr("text-anchor", "middle")
-        .attr("fill", "#777169")
+        .attr("fill", palette.headerText)
         .attr("font-size", "10px")
-        .attr("font-weight", "500")
+        .attr("font-weight", "600")
         .attr("font-family", "var(--font-sans)")
         .text(label);
 
@@ -535,7 +559,7 @@ export function SupplyChainGraph({
           .attr("x2", dividerX)
           .attr("y1", 36)
           .attr("y2", height - 16)
-          .attr("stroke", "rgba(0, 0, 0, 0.08)")
+          .attr("stroke", palette.dividerStroke)
           .attr("stroke-dasharray", "3,3");
       }
     });
@@ -552,82 +576,337 @@ export function SupplyChainGraph({
           ? simulationOverlay.impactedNodes
           : null;
 
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    const buildEdgePath = (e: GraphEdge): string => {
+      const s = positions.get(e.source);
+      const t = positions.get(e.target);
+      if (!s || !t) return "";
+      const sx = s.x + getNodeHalfWidth(s.tier, compactNodes);
+      const tx = t.x - getNodeHalfWidth(t.tier, compactNodes);
+      const dx = Math.max(36, tx - sx);
+      const verticalDelta = t.y - s.y;
+      const arcBias = Math.abs(verticalDelta) < 8 ? -10 : 0;
+      const ctrl = Math.min(dx * 0.5, 132);
+      return `M${sx},${s.y} C${sx + ctrl},${s.y + arcBias} ${tx - ctrl},${t.y + arcBias} ${tx},${t.y}`;
+    };
+
+    const isDirectBlockedEdge = (e: GraphEdge): boolean =>
+      Boolean(
+        simulationOverlay.active &&
+          !selectedNode &&
+          e.source === simulationOverlay.disruptedSupplier
+      );
+
+    const isBreachedEdge = (e: GraphEdge): boolean =>
+      Boolean(
+        simulationOverlay.active &&
+          !selectedNode &&
+          (isDirectBlockedEdge(e) ||
+            e.source === simulationOverlay.criticalPart ||
+            simulationOverlay.breachedOrders.has(e.target))
+      );
+
+    const isEdgeHighlighted = (e: GraphEdge): boolean =>
+      Boolean(
+        activeHighlightSet &&
+          activeHighlightSet.has(e.source) &&
+          activeHighlightSet.has(e.target)
+      );
+
+    const isHealthyLiveEdge = (e: GraphEdge): boolean =>
+      Boolean(
+        simulationOverlay.active &&
+          !selectedNode &&
+          !filterActive &&
+          !isBreachedEdge(e) &&
+          !isEdgeHighlighted(e)
+      );
+
+    const getEdgeColor = (e: GraphEdge): string => {
+      if (isBreachedEdge(e)) return palette.breachedEdge;
+      if (selectionSet) {
+        return selectionSet.has(e.source) && selectionSet.has(e.target)
+          ? palette.selectedEdge
+          : palette.dimEdge;
+      }
+      if (activeHighlightSet) {
+        if (isEdgeHighlighted(e)) {
+          return simulationOverlay.active && !filterActive
+            ? palette.affectedEdge
+            : palette.selectedEdge;
+        }
+        return simulationOverlay.active && !filterActive
+          ? isDark
+            ? "rgba(66, 169, 151, 0.62)"
+            : "rgba(36, 126, 112, 0.56)"
+          : palette.dimEdge;
+      }
+      return palette.defaultEdge;
+    };
+
     const edgeLayer = viewport.append("g").attr("class", "edges");
-    edgeLayer
-      .selectAll("path")
+
+    // Soft thermal hazard glow behind blocked & critical disruption paths
+    if (simulationOverlay.active && !selectedNode) {
+      edgeLayer
+        .selectAll("path.edge-glow")
+        .data(edges.filter((e) => isBreachedEdge(e) || isEdgeHighlighted(e)))
+        .enter()
+        .append("path")
+        .attr("class", "edge-glow")
+        .attr("fill", "none")
+        .attr("pointer-events", "none")
+        .attr("d", buildEdgePath)
+        .attr("stroke", (e) =>
+          isBreachedEdge(e) ? palette.breachedEdge : palette.affectedEdge
+        )
+        .attr("stroke-width", (e) => (isDirectBlockedEdge(e) ? 7.5 : 5.5))
+        .attr("opacity", (e) => (isDirectBlockedEdge(e) ? 0.2 : 0.14));
+    }
+
+    const baseEdges = edgeLayer
+      .selectAll("path.edge-base")
       .data(edges)
       .enter()
       .append("path")
+      .attr("class", "edge-base")
       .attr("fill", "none")
-      .attr("d", (e) => {
-        const s = positions.get(e.source);
-        const t = positions.get(e.target);
-        if (!s || !t) return "";
-        const sx = s.x + getNodeHalfWidth(s.tier, compactNodes);
-        const tx = t.x - getNodeHalfWidth(t.tier, compactNodes);
-        const dx = Math.max(32, tx - sx);
-        const ctrl = Math.min(dx * 0.48, 120);
-        return `M${sx},${s.y} C${sx + ctrl},${s.y} ${tx - ctrl},${t.y} ${tx},${t.y}`;
-      })
-      .attr("stroke", (e) => {
-        if (
-          simulationOverlay.active &&
-          !selectedNode &&
-          ((e.source === simulationOverlay.disruptedSupplier &&
-            e.target === simulationOverlay.criticalPart) ||
-            e.source === simulationOverlay.criticalPart ||
-            simulationOverlay.breachedOrders.has(e.target))
-        ) {
-          return "#B91C1C";
-        }
-        if (selectionSet) {
-          if (selectionSet.has(e.source) && selectionSet.has(e.target)) {
-            return "#0447FF";
-          }
-          return "rgba(0, 0, 0, 0.08)";
-        }
-        if (activeHighlightSet) {
-          if (activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)) {
-            return simulationOverlay.active && !filterActive ? "#FF4704" : "#0447FF";
-          }
-          return "rgba(0, 0, 0, 0.08)";
-        }
-        return "rgba(0, 0, 0, 0.22)";
-      })
+      .attr("d", buildEdgePath)
+      .attr("stroke", getEdgeColor)
       .attr("stroke-width", (e) => {
-        if (!activeHighlightSet) return edges.length > 35 ? 1.05 : 1.3;
-        return activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)
-          ? 2.1
-          : 0.9;
+        if (!activeHighlightSet) return edges.length > 35 ? 1.2 : 1.6;
+        if (isDirectBlockedEdge(e)) return 2.6;
+        if (isEdgeHighlighted(e) || isBreachedEdge(e)) return 2.25;
+        return isHealthyLiveEdge(e) ? 1.55 : 0.9;
       })
       .attr("opacity", (e) => {
-        if (!activeHighlightSet) return edges.length > 35 ? 0.55 : 0.85;
-        return activeHighlightSet.has(e.source) && activeHighlightSet.has(e.target)
-          ? 1
-          : 0.25;
+        if (!activeHighlightSet) return edges.length > 35 ? 0.62 : 0.9;
+        if (isEdgeHighlighted(e) || isBreachedEdge(e)) return 1;
+        return isHealthyLiveEdge(e) ? 0.78 : 0.25;
       })
       .attr("marker-end", (e) => {
-        if (
-          simulationOverlay.active &&
-          !selectedNode &&
-          ((e.source === simulationOverlay.disruptedSupplier &&
-            e.target === simulationOverlay.criticalPart) ||
-            e.source === simulationOverlay.criticalPart ||
-            simulationOverlay.breachedOrders.has(e.target))
-        ) {
-          return "url(#arrow-breached)";
-        }
-        if (
-          activeHighlightSet &&
-          activeHighlightSet.has(e.source) &&
-          activeHighlightSet.has(e.target)
-        ) {
+        if (isBreachedEdge(e)) return "url(#arrow-breached)";
+        if (isEdgeHighlighted(e)) {
           return simulationOverlay.active && !selectedNode && !filterActive
             ? "url(#arrow-affected)"
             : "url(#arrow-selected)";
         }
         return "url(#arrow-default)";
       });
+
+    if (!prefersReducedMotion) {
+      baseEdges.each(function (e) {
+        const pathEl = this as SVGPathElement;
+        const totalLength = pathEl.getTotalLength?.() ?? 0;
+        if (totalLength <= 0) return;
+        const srcTier = positions.get(e.source)?.tier ?? "supplier";
+        const tierDelay =
+          srcTier === "supplier" ? 0 : srcTier === "part" ? 130 : srcTier === "product" ? 260 : 380;
+        d3.select(pathEl)
+          .attr("stroke-dasharray", `${totalLength} ${totalLength}`)
+          .attr("stroke-dashoffset", totalLength)
+          .transition()
+          .delay(tierDelay)
+          .duration(420)
+          .ease(d3.easeCubicOut)
+          .attr("stroke-dashoffset", 0)
+          .on("end", () => {
+            d3.select(pathEl)
+              .attr("stroke-dasharray", isDirectBlockedEdge(e) ? "7 5" : null)
+              .attr("stroke-dashoffset", null);
+          });
+      });
+
+      // Animated directional flow overlay along active/highlighted/disrupted/healthy paths
+      const flowEdges = edges.filter(
+        (e) =>
+          isBreachedEdge(e) ||
+          isEdgeHighlighted(e) ||
+          isHealthyLiveEdge(e) ||
+          (!activeHighlightSet && edges.length <= 45)
+      );
+      edgeLayer
+        .selectAll("path.edge-flow")
+        .data(flowEdges)
+        .enter()
+        .append("path")
+        .attr("class", "edge-flow reflow-edge-flow")
+        .attr("fill", "none")
+        .attr("pointer-events", "none")
+        .attr("d", buildEdgePath)
+        .attr("stroke", (e) => {
+          if (isBreachedEdge(e)) return palette.breachedEdge;
+          if (isEdgeHighlighted(e)) {
+            return simulationOverlay.active && !selectedNode && !filterActive
+              ? palette.affectedEdge
+              : palette.selectedEdge;
+          }
+          if (isHealthyLiveEdge(e)) return palette.healthyEdge;
+          return palette.selectedEdge;
+        })
+        .attr("stroke-width", (e) =>
+          isBreachedEdge(e) || isEdgeHighlighted(e) ? 2.2 : isHealthyLiveEdge(e) ? 1.55 : 1.15
+        )
+        .attr("opacity", (e) =>
+          isBreachedEdge(e) || isEdgeHighlighted(e) ? 0.78 : isHealthyLiveEdge(e) ? 0.65 : 0.34
+        );
+
+      // Travelling directional particles along Bezier curves (halting at blockade on disrupted source edges)
+      if (edges.length <= 48) {
+        const particleLayer = edgeLayer.append("g").attr("class", "edge-particles").attr("pointer-events", "none");
+        flowEdges.forEach((e, idx) => {
+          const dStr = buildEdgePath(e);
+          if (!dStr) return;
+          const blocked = isDirectBlockedEdge(e);
+          const breached = isBreachedEdge(e);
+          const affected = isEdgeHighlighted(e) && simulationOverlay.active && !filterActive;
+          const healthy = isHealthyLiveEdge(e);
+
+          const dotColor = blocked || breached
+            ? palette.breachedEdge
+            : affected
+              ? palette.affectedEdge
+              : healthy
+                ? palette.healthyEdge
+                : palette.selectedEdge;
+
+          const durSec = blocked ? "1.9s" : breached || affected ? "2.1s" : "2.8s";
+          // Negative offset starts every particle smoothly along its curve on mount (never stationary at 0,0)
+          const beginOffset = `-${((idx % 5) * 0.42).toFixed(2)}s`;
+          const peakOpacity = blocked || breached || affected || healthy ? 0.95 : 0.72;
+
+          const particle = particleLayer
+            .append("circle")
+            .attr("r", blocked || breached ? 3.2 : 2.5)
+            .attr("fill", dotColor)
+            .attr("opacity", 0);
+
+          const anim = particle
+            .append("animateMotion")
+            .attr("path", dStr)
+            .attr("dur", durSec)
+            .attr("begin", beginOffset)
+            .attr("repeatCount", "indefinite")
+            .attr("calcMode", "linear");
+
+          if (blocked) {
+            // Packet travels cleanly from disrupted supplier and stalls at the midpoint blockade
+            anim.attr("keyPoints", "0;0.45;0.45").attr("keyTimes", "0;0.65;1");
+          }
+
+          particle
+            .append("animate")
+            .attr("attributeName", "opacity")
+            .attr("values", `0;${peakOpacity};${peakOpacity};0`)
+            .attr("keyTimes", blocked ? "0;0.1;0.68;1" : "0;0.08;0.92;1")
+            .attr("dur", durSec)
+            .attr("begin", beginOffset)
+            .attr("repeatCount", "indefinite");
+        });
+      }
+    } else {
+      baseEdges.attr("stroke-dasharray", (e) => (isDirectBlockedEdge(e) ? "7 5" : null));
+    }
+
+    // Realistic supply blockade markers (red × cut badges) on disrupted supplier outbound paths
+    if (simulationOverlay.active && !selectedNode) {
+      const blockLayer = edgeLayer.append("g").attr("class", "block-markers").attr("pointer-events", "none");
+      baseEdges.each(function (e) {
+        if (!isDirectBlockedEdge(e)) return;
+        const pathEl = this as SVGPathElement;
+        const totalLength = pathEl.getTotalLength?.() ?? 0;
+        if (totalLength <= 0 || typeof pathEl.getPointAtLength !== "function") return;
+        const midPt = pathEl.getPointAtLength(totalLength * 0.5);
+        const markerG = blockLayer
+          .append("g")
+          .attr("transform", `translate(${midPt.x},${midPt.y})`);
+
+        if (!prefersReducedMotion) {
+          markerG
+            .append("circle")
+            .attr("r", 10)
+            .attr("fill", "none")
+            .attr("stroke", palette.breachedEdge)
+            .attr("stroke-width", 1.5)
+            .attr("class", "reflow-node-pulse");
+        }
+
+        markerG
+          .append("circle")
+          .attr("r", 7.5)
+          .attr("fill", isDark ? "#191815" : "#FFFFFF")
+          .attr("stroke", palette.breachedEdge)
+          .attr("stroke-width", 2);
+
+        markerG
+          .append("path")
+          .attr("d", "M-2.8,-2.8 L2.8,2.8 M2.8,-2.8 L-2.8,2.8")
+          .attr("stroke", palette.breachedEdge)
+          .attr("stroke-width", 1.8)
+          .attr("stroke-linecap", "round");
+      });
+    }
+
+    // Recovery Emerald (#5BC489 / #22C55E) animated alternate route overlay when optimization plan exists
+    const recommendedOpt = recoveryResult?.options?.[0];
+    if (
+      showRecoveryOverlay &&
+      recommendedOpt &&
+      recoveryResult?.part_id &&
+      !selectedNode
+    ) {
+      const altPos = positions.get(recommendedOpt.supplier_id);
+      const partPos = positions.get(recoveryResult.part_id);
+      if (altPos && partPos) {
+        const sx = altPos.x + getNodeHalfWidth(altPos.tier, compactNodes);
+        const tx = partPos.x - getNodeHalfWidth(partPos.tier, compactNodes);
+        const ctrl = Math.min(Math.max(40, tx - sx) * 0.5, 132);
+        const recoveryPathD = `M${sx},${altPos.y} C${sx + ctrl},${altPos.y} ${tx - ctrl},${partPos.y} ${tx},${partPos.y}`;
+        const recGroup = edgeLayer.append("g").attr("class", "recovery-overlay").attr("pointer-events", "none");
+        recGroup
+          .append("path")
+          .attr("d", recoveryPathD)
+          .attr("fill", "none")
+          .attr("stroke", palette.recoveryEdge)
+          .attr("stroke-width", 6.5)
+          .attr("opacity", 0.22);
+        recGroup
+          .append("path")
+          .attr("d", recoveryPathD)
+          .attr("fill", "none")
+          .attr("stroke", palette.recoveryEdge)
+          .attr("stroke-width", 2.4)
+          .attr("stroke-dasharray", "6 4")
+          .attr("marker-end", "url(#arrow-recovery)")
+          .attr("class", "reflow-edge-flow");
+
+        if (!prefersReducedMotion) {
+          const recParticle = recGroup
+            .append("circle")
+            .attr("r", 3.4)
+            .attr("fill", palette.recoveryEdge)
+            .attr("opacity", 0);
+          recParticle
+            .append("animateMotion")
+            .attr("path", recoveryPathD)
+            .attr("dur", "1.6s")
+            .attr("begin", "0s")
+            .attr("repeatCount", "indefinite")
+            .attr("calcMode", "linear");
+          recParticle
+            .append("animate")
+            .attr("attributeName", "opacity")
+            .attr("values", "0;1;1;0")
+            .attr("keyTimes", "0;0.1;0.9;1")
+            .attr("dur", "1.6s")
+            .attr("begin", "0s")
+            .attr("repeatCount", "indefinite");
+        }
+      }
+    }
 
     const nodeLayer = viewport.append("g").attr("class", "nodes");
     const nodeGroups = nodeLayer
@@ -644,33 +923,55 @@ export function SupplyChainGraph({
         (d) => `${d.node.id} ${d.node.name ?? d.node.label ?? ""}, ${d.tier}`
       )
       .style("cursor", "pointer")
-      .style("outline", "none")
-      .attr("opacity", (d) => {
-        if (!activeHighlightSet) return 1;
-        return activeHighlightSet.has(d.node.id) ? 1 : 0.24;
-      });
+      .style("outline", "none");
+
+    nodeGroups.each(function (d) {
+      const targetOpacity = !activeHighlightSet || activeHighlightSet.has(d.node.id) ? 1 : 0.24;
+      if (prefersReducedMotion) {
+        d3.select(this).attr("opacity", targetOpacity);
+      } else {
+        const tierDelay =
+          d.tier === "supplier" ? 0 : d.tier === "part" ? 65 : d.tier === "product" ? 130 : 195;
+        d3.select(this)
+          .attr("opacity", 0)
+          .transition()
+          .delay(tierDelay)
+          .duration(220)
+          .ease(d3.easeCubicOut)
+          .attr("opacity", targetOpacity);
+      }
+    });
 
     const getNodeFill = (d: PositionedNode): string => {
-      if (selectedNode?.id === d.node.id) return "#0447FF";
+      if (selectedNode?.id === d.node.id) return palette.selectedEdge;
       if (
         simulationOverlay.active &&
         d.node.id === simulationOverlay.disruptedSupplier
       ) {
-        return "#B91C1C";
+        return palette.affectedEdge;
       }
       if (
         simulationOverlay.active &&
         (simulationOverlay.breachedOrders.has(d.node.id) ||
           d.node.id === simulationOverlay.criticalPart)
       ) {
-        return "#FEF2F2";
+        return isDark ? "rgba(248, 113, 113, 0.20)" : "#FEF2F2";
       }
       if (
         simulationOverlay.active &&
         d.node.id !== simulationOverlay.disruptedSupplier &&
         simulationOverlay.impactedNodes.has(d.node.id)
       ) {
-        return d.tier === "product" ? "#C93600" : "#FFF5F0";
+        if (d.tier === "product") {
+          return isDark ? "rgba(255, 107, 53, 0.28)" : "#FF4704";
+        }
+        return isDark ? "rgba(255, 107, 53, 0.16)" : "#FFF5F0";
+      }
+      if (isDark) {
+        if (d.tier === "supplier") return "#F5F3F1";
+        if (d.tier === "part") return "#252320";
+        if (d.tier === "product") return "#44403B";
+        return "#161513";
       }
       if (d.tier === "supplier") return "#000000";
       if (d.tier === "part") return "#F5F3F1";
@@ -679,23 +980,35 @@ export function SupplyChainGraph({
     };
 
     const getNodeStroke = (d: PositionedNode): string => {
-      if (selectedNode?.id === d.node.id) return "#052F70";
+      if (selectedNode?.id === d.node.id) return isDark ? "#93B4FF" : "#052F70";
+      if (
+        simulationOverlay.active &&
+        d.node.id === simulationOverlay.disruptedSupplier
+      ) {
+        return palette.affectedEdge;
+      }
       if (
         simulationOverlay.active &&
         (simulationOverlay.breachedOrders.has(d.node.id) ||
-          d.node.id === simulationOverlay.criticalPart ||
-          d.node.id === simulationOverlay.disruptedSupplier)
+          d.node.id === simulationOverlay.criticalPart)
       ) {
-        return "#B91C1C";
+        return palette.breachedEdge;
       }
       if (
         simulationOverlay.active &&
         simulationOverlay.impactedNodes.has(d.node.id)
       ) {
-        return "#FF4704";
+        return palette.affectedEdge;
       }
-      if (selectionSet && selectionSet.has(d.node.id)) return "#0447FF";
-      return "rgba(0, 0, 0, 0.25)";
+      if (selectionSet && selectionSet.has(d.node.id)) return palette.selectedEdge;
+      if (isDark) {
+        if (d.tier === "supplier") return "#F5F3F1";
+        if (d.tier === "order") return "#4ADE80";
+        return "rgba(255, 252, 247, 0.24)";
+      }
+      if (d.tier === "supplier") return "#000000";
+      if (d.tier === "order") return "#15803D";
+      return "rgba(0, 0, 0, 0.22)";
     };
 
     const getNodeStrokeWidth = (d: PositionedNode): number => {
@@ -706,19 +1019,34 @@ export function SupplyChainGraph({
           d.node.id === simulationOverlay.criticalPart ||
           simulationOverlay.breachedOrders.has(d.node.id))
       ) {
-        return 2.2;
+        return 2.3;
       }
       if (selectionSet && selectionSet.has(d.node.id)) return 2;
-      return 1.4;
+      return 1.5;
     };
 
-    // Distinct shape encoding by tier for clarity:
-    // Suppliers: rounded rect; Products: capsule/pill; Parts & Orders: circles
+    // Distinct shape encoding + critical/selected pulse halos
     nodeGroups.each(function (d) {
       const g = d3.select(this);
       const fill = getNodeFill(d);
       const stroke = getNodeStroke(d);
       const strokeWidth = getNodeStrokeWidth(d);
+
+      const isCriticalPulse =
+        simulationOverlay.active &&
+        (d.node.id === simulationOverlay.disruptedSupplier ||
+          d.node.id === simulationOverlay.criticalPart ||
+          simulationOverlay.breachedOrders.has(d.node.id));
+      const isSelected = selectedNode?.id === d.node.id;
+
+      if ((isCriticalPulse || isSelected) && !prefersReducedMotion) {
+        g.append("circle")
+          .attr("r", compactNodes ? 20 : 24)
+          .attr("fill", "none")
+          .attr("stroke", isSelected ? palette.selectedEdge : palette.breachedEdge)
+          .attr("stroke-width", 1.8)
+          .attr("class", "reflow-node-pulse");
+      }
 
       if (d.tier === "supplier") {
         const w = compactNodes ? 38 : 42;
@@ -728,7 +1056,7 @@ export function SupplyChainGraph({
           .attr("y", -h / 2)
           .attr("width", w)
           .attr("height", h)
-          .attr("rx", 6)
+          .attr("rx", 7)
           .attr("fill", fill)
           .attr("stroke", stroke)
           .attr("stroke-width", strokeWidth);
@@ -750,6 +1078,58 @@ export function SupplyChainGraph({
           .attr("fill", fill)
           .attr("stroke", stroke)
           .attr("stroke-width", strokeWidth);
+      }
+
+      // Meaningful operational corner symbol badge when simulation or recovery active:
+      // × failed origin, ! critical/breached, ✓ healthy/recovered
+      if (simulationOverlay.active) {
+        const isOriginFail = d.node.id === simulationOverlay.disruptedSupplier;
+        const isRecoveredNode =
+          showRecoveryOverlay &&
+          recommendedOpt &&
+          (d.node.id === recommendedOpt.supplier_id || d.node.id === recoveryResult?.part_id);
+        const isBreachedOrCrit =
+          d.node.id === simulationOverlay.criticalPart ||
+          simulationOverlay.breachedOrders.has(d.node.id);
+        const isImpacted = simulationOverlay.impactedNodes.has(d.node.id);
+
+        const badgeColor = isRecoveredNode
+          ? palette.recoveryEdge
+          : isOriginFail || isBreachedOrCrit
+            ? palette.breachedEdge
+            : isImpacted
+              ? palette.affectedEdge
+              : palette.healthyEdge;
+
+        const symbol = isRecoveredNode
+          ? "✓"
+          : isOriginFail
+            ? "×"
+            : isBreachedOrCrit || isImpacted
+              ? "!"
+              : "✓";
+
+        const bx = d.tier === "order" ? (compactNodes ? 11 : 13) : (compactNodes ? 15 : 18);
+        const by = compactNodes ? -12 : -14;
+        const bg = g
+          .append("g")
+          .attr("transform", `translate(${bx},${by})`)
+          .attr("pointer-events", "none");
+
+        bg.append("circle")
+          .attr("r", compactNodes ? 5.8 : 6.8)
+          .attr("fill", badgeColor)
+          .attr("stroke", isDark ? "#0E0D0C" : "#FFFFFF")
+          .attr("stroke-width", 1.3);
+
+        bg.append("text")
+          .attr("dy", "0.34em")
+          .attr("text-anchor", "middle")
+          .attr("font-family", "var(--font-sans)")
+          .attr("font-size", compactNodes ? "7.5px" : "8.5px")
+          .attr("font-weight", "700")
+          .attr("fill", "#FFFFFF")
+          .text(symbol);
       }
     });
 
@@ -773,14 +1153,18 @@ export function SupplyChainGraph({
           (simulationOverlay.breachedOrders.has(d.node.id) ||
             d.node.id === simulationOverlay.criticalPart)
         ) {
-          return "#B91C1C";
+          return isDark ? "#F5F3F1" : "#B91C1C";
         }
         if (
           simulationOverlay.active &&
           d.node.id !== simulationOverlay.disruptedSupplier &&
           simulationOverlay.impactedNodes.has(d.node.id)
         ) {
+          if (isDark) return "#F5F3F1";
           return d.tier === "product" ? "#FFFFFF" : "#C93600";
+        }
+        if (isDark) {
+          return d.tier === "supplier" ? "#0E0D0C" : "#F5F3F1";
         }
         return d.tier === "supplier" || d.tier === "product" ? "#FFFFFF" : "#000000";
       })
@@ -793,7 +1177,8 @@ export function SupplyChainGraph({
       .attr("text-anchor", (d) => (d.tier === "order" ? "start" : "middle"))
       .attr("font-family", "var(--font-sans)")
       .attr("font-size", compactNodes ? "8px" : "9px")
-      .attr("fill", "#44403B")
+      .attr("font-weight", "500")
+      .attr("fill", palette.outerLabel)
       .text((d) => d.node.id);
 
     nodeGroups
@@ -852,8 +1237,8 @@ export function SupplyChainGraph({
       const coords = Array.from(positions.values());
       const minX = Math.min(...coords.map((c) => c.x)) - 44;
       const maxX = Math.max(...coords.map((c) => c.x)) + 78;
-      const minY = Math.min(...coords.map((c) => c.y)) - 42;
-      const maxY = Math.max(...coords.map((c) => c.y)) + 34;
+      const minY = Math.min(8, Math.min(...coords.map((c) => c.y)) - 44);
+      const maxY = Math.max(...coords.map((c) => c.y)) + 44;
       const boundsW = Math.max(1, maxX - minX);
       const boundsH = Math.max(1, maxY - minY);
       const scale = Math.min(
@@ -878,14 +1263,31 @@ export function SupplyChainGraph({
     filterActive,
     handleSelectNodeById,
     highlightedNodeIds,
+    isDark,
     layout.tierHeaders,
     layout.virtualWidth,
     nodes.length,
     positions,
+    recoveryResult,
+    replayCounter,
     selectedNode,
+    showRecoveryOverlay,
     simulationOverlay,
     upstreamIds,
   ]);
+
+  useEffect(() => {
+    const svgEl = svgRef.current as (SVGSVGElement & {
+      pauseAnimations?: () => void;
+      unpauseAnimations?: () => void;
+    }) | null;
+    if (!svgEl) return;
+    if (ripplePaused) {
+      svgEl.pauseAnimations?.();
+    } else {
+      svgEl.unpauseAnimations?.();
+    }
+  }, [ripplePaused, replayCounter]);
 
   const handleZoomIn = () => {
     const svgEl = svgRef.current;
@@ -917,8 +1319,8 @@ export function SupplyChainGraph({
     const coords = Array.from(positions.values());
     const minX = Math.min(...coords.map((c) => c.x)) - 44;
     const maxX = Math.max(...coords.map((c) => c.x)) + 74;
-    const minY = Math.min(...coords.map((c) => c.y)) - 36;
-    const maxY = Math.max(...coords.map((c) => c.y)) + 36;
+    const minY = Math.min(8, Math.min(...coords.map((c) => c.y)) - 44);
+    const maxY = Math.max(...coords.map((c) => c.y)) + 44;
 
     const boundsW = Math.max(1, maxX - minX);
     const boundsH = Math.max(1, maxY - minY);
@@ -999,14 +1401,29 @@ export function SupplyChainGraph({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge tone="dark">{tier}</Badge>
-                {isDisrupted ? <Badge tone="breached">Disrupted</Badge> : null}
-                {isCritical ? <Badge tone="breached">Stockout / Breached</Badge> : null}
-                {isDownstreamAffected ? <Badge tone="critical">Affected</Badge> : null}
+                {isDisrupted ? <Badge tone="breached">× Origin Disrupted</Badge> : null}
+                {isCritical ? <Badge tone="breached">! Critical / Breached</Badge> : null}
+                {isDownstreamAffected ? <Badge tone="critical">! Impacted</Badge> : null}
+                {simulationOverlay.active && !isDisrupted && !isCritical && !isDownstreamAffected ? (
+                  <Badge tone="feasible">✓ Nominal</Badge>
+                ) : null}
               </div>
               <h3 className="mt-2 font-mono text-sm font-semibold text-ink">
                 {node.id}
               </h3>
               <p className="text-xs text-ink-muted">{node.name ?? node.label}</p>
+              {simulationOverlay.active && (isDisrupted || isCritical || isDownstreamAffected) ? (
+                <p className="mt-1 font-mono text-[11px] text-status-warning">
+                  Source: {simulationOverlay.disruptedSupplier} ({simulation?.event.delay_duration_hours}h)
+                </p>
+              ) : null}
+              {recoveryResult?.options?.[0] &&
+              (recoveryResult.part_id === node.id ||
+                recoveryResult.options[0].supplier_id === node.id) ? (
+                <p className="mt-1 font-mono text-[11px] text-status-feasible">
+                  Recovery: {recoveryResult.options[0].supplier_id} ({recoveryResult.options[0].transport_mode})
+                </p>
+              ) : null}
             </div>
             {isXlDesktop ? (
               <button
@@ -1246,13 +1663,53 @@ export function SupplyChainGraph({
                   selectedNode && isXlDesktop ? "xl:col-span-8" : "xl:col-span-12"
                 }`}
               >
-                {/* Floating Left Status Badge */}
+                {/* Floating Bottom-Left Status HUD with Pause, Replay & Recovery Route Controls */}
                 {simulationOverlay.active ? (
-                  <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5">
+                  <div className="glass-surface absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-hairline-strong px-2.5 py-1.5 shadow-card">
                     <Badge tone="breached">
+                      Blocked Origin: {simulationOverlay.disruptedSupplier}
+                    </Badge>
+                    <Badge tone="critical">
                       {simulationOverlay.affectedParts.size} Parts ·{" "}
                       {simulationOverlay.breachedOrders.size} Breached
                     </Badge>
+                    <button
+                      type="button"
+                      onClick={() => setRipplePaused((p) => !p)}
+                      className="inline-flex items-center gap-1 rounded-md border border-hairline bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:text-accent-label focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      {ripplePaused ? (
+                        <Play className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Pause className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      {ripplePaused ? "Resume" : "Pause"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRipplePaused(false);
+                        setReplayCounter((c) => c + 1);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-hairline bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:text-accent-label focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      Replay Ripple
+                    </button>
+                    {recoveryResult?.options?.[0] ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowRecoveryOverlay((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          showRecoveryOverlay
+                            ? "border-status-feasible-border bg-status-feasible-bg text-status-feasible"
+                            : "border-hairline bg-elevated text-ink-secondary hover:text-ink"
+                        }`}
+                      >
+                        <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                        Alt: {recoveryResult.options[0].supplier_id}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -1260,7 +1717,7 @@ export function SupplyChainGraph({
                 <div
                   role="toolbar"
                   aria-label="Graph controls"
-                  className="absolute bottom-3 right-3 z-10 flex flex-wrap items-center gap-1 rounded-md border border-hairline bg-surface/95 p-1"
+                  className="glass-surface absolute bottom-3 right-3 z-10 flex flex-wrap items-center gap-1 rounded-xl border border-hairline-strong p-1 shadow-card"
                 >
                   <Tooltip content="Zoom in">
                     <Button
@@ -1342,19 +1799,42 @@ export function SupplyChainGraph({
 
                 {tooltip.visible && tooltip.node ? (
                   <div
-                    className="pointer-events-none absolute z-20 max-w-[230px] rounded border border-carbon-800 bg-carbon-950 px-3 py-2 text-[11px] text-white shadow-md"
+                    className="glass-surface pointer-events-none absolute z-20 max-w-[250px] rounded-xl border border-hairline-strong px-3 py-2 text-[11px] text-ink shadow-card-hover"
                     style={{
-                      left: Math.min(dimensions.width - 240, Math.max(8, tooltip.x + 14)),
+                      left: Math.min(dimensions.width - 256, Math.max(8, tooltip.x + 14)),
                       top: Math.max(8, tooltip.y - 12),
                     }}
                   >
-                    <p className="font-semibold">{tooltip.node.id}</p>
-                    <p className="mt-0.5 text-[#F5F3F1]">
+                    <p className="font-semibold text-ink">{tooltip.node.id}</p>
+                    <p className="mt-0.5 text-ink-secondary">
                       {tooltip.node.name ?? tooltip.node.label}
                     </p>
-                    <p className="mt-0.5 text-[10px] uppercase text-[#A59F97]">
+                    <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent-label">
                       {getNodeTier(tooltip.node)}
                     </p>
+                    {simulationOverlay.active ? (
+                      <p
+                        className={`mt-1.5 border-t border-hairline pt-1 text-[10px] font-semibold ${
+                          tooltip.node.id === simulationOverlay.disruptedSupplier ||
+                          tooltip.node.id === simulationOverlay.criticalPart ||
+                          simulationOverlay.breachedOrders.has(tooltip.node.id)
+                            ? "text-status-danger"
+                            : simulationOverlay.impactedNodes.has(tooltip.node.id)
+                              ? "text-status-warning"
+                              : "text-status-feasible"
+                        }`}
+                      >
+                        {tooltip.node.id === simulationOverlay.disruptedSupplier
+                          ? "BLOCKED ORIGIN · Outbound supply halted"
+                          : tooltip.node.id === simulationOverlay.criticalPart
+                            ? "CRITICAL STOCKOUT · Buffer depleted"
+                            : simulationOverlay.breachedOrders.has(tooltip.node.id)
+                              ? "ORDER BREACHED · Delivery deadline missed"
+                              : simulationOverlay.impactedNodes.has(tooltip.node.id)
+                                ? "DOWNSTREAM IMPACT · Flow disrupted"
+                                : "OPERATIONAL · Healthy uninterrupted flow"}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -1372,32 +1852,42 @@ export function SupplyChainGraph({
 
           <div className="flex flex-wrap items-center gap-4 border-t border-hairline pt-2.5 text-[11px] text-ink-muted">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-3 rounded-sm bg-ink" />
+              <span className="h-2.5 w-3 rounded-sm border border-hairline-strong bg-accent" />
               Supplier
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-hairline-strong bg-rail" />
+              <span className="h-2.5 w-2.5 rounded-full border border-hairline-strong bg-subtle" />
               Part
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-3.5 rounded-full bg-ink-deep" />
+              <span className="h-2.5 w-3.5 rounded-full bg-carbon-800" />
               Product
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-hairline-strong bg-surface" />
+              <span className="h-2.5 w-2.5 rounded-full border border-status-feasible bg-surface" />
               Order
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-signal-blue" />
-              Selected
+              Selected Trace
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-signal-orange bg-status-warning-bg" />
-              Affected
+              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-signal-orange text-[9px] font-bold text-white">
+                !
+              </span>
+              Disruption / Ripple
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-status-danger bg-status-danger-bg" />
-              Breached
+              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-status-danger text-[9px] font-bold text-status-danger">
+                ×
+              </span>
+              Blocked / Breached
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full bg-status-feasible text-[9px] font-bold text-white">
+                ✓
+              </span>
+              Healthy / Recovered
             </span>
           </div>
         </CardBody>

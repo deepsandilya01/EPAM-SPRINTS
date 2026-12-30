@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 import { cn } from "@/shared/utils/format";
 
@@ -11,7 +11,7 @@ export type BadgeTone =
   | "info"
   | "accent";
 
-interface BadgeProps {
+interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   children: ReactNode;
   tone?: BadgeTone;
   className?: string;
@@ -23,13 +23,14 @@ const TONE_CLASSES: Record<BadgeTone, string> = {
   breached: "border-status-breached-border bg-status-breached-bg text-status-danger",
   critical: "border-status-critical-border bg-status-critical-bg text-status-warning",
   info: "border-status-info-border bg-status-info-bg text-status-info",
-  accent: "border-accent-border bg-accent-soft text-accent",
-  dark: "border-carbon-950 bg-carbon-950 text-white",
+  accent: "border-accent-border bg-accent-soft text-accent-label",
+  dark: "border-carbon-950 bg-carbon-950 text-carbon-ink",
 };
 
-export function Badge({ children, tone = "neutral", className }: BadgeProps) {
+export function Badge({ children, tone = "neutral", className, ...rest }: BadgeProps) {
   return (
     <span
+      {...rest}
       className={cn(
         "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium tracking-tight tabular-nums",
         TONE_CLASSES[tone],

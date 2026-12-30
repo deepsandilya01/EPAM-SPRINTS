@@ -31,8 +31,9 @@ import {
   TableRow,
 } from "@/shared/components/DataTable";
 import { EmptyState } from "@/shared/components/EmptyState";
-import { LoadingState } from "@/shared/components/LoadingState";
+import { TableSkeleton } from "@/shared/components/LoadingState";
 import { MetricStrip } from "@/shared/components/MetricStrip";
+import { PageTransition } from "@/shared/components/Motion";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { formatDeltaT, formatNumber } from "@/shared/utils/format";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -75,7 +76,7 @@ export function SimulationPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <PageTransition className="space-y-5">
       <PageHeader
         title="Simulation"
         meta={
@@ -91,7 +92,7 @@ export function SimulationPage() {
       <DisruptionForm />
 
       {isRunning ? (
-        <LoadingState label="Running simulation…" />
+        <TableSkeleton rows={5} label="Running disruption propagation and inventory simulation…" />
       ) : !latestResponse ? (
         <EmptyState
           icon={<GitBranch className="h-6 w-6" aria-hidden="true" />}
@@ -314,7 +315,7 @@ export function SimulationPage() {
                       <TableHeaderCell>Type</TableHeaderCell>
                       <TableHeaderCell align="right">Delay</TableHeaderCell>
                       <TableHeaderCell align="right">Stockout</TableHeaderCell>
-                      <TableHeaderCell align="right">ΔT</TableHeaderCell>
+                      <TableHeaderCell align="right">Additional Margin</TableHeaderCell>
                       <TableHeaderCell>Status</TableHeaderCell>
                       <TableHeaderCell align="right">Breached</TableHeaderCell>
                     </tr>
@@ -362,6 +363,6 @@ export function SimulationPage() {
           ) : null}
         </Card>
       ) : null}
-    </div>
+    </PageTransition>
   );
 }

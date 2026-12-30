@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosInstance } from "axios";
 
+import { isSupabaseConfigured, supabase } from "@/shared/lib/supabaseClient";
 import { resolveApiBaseUrl } from "@/shared/utils/constants";
 
 export type ApiErrorCode =
@@ -11,6 +12,8 @@ export type ApiErrorCode =
   | "DATABASE_EMPTY"
   | "DATABASE_ERROR"
   | "GRAPH_REFRESH_FAILED"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "VALIDATION_ERROR"
   | "NOT_FOUND"
   | "CONFLICT"
@@ -189,6 +192,26 @@ export function extractErrorMessage(error: unknown): ApiClientError {
       );
     }
 
+    if (status === 401) {
+      return new ApiClientError(
+        detailMessage || "Authentication required. Please sign in again.",
+        "UNAUTHORIZED",
+        status,
+        detailMessage,
+        meta
+      );
+    }
+
+    if (status === 403) {
+      return new ApiClientError(
+        detailMessage || "You do not have permission to perform this action.",
+        "FORBIDDEN",
+        status,
+        detailMessage,
+        meta
+      );
+    }
+
     if (status === 404) {
       return new ApiClientError(
         detailMessage || "Requested resource was not found.",
@@ -275,13 +298,38 @@ export const axiosInstance: AxiosInstance = axios.create({
   },
 });
 
-axiosInstance.interceptors.request.use((config) => {
+axiosInstance.interceptors.request.use(async (config) => {
   config.baseURL = customBaseUrl ?? resolveApiBaseUrl();
   if (typeof FormData !== "undefined" && config.data instanceof FormData && config.headers) {
     delete config.headers["Content-Type"];
   }
+  if (supabase && config.headers) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (accessToken) {
+        config.headers.Authorization = `Bearer ${accessToken}`;
+      }
+    } catch {
+      // Do not block public requests if session lookup fails.
+    }
+  }
   return config;
 });
+
+axiosInstance.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    const status = error.response?.status;
+    if (status === 401 && isSupabaseConfigured && typeof window !== "undefined") {
+      const path = window.location.pathname.replace(/\/+$/, "") || "/";
+      if (path !== "/login" && path !== "/signup" && path !== "/" && path !== "/privacy") {
+        window.location.replace("/login");
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export function setApiBaseUrl(url: string): void {
   const sanitized = url.trim().replace(/\/+$/, "");

@@ -1,6 +1,5 @@
-import { AppRoutes } from "@/AppRoutes";
+import { LandingPage } from "@/features/landing/pages/LandingPage";
 
 export default function HomePage() {
-  return <AppRoutes />;
+  return <LandingPage />;
 }
-

@@ -51,6 +51,9 @@ class Settings:
     db_pool_recycle: int = field(default_factory=lambda: int(os.getenv("DB_POOL_RECYCLE", "1800")))
     db_echo: bool = field(default_factory=lambda: _env_bool("DB_ECHO", False))
 
+    supabase_url: str = field(default_factory=lambda: os.getenv("SUPABASE_URL", "").strip())
+    auth_enabled: bool = field(default_factory=lambda: _env_bool("AUTH_ENABLED", False))
+
 
 settings = Settings()
 
@@ -79,3 +82,17 @@ def get_supabase_database_url() -> str:
     if load_dotenv is not None and "SUPABASE_DATABASE_URL" not in os.environ:
         load_dotenv(REPO_ROOT / ".env", override=False)
     return os.getenv("SUPABASE_DATABASE_URL", "").strip()
+
+
+def get_supabase_url() -> str:
+    """Read SUPABASE_URL from the active environment (supports .env and runtime overrides)."""
+    if load_dotenv is not None and "SUPABASE_URL" not in os.environ:
+        load_dotenv(REPO_ROOT / ".env", override=False)
+    return os.getenv("SUPABASE_URL", "").strip()
+
+
+def is_auth_enabled() -> bool:
+    """Read AUTH_ENABLED from the active environment (defaults to False)."""
+    if load_dotenv is not None and "AUTH_ENABLED" not in os.environ:
+        load_dotenv(REPO_ROOT / ".env", override=False)
+    return _env_bool("AUTH_ENABLED", False)

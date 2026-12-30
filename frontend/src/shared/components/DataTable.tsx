@@ -15,7 +15,7 @@ export function TableContainer({ children, label, className }: TableContainerPro
       role="region"
       aria-label={label}
       className={cn(
-        "overflow-x-auto rounded border border-hairline bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+        "glass-surface overflow-x-auto rounded-xl border border-hairline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         className
       )}
     >
@@ -56,7 +56,7 @@ export function TableHead({ children, className }: { children: ReactNode; classN
 
 export function TableBody({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <tbody className={cn("divide-y divide-hairline bg-surface", className)}>
+    <tbody className={cn("divide-y divide-hairline bg-surface/60", className)}>
       {children}
     </tbody>
   );

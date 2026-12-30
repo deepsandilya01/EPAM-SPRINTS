@@ -26,3 +26,13 @@ export function formatDeltaT(value: number | null | undefined): string {
   return `${sign}${value.toFixed(1)}h`;
 }
 
+export function formatCurrency(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value) || !Number.isFinite(value)) {
+    return "—";
+  }
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(value);
+}

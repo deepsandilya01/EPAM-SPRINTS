@@ -1,15 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
   Network,
   RefreshCw,
+  XCircle,
 } from "lucide-react";
+
+import {
+  fetchBackendHealthThunk,
+  fetchSupplyChainGraphThunk,
+} from "@/features/dashboard/slices/dashboardSlice";
 
 import { FileUploadDropzone } from "@/features/importing/components/FileUploadDropzone";
 import { ImportHistoryTable } from "@/features/importing/components/ImportHistoryTable";
@@ -35,6 +42,7 @@ import { Badge } from "@/shared/components/Badge";
 import { Button } from "@/shared/components/Button";
 import { Card, CardBody, CardHeader } from "@/shared/components/Card";
 import { MetricStrip } from "@/shared/components/MetricStrip";
+import { PageTransition } from "@/shared/components/Motion";
 import { PageHeader } from "@/shared/components/PageHeader";
 import { cn } from "@/shared/utils/format";
 
@@ -94,7 +102,7 @@ function ImportStepper({
   ];
 
   return (
-    <nav aria-label="Import workflow progress" className="rounded border border-hairline bg-surface px-4 py-3">
+    <nav aria-label="Import workflow progress" className="glass-surface rounded-xl border border-hairline px-4 py-3">
       <ol className="flex flex-wrap items-center gap-3 sm:gap-6">
         {steps.map((step, index) => (
           <li key={step.num} className="flex items-center gap-2.5">
@@ -104,7 +112,7 @@ function ImportStepper({
                 step.state === "completed" &&
                   "bg-status-feasible text-white",
                 step.state === "current" &&
-                  "bg-accent text-white",
+                  "bg-accent text-accent-ink",
                 step.state === "failed" &&
                   "bg-status-critical text-white",
                 step.state === "upcoming" &&
@@ -139,23 +147,19 @@ function ImportStepper({
 
 export function ImportPage() {
   const dispatch = useAppDispatch();
+  const { refreshBackendData } = useBackendSync();
+  const importing = useAppSelector((state) => state.importing);
   const {
     phase,
-    stagedImportId,
     pendingRefreshImportId,
     refreshingGraph,
-    preview,
     executeResult,
-    selectedMode,
-    replaceScope,
-    strictWarnings,
-    history,
-    historyLoading,
-    inspectedErrors,
-    errorsLoading,
     error,
     errorDetails,
-  } = useAppSelector((state) => state.importing);
+  } = importing;
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [entityType, setEntityType] = useState("");
 
   useEffect(() => {
     void dispatch(fetchImportHistoryThunk());
@@ -168,8 +172,6 @@ export function ImportPage() {
     refreshingGraph;
   const isRefreshPending =
     phase === "committed_refresh_pending" && Boolean(pendingRefreshImportId);
-  const isCommitted =
-    (phase === "committed" && Boolean(executeResult?.committed)) || isRefreshPending;
 
   const handleRetryGraphRefresh = () => {
     if (!pendingRefreshImportId || refreshingGraph) return;
@@ -231,7 +233,7 @@ export function ImportPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageTransition className="space-y-6">
       <PageHeader
         title="Data Import"
         helpText="Stage a CSV or XLSX dataset, inspect row-level validation issues, and commit updates atomically to the supply network."
@@ -278,7 +280,7 @@ export function ImportPage() {
             onClick={() => dispatch(clearImportError())}
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -303,7 +305,7 @@ export function ImportPage() {
             type="button"
             disabled={refreshingGraph}
             onClick={handleRetryGraphRefresh}
-            className="inline-flex items-center gap-1.5 rounded-sm border border-carbon-950 bg-carbon-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-carbon-950 bg-carbon-950 px-3 py-1.5 text-xs font-semibold text-carbon-ink hover:bg-carbon-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${refreshingGraph ? "animate-spin" : ""}`}
@@ -338,7 +340,7 @@ export function ImportPage() {
 
           <Link
             href="/overview"
-            className="inline-flex items-center gap-1 rounded-sm border border-status-feasible-border bg-white px-3 py-1.5 font-medium text-status-feasible hover:bg-canvas"
+            className="inline-flex items-center gap-1 rounded-lg border border-status-feasible-border bg-surface px-3 py-1.5 font-medium text-status-feasible hover:bg-subtle"
           >
             Inspect Updated Graph
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -417,6 +419,6 @@ export function ImportPage() {
         errorsLoading={importing.errorsLoading}
         onCloseErrors={() => dispatch(clearInspectedErrors())}
       />
-    </div>
+    </PageTransition>
   );
 }
