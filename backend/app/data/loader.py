@@ -112,18 +112,36 @@ def get_recovery_orders(
     part_id: str,
     affected_order_ids: list[str] | None = None,
     dataset: dict[str, Any] | None = None,
+    *,
+    deduct_available_stock: bool = True,
 ) -> list[RecoveryOrder]:
-    """Build RecoveryOrder objects for affected orders using BOM part multipliers and safe defaults."""
+    """Legacy dataset helper delegating BOM scaling & stock netting to domain shortage rules.
+
+    Deprecated for production recovery workflows; runtime paths use ``RecoveryService``.
+    """
+    from backend.app.domain.recovery.shortage import (
+        allocate_stock_to_recovery_orders,
+        calculate_bom_scaled_demand,
+        resolve_material_inventory_availability,
+    )
+
     data = dataset if dataset is not None else load_scenario_dataset()
     nodes = data.get("nodes", {})
     edges = data.get("edges", {})
 
-    # Map product_id -> required part quantity from USED_IN edges
-    part_per_product: dict[str, int] = {
-        edge["target"]: int(edge.get("quantity_per_unit", 1))
-        for edge in edges.get("used_in", [])
-        if edge.get("source") == part_id
-    }
+    bom_by_product: dict[str, list[dict[str, Any]]] = {}
+    for edge in edges.get("used_in", []):
+        src = str(edge.get("from_part") or edge.get("source") or "").strip()
+        tgt = str(edge.get("to_product") or edge.get("target") or "").strip()
+        if not src or not tgt:
+            continue
+        qpu = edge.get("quantity_per_unit")
+        if qpu is None:
+            qpu = edge.get("quantity_per_product", 1)
+        bom_by_product.setdefault(tgt, []).append(
+            {"material_id": src, "quantity_per_unit": qpu}
+        )
+
     product_by_order: dict[str, str] = {
         str(edge.get("to_order") or edge.get("target")): str(
             edge.get("from_product") or edge.get("source")
@@ -133,33 +151,63 @@ def get_recovery_orders(
     }
 
     target_ids = set(affected_order_ids) if affected_order_ids is not None else None
-    recovery_orders: list[RecoveryOrder] = []
+    order_lines: list[dict[str, Any]] = []
+    order_specs: list[dict[str, Any]] = []
 
     for order in nodes.get("orders", []):
-        order_id = order.get("order_id") or order.get("id")
-        if target_ids is not None and order_id not in target_ids:
+        order_id = str(order.get("order_id") or order.get("id") or "").strip()
+        if not order_id or (target_ids is not None and order_id not in target_ids):
             continue
-
-        product_id = order.get("product_id") or product_by_order.get(str(order_id))
-        if part_per_product and product_id not in part_per_product:
+        product_id = str(order.get("product_id") or product_by_order.get(order_id) or "").strip()
+        if not product_id:
             continue
-
-        bom_multiplier = max(1, part_per_product.get(str(product_id), 1))
-        raw_qty = int(order.get("quantity", 0))
-        scaled_qty = raw_qty * bom_multiplier
-        if scaled_qty <= 0:
-            continue
-
-        recovery_orders.append(
-            RecoveryOrder(
-                order_id=order_id,
-                required_quantity=scaled_qty,
-                deadline_hours=float(order.get("delivery_deadline_hours", 0.0)),
-                priority=int(order.get("priority", 3)),
-            )
+        qty = order.get("quantity", 0)
+        order_lines.append(
+            {"order_id": order_id, "product_id": product_id, "quantity": qty}
+        )
+        deadline = float(order.get("delivery_deadline_hours") or 0.0)
+        order_specs.append(
+            {
+                "order_id": order_id,
+                "deadline_hours": deadline,
+                "priority": int(order.get("priority", 3)),
+            }
         )
 
-    return recovery_orders
+    if not order_lines:
+        return []
+
+    demand = calculate_bom_scaled_demand(
+        order_lines,
+        bom_by_product,
+        target_material_ids={part_id},
+        require_bom_for_every_product=False,
+    )
+    gross_by_order = {
+        spec["order_id"]: demand.order_material_gross.get((spec["order_id"], part_id), 0.0)
+        for spec in order_specs
+    }
+
+    available_stock: float | None = 0.0
+    if deduct_available_stock:
+        scenario_part = next(
+            (
+                p
+                for p in nodes.get("parts", [])
+                if str(p.get("part_id") or p.get("id") or "").strip() == part_id
+            ),
+            None,
+        )
+        availability = resolve_material_inventory_availability(
+            part_id, scenario_part=scenario_part
+        )
+        available_stock = availability.available_qty
+
+    return allocate_stock_to_recovery_orders(
+        order_specs,
+        gross_by_order=gross_by_order,
+        available_stock=available_stock,
+    )
 
 # Aliases for compatibility with original PHOTON source code
 def load_fixture_dataset(

@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from backend.app.database.models import Inventory, Warehouse
+from backend.app.database.models import Inventory, Material, Warehouse
 from backend.app.database.repositories.base import BaseRepository
 from backend.app.database.repositories.exceptions import (
     DuplicateEntityError,
@@ -116,6 +116,88 @@ class InventoryRepository(BaseRepository[Inventory]):
             .limit(max(1, min(limit, 500)))
         )
         return list(self.session.scalars(stmt).all())
+
+    def list_by_material(
+        self,
+        material_id: uuid.UUID,
+        *,
+        active_warehouses_only: bool = True,
+        offset: int = 0,
+        limit: int = 500,
+    ) -> list[Inventory]:
+        """Return inventory records for ``material_id`` across warehouses."""
+        stmt = (
+            select(Inventory)
+            .join(Warehouse, Inventory.warehouse_id == Warehouse.id)
+            .where(Inventory.material_id == material_id)
+        )
+        if active_warehouses_only:
+            stmt = stmt.where(Warehouse.is_active.is_(True))
+        stmt = (
+            stmt.options(
+                joinedload(Inventory.warehouse),
+                joinedload(Inventory.material),
+            )
+            .order_by(Warehouse.warehouse_code.asc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).unique().all())
+
+    def list_by_material_code(
+        self,
+        material_code: str,
+        *,
+        active_warehouses_only: bool = True,
+        offset: int = 0,
+        limit: int = 500,
+    ) -> list[Inventory]:
+        """Return inventory records for ``material_code`` across warehouses."""
+        code = material_code.strip()
+        stmt = (
+            select(Inventory)
+            .join(Material, Inventory.material_id == Material.id)
+            .join(Warehouse, Inventory.warehouse_id == Warehouse.id)
+            .where(Material.material_code == code)
+        )
+        if active_warehouses_only:
+            stmt = stmt.where(Warehouse.is_active.is_(True))
+        stmt = (
+            stmt.options(
+                joinedload(Inventory.warehouse),
+                joinedload(Inventory.material),
+            )
+            .order_by(Warehouse.warehouse_code.asc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).unique().all())
+
+    def list_material_inventory_with_relations(
+        self,
+        *,
+        active_warehouses_only: bool = True,
+        offset: int = 0,
+        limit: int = 500,
+    ) -> list[Inventory]:
+        """Return material inventory rows across warehouses in deterministic order."""
+        stmt = (
+            select(Inventory)
+            .join(Warehouse, Inventory.warehouse_id == Warehouse.id)
+            .where(Inventory.material_id.is_not(None))
+        )
+        if active_warehouses_only:
+            stmt = stmt.where(Warehouse.is_active.is_(True))
+        stmt = (
+            stmt.options(
+                joinedload(Inventory.warehouse),
+                joinedload(Inventory.material),
+            )
+            .order_by(Warehouse.warehouse_code.asc(), Inventory.id.asc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 500)))
+        )
+        return list(self.session.scalars(stmt).unique().all())
 
     def upsert_balance(
         self,

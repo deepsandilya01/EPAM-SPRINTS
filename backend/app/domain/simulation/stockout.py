@@ -1,46 +1,49 @@
-"""Stockout prediction and customer order breach analysis."""
+"""Stockout prediction and customer order breach analysis (single-part and multi-part)."""
 
-from typing import Dict, Optional, Set
+from __future__ import annotations
+
+from typing import Dict, Optional, Sequence, Set
 
 from backend.app.models.impact import RippleImpactSummary
 from backend.app.models.inventory import InventoryDepletionTimeline
 from backend.app.models.stockout import BreachedOrder, StockoutPredictionResult
 
 
+def _resolve_effective_stockout_hour(depletion: InventoryDepletionTimeline) -> Optional[float]:
+    """Prefer exact continuous fractional stockout time over rounded hourly reporting ticks."""
+    if depletion.exact_stockout_hour is not None:
+        return float(depletion.exact_stockout_hour)
+    if depletion.stockout_hour is not None:
+        return float(depletion.stockout_hour)
+    return None
+
+
 def predict_stockout_and_orders(
     depletion: InventoryDepletionTimeline,
     impact: RippleImpactSummary,
     order_deadlines: Dict[str, float],
-    recovery_lead_time_hours: float = 5.0,
+    recovery_lead_time_hours: Optional[float] = 5.0,
     part_downstream_orders: Optional[Set[str]] = None,
 ) -> StockoutPredictionResult:
     """Predict inventory stockout inflection and identify failing customer orders.
 
-    Matches the Sprint 2 benchmark oracle (AC-06, AC-08):
-    1. Extracts T_stockout from the inventory depletion timeline.
-    2. Identifies orders reachable downstream from the disrupted supplier
-       (scoped to orders depending on the stocked-out part when provided).
-    3. Evaluates delivery deadlines against the stockout recovery window.
-       Orders due before component recovery (T_stockout + t_recovery) cannot
-       be manufactured/delivered on time and are flagged as breached.
+    Uses exact continuous stockout timing when present so fractional depletion
+    is never rounded upward before evaluating delivery feasibility.
     """
-    stockout_hour = depletion.stockout_hour
+    stockout_hour = _resolve_effective_stockout_hour(depletion)
 
-    if stockout_hour is None:
+    if stockout_hour is None or recovery_lead_time_hours is None:
         return StockoutPredictionResult(
             part_id=depletion.part_id,
-            stockout_hour=None,
-            no_stockout=True,
+            stockout_hour=stockout_hour,
+            no_stockout=(stockout_hour is None),
             breached_orders=[],
             total_breached=0,
         )
 
-    # Stock is exhausted at stockout_hour and replenishment is unavailable
-    # until the recovery lead time elapses. Orders due before replenishment
-    # completes breach their promised delivery deadline.
-    recovery_threshold = stockout_hour + recovery_lead_time_hours
+    recovery_threshold = stockout_hour + float(recovery_lead_time_hours)
 
-    breached = []
+    breached: list[BreachedOrder] = []
     for order_id in impact.affected_orders:
         if part_downstream_orders is not None and order_id not in part_downstream_orders:
             continue
@@ -50,7 +53,6 @@ def predict_stockout_and_orders(
             continue
 
         will_fail = deadline <= recovery_threshold
-
         if will_fail:
             breached.append(
                 BreachedOrder(
@@ -73,4 +75,41 @@ def predict_stockout_and_orders(
     )
 
 
-__all__ = ["predict_stockout_and_orders"]
+def predict_multi_part_stockouts(
+    depletions: Sequence[InventoryDepletionTimeline],
+    impact: RippleImpactSummary,
+    order_deadlines: Dict[str, float],
+    recovery_lead_time_hours: Optional[float],
+    part_downstream_orders_map: Dict[str, Set[str]],
+) -> tuple[Dict[str, StockoutPredictionResult], list[BreachedOrder]]:
+    """Evaluate stockouts independently for every simulated part and aggregate breached orders."""
+    per_part: Dict[str, StockoutPredictionResult] = {}
+    breached_by_order: Dict[str, BreachedOrder] = {}
+
+    for depletion in depletions:
+        downstream = part_downstream_orders_map.get(depletion.part_id)
+        pred = predict_stockout_and_orders(
+            depletion=depletion,
+            impact=impact,
+            order_deadlines=order_deadlines,
+            recovery_lead_time_hours=recovery_lead_time_hours,
+            part_downstream_orders=downstream,
+        )
+        per_part[depletion.part_id] = pred
+        for order in pred.breached_orders:
+            if order.order_id not in breached_by_order:
+                breached_by_order[order.order_id] = order
+
+    aggregated_breached = [
+        breached_by_order[oid]
+        for oid in impact.affected_orders
+        if oid in breached_by_order
+    ]
+    for oid, order in breached_by_order.items():
+        if oid not in impact.affected_orders:
+            aggregated_breached.append(order)
+
+    return per_part, aggregated_breached
+
+
+__all__ = ["predict_multi_part_stockouts", "predict_stockout_and_orders"]

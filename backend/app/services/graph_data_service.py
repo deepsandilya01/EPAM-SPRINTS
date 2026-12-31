@@ -19,18 +19,21 @@ from backend.app.database.connection import (
     DatabaseConnectionError,
     DatabaseEmptyError,
 )
-from backend.app.database.models import Material, Product, Supplier
+from backend.app.database.models import Material, Product, ProductionUnit, Supplier
 from backend.app.database.repositories import (
     BOMRepository,
     ImportAuditRepository,
+    InventoryRepository,
     MaterialRepository,
     OrderRepository,
+    ProductionUnitRepository,
     ProductRepository,
     RecoveryOptionRepository,
     SupplierMaterialRepository,
     SupplierRepository,
 )
 from backend.app.database.session import session_scope
+from backend.app.domain.recovery.shortage import resolve_material_inventory_availability
 from backend.app.domain.validation import (
     AcyclicityPolicy,
     ValidationPolicy,
@@ -71,6 +74,8 @@ class GraphDataService:
         ord_repo = OrderRepository(session)
         rec_opt_repo = RecoveryOptionRepository(session)
         audit_repo = ImportAuditRepository(session)
+        inv_repo = InventoryRepository(session)
+        unit_repo = ProductionUnitRepository(session)
 
         db_suppliers = _fetch_all_pages(
             sup_repo.list_paginated,
@@ -88,6 +93,14 @@ class GraphDataService:
         db_supplier_materials = _fetch_all_pages(sm_repo.list_with_relations)
         db_boms = _fetch_all_pages(bom_repo.list_active_with_items)
         db_recovery_options = _fetch_all_pages(rec_opt_repo.list_with_relations)
+        db_inventory = _fetch_all_pages(
+            inv_repo.list_material_inventory_with_relations,
+            active_warehouses_only=True,
+        )
+        db_production_units = _fetch_all_pages(
+            unit_repo.list_paginated,
+            order_by=ProductionUnit.unit_code.asc(),
+        )
 
         if not (db_suppliers or db_materials or db_products or db_orders):
             raise DatabaseEmptyError(
@@ -110,8 +123,38 @@ class GraphDataService:
                 entry["recovery_lead_time_hours"] = float(s.recovery_lead_time_hours)
             suppliers.append(entry)
 
+        inventory_entries: list[dict[str, Any]] = []
+        wh_records_by_material: dict[str, list[dict[str, Any]]] = {}
+        for inv in db_inventory:
+            if inv.material is None:
+                continue
+            mat_code = inv.material.material_code
+            wh_code = inv.warehouse.warehouse_code if inv.warehouse else str(inv.warehouse_id)
+            wh_active = bool(inv.warehouse.is_active) if inv.warehouse else True
+            rec = {
+                "record_id": str(inv.id),
+                "warehouse_code": wh_code,
+                "warehouse_is_active": wh_active,
+                "material_code": mat_code,
+                "physical_qty": float(inv.physical_qty),
+                "reserved_qty": float(inv.reserved_qty),
+                "damaged_qty": float(inv.damaged_qty),
+                "available_qty": float(inv.available_qty),
+            }
+            inventory_entries.append(rec)
+            wh_records_by_material.setdefault(mat_code, []).append(rec)
+
         parts: list[dict[str, Any]] = []
         for m in db_materials:
+            mat_wh_records = wh_records_by_material.get(m.material_code)
+            availability = resolve_material_inventory_availability(
+                m.material_code,
+                warehouse_records=mat_wh_records,
+                material_stock={
+                    "initial_stock_units": float(m.initial_stock_units),
+                    "stock_on_hand": int(m.stock_on_hand),
+                },
+            )
             part_entry: dict[str, Any] = {
                 "id": m.material_code,
                 "part_id": m.material_code,
@@ -122,9 +165,27 @@ class GraphDataService:
                 "daily_consumption": int(m.daily_consumption),
                 "days_of_supply": float(m.days_of_supply),
                 "initial_stock_units": float(m.initial_stock_units),
+                "available_stock_units": availability.available_qty,
+                "reserved_qty": availability.reserved_qty,
+                "damaged_qty": availability.damaged_qty,
+                "inventory_source": availability.inventory_source,
+                "inventory_status": availability.status,
                 "hourly_consumption_units": float(m.hourly_consumption_units),
             }
             parts.append(part_entry)
+
+        production_unit_entries: list[dict[str, Any]] = [
+            {
+                "unit_code": pu.unit_code,
+                "name": pu.name,
+                "location": pu.location,
+                "capacity_per_hour": (
+                    float(pu.capacity_per_hour) if pu.capacity_per_hour is not None else None
+                ),
+                "is_active": bool(pu.is_active),
+            }
+            for pu in db_production_units
+        ]
 
         products: list[dict[str, Any]] = []
         for p in db_products:
@@ -323,6 +384,8 @@ class GraphDataService:
             },
             "simulation": simulation,
             "recovery_options": recovery_options,
+            "inventory": inventory_entries,
+            "production_units": production_unit_entries,
         }
 
         validation_report = validate_raw_graph_data(

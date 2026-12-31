@@ -10,6 +10,7 @@ import networkx as nx
 
 from backend.app.domain.simulation.engine import run_disruption_simulation
 from backend.app.domain.simulation.events import create_disruption_event
+from backend.app.domain.simulation.intervention import DEFAULT_AT_RISK_THRESHOLD_HOURS
 from backend.app.models.disruption import DisruptionEvent, DisruptionType
 from backend.app.services.graph_service import service_instance
 
@@ -45,6 +46,10 @@ class SimulationService:
         event: DisruptionEvent,
         *,
         simulation_horizon_hours: int | None = None,
+        recovery_lead_time_hours: float | None = None,
+        current_hour: float = 0.0,
+        production_duration_hours: float | None = None,
+        at_risk_threshold_hours: float = DEFAULT_AT_RISK_THRESHOLD_HOURS,
     ) -> Dict[str, Any]:
         """Run the full disruption pipeline for the given event.
 
@@ -54,17 +59,27 @@ class SimulationService:
             Validated disruption event payload.
         simulation_horizon_hours : int, optional
             Override simulation window (default: from dataset or 72).
+        recovery_lead_time_hours : float, optional
+            Explicit recovery lead time override in hours (preserves 0.0).
+        current_hour : float, default 0.0
+            Current simulation elapsed hour (>= 0.0).
+        production_duration_hours : float, optional
+            Explicit production duration override in hours.
+        at_risk_threshold_hours : float, default 2.0
+            Window threshold in hours below which feasible orders are flagged AT_RISK.
 
         Returns
         -------
         dict
             Complete simulation result with event, impact, depletion,
-            stockout, intervention, timing, and pipeline_elapsed_ms.
+            stockout, intervention, Stage 4 per-material/per-order intervention windows,
+            material_impacts, aggregate_impact, production_unit_feasibility, timing,
+            and pipeline_elapsed_ms.
 
         Raises
         ------
         ValueError
-            If the supplier_id in the event is not present in the graph.
+            If the supplier_id is missing or current_hour is negative.
         """
         if event.supplier_id not in self._graph:
             raise ValueError(
@@ -78,6 +93,10 @@ class SimulationService:
                 graph=self._graph,
                 scenario=self._scenario,
                 simulation_horizon_hours=simulation_horizon_hours,
+                recovery_lead_time_hours=recovery_lead_time_hours,
+                current_hour=current_hour,
+                production_duration_hours=production_duration_hours,
+                at_risk_threshold_hours=at_risk_threshold_hours,
             )
 
     def _get_valid_supplier_ids(self) -> set[str]:
@@ -96,6 +115,10 @@ class SimulationService:
         description: str = "",
         *,
         simulation_horizon_hours: int | None = None,
+        recovery_lead_time_hours: float | None = None,
+        current_hour: float = 0.0,
+        production_duration_hours: float | None = None,
+        at_risk_threshold_hours: float = DEFAULT_AT_RISK_THRESHOLD_HOURS,
     ) -> Dict[str, Any]:
         """Create a DisruptionEvent from raw request parameters and run the simulation."""
         dtype = DisruptionType(disruption_type)
@@ -110,6 +133,10 @@ class SimulationService:
         return self.simulate(
             event,
             simulation_horizon_hours=simulation_horizon_hours,
+            recovery_lead_time_hours=recovery_lead_time_hours,
+            current_hour=current_hour,
+            production_duration_hours=production_duration_hours,
+            at_risk_threshold_hours=at_risk_threshold_hours,
         )
 
     def simulate_benchmark(self) -> Dict[str, Any]:
@@ -161,6 +188,10 @@ class SimulationService:
                 refreshed_scenario["simulation"] = raw_payload["simulation"]
             if "recovery_options" in raw_payload:
                 refreshed_scenario["recovery_options"] = raw_payload["recovery_options"]
+            if "inventory" in raw_payload:
+                refreshed_scenario["inventory"] = raw_payload["inventory"]
+            if "production_units" in raw_payload:
+                refreshed_scenario["production_units"] = raw_payload["production_units"]
             self._scenario = refreshed_scenario
             self._sim_config = self._scenario.get("simulation", {})
 
