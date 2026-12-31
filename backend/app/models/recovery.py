@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -56,6 +56,15 @@ class RecoveryRequest(BaseModel):
 
     affected_orders: List[RecoveryOrder] = Field(default_factory=list)
     supplier_options: List[SupplierOption] = Field(default_factory=list)
+
+    # Optional structured Stage 2-4 context propagated by Core Recovery Engine for downstream optimization & audit
+    shortage_summary: Optional[Dict[str, Any]] = None
+    material_impacts: Optional[List[Dict[str, Any]]] = None
+    production_unit_feasibility: Optional[Dict[str, Any]] = None
+    material_intervention_windows: Optional[List[Dict[str, Any]]] = None
+    order_intervention_windows: Optional[List[Dict[str, Any]]] = None
+    intervention_summary: Optional[Dict[str, Any]] = None
+    missing_data_warnings: List[str] = Field(default_factory=list)
 
 
 class RecoveryOption(BaseModel):

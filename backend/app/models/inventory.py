@@ -1,8 +1,8 @@
-"""Pydantic models for hourly inventory depletion simulation."""
+"""Pydantic models for hourly and continuous inventory depletion simulation."""
 
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class HourlyStockPoint(BaseModel):
@@ -14,11 +14,18 @@ class HourlyStockPoint(BaseModel):
 
 
 class InventoryDepletionTimeline(BaseModel):
-    """Hourly inventory depletion result for one part."""
+    """Inventory depletion result for one part preserving hourly timeline and exact timing."""
 
     part_id: str
-    initial_stock: float
-    hourly_consumption: float
+    initial_stock: Optional[float] = None
+    hourly_consumption: Optional[float] = None
     delay_hours: float
-    timeline: List[HourlyStockPoint]
+    timeline: List[HourlyStockPoint] = Field(default_factory=list)
     stockout_hour: Optional[float] = None
+    exact_stockout_hour: Optional[float] = None
+    estimated_depletion_hour: Optional[float] = None
+    recovery_lead_time_hours: Optional[float] = None
+    resupply_hour: Optional[float] = None
+    inventory_source: Optional[str] = None
+    status: str = "OK"
+    assumptions: List[str] = Field(default_factory=list)

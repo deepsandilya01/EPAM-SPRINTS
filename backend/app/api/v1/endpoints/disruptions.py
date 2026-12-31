@@ -46,6 +46,10 @@ def api_simulate_disruption(request: DisruptionRequest):
             delay_duration_hours=request.delay_duration_hours,
             disruption_type=request.disruption_type,
             description=request.description,
+            recovery_lead_time_hours=request.recovery_lead_time_hours,
+            current_hour=request.current_hour,
+            production_duration_hours=request.production_duration_hours,
+            at_risk_threshold_hours=request.at_risk_threshold_hours,
         )
         return result
     except ValueError as e:

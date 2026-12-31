@@ -27,6 +27,8 @@ from backend.app.database.models import (
     SupplierMaterial,
 )
 from backend.app.database.repositories import (
+    BOMRepository,
+    InventoryRepository,
     MaterialRepository,
     OrderRepository,
     RecoveryOptionRepository,
@@ -34,6 +36,13 @@ from backend.app.database.repositories import (
     SupplierRepository,
 )
 from backend.app.database.session import session_scope
+from backend.app.domain.recovery.shortage import (
+    MaterialShortageResult,
+    allocate_stock_to_recovery_orders,
+    calculate_bom_scaled_demand,
+    calculate_material_shortage,
+    resolve_material_inventory_availability,
+)
 from backend.app.models.recovery import (
     RecoveryLever,
     RecoveryOption,
@@ -317,6 +326,7 @@ class RecoveryService:
                 supplier_id=current_supplier_id,
                 delay_duration_hours=payload.delay_duration_hours,
                 description=f"Recovery analysis for disruption {disruption_id}",
+                current_hour=payload.current_hour,
             )
             critical_part = sim_result.get("critical_part") or {}
             stockout_block = sim_result.get("stockout") or {}
@@ -345,19 +355,108 @@ class RecoveryService:
                     "delta_t_hours",
                     (sim_result.get("intervention") or {}).get("delta_t"),
                 ),
+                "aggregate_impact": sim_result.get("aggregate_impact"),
+                "material_impacts": [
+                    {k: v for k, v in m.items() if k != "timeline"}
+                    for m in (sim_result.get("material_impacts") or [])
+                ],
+                "production_unit_feasibility": sim_result.get("production_unit_feasibility"),
+                "current_hour": sim_result.get("current_hour"),
+                "intervention_summary": sim_result.get("intervention_summary"),
+                "material_intervention_windows": sim_result.get("material_intervention_windows"),
+                "order_intervention_windows": sim_result.get("order_intervention_windows"),
             }
 
+            part_id = part_id or "UNKNOWN_PART"
+
+            shortage_result: Optional[MaterialShortageResult] = None
             if not affected_orders:
-                affected_orders = self._extract_orders_from_scenario(
-                    order_ids=breached_ids or impact_block.get("affected_orders") or []
+                affected_orders, shortage_result = self._extract_orders_with_shortage(
+                    order_ids=breached_ids or impact_block.get("affected_orders") or [],
+                    part_id=part_id if part_id != "UNKNOWN_PART" else None,
                 )
+            if shortage_result is not None and sim_summary is not None:
+                sim_summary["shortage_summary"] = shortage_result.to_dict()
             if not supplier_options:
                 supplier_options = self._extract_supplier_options_from_scenario(
                     excluded_supplier_id=current_supplier_id,
                     part_id=part_id,
                 )
 
+            if (
+                not affected_orders
+                and shortage_result is not None
+                and shortage_result.status == "NO_SHORTAGE"
+                and shortage_result.gross_demand > 0.0
+            ):
+                elapsed_ms = round((time.perf_counter_ns() - t_start) / 1_000_000, 4)
+                plan = RecoveryPlanResponseSchema(
+                    plan_id=plan_id,
+                    disruption_id=disruption_id,
+                    part_id=part_id,
+                    current_supplier_id=current_supplier_id,
+                    stockout_hour=stockout_hour,
+                    status=RecoveryStatus.SUCCESS,
+                    recommended_option_id=None,
+                    total_feasible_options=0,
+                    options=[],
+                    rejected_candidates=[],
+                    simulation_summary=sim_summary,
+                    execution_time_ms=elapsed_ms,
+                    created_at=_utc_now_iso(),
+                    message=(
+                        "Available inventory covers gross component demand "
+                        "(net_shortage=0); no emergency procurement required."
+                    ),
+                )
+                with _RECOVERY_LOCK:
+                    self._persist_plan(
+                        plan=plan,
+                        payload=payload,
+                        current_hour=payload.current_hour,
+                    )
+                return plan
+
         part_id = part_id or "UNKNOWN_PART"
+
+        missing_data_warnings: List[str] = []
+        if sim_summary is not None:
+            pu_feas = sim_summary.get("production_unit_feasibility") or {}
+            pu_status = str(pu_feas.get("status") or "").strip()
+            if pu_status in {
+                "NOT_CONFIGURED",
+                "INSUFFICIENT_DATA",
+                "INACTIVE",
+                "INCOMPATIBLE",
+                "INSUFFICIENT_CAPACITY",
+            }:
+                missing_data_warnings.append(f"PRODUCTION_UNIT:{pu_status}")
+
+            shortage_meta = sim_summary.get("shortage_summary") or {}
+            if shortage_meta.get("status") == "MISSING_INVENTORY":
+                missing_data_warnings.append(f"INVENTORY_MISSING:{part_id}")
+
+            for m_imp in sim_summary.get("material_impacts") or []:
+                if m_imp.get("status") in {
+                    "MISSING_INVENTORY",
+                    "MISSING_CONSUMPTION",
+                    "MISSING_RECOVERY_LEAD_TIME",
+                    "INVALID_DATA",
+                }:
+                    missing_data_warnings.append(f"SIMULATION:{m_imp['part_id']}:{m_imp['status']}")
+
+            for mw in sim_summary.get("material_intervention_windows") or []:
+                fstatus = mw.get("feasibility_status")
+                if fstatus in {
+                    "NO_ALTERNATE_SUPPLIER",
+                    "MISSING_RECOVERY_LEAD_TIME",
+                    "INSUFFICIENT_PRODUCTION_DATA",
+                    "INSUFFICIENT_DATA",
+                }:
+                    missing_data_warnings.append(f"INTERVENTION:{mw.get('material_id')}:{fstatus}")
+
+            if missing_data_warnings:
+                sim_summary["missing_data_warnings"] = list(dict.fromkeys(missing_data_warnings))
 
         engine_request = RecoveryRequest(
             disruption_id=disruption_id,
@@ -367,6 +466,13 @@ class RecoveryService:
             stockout_hour=stockout_hour,
             affected_orders=affected_orders,
             supplier_options=supplier_options,
+            shortage_summary=(sim_summary or {}).get("shortage_summary"),
+            material_impacts=(sim_summary or {}).get("material_impacts"),
+            production_unit_feasibility=(sim_summary or {}).get("production_unit_feasibility"),
+            material_intervention_windows=(sim_summary or {}).get("material_intervention_windows"),
+            order_intervention_windows=(sim_summary or {}).get("order_intervention_windows"),
+            intervention_summary=(sim_summary or {}).get("intervention_summary"),
+            missing_data_warnings=list(dict.fromkeys(missing_data_warnings)),
         )
 
         raw_result = _generate_with_fallback(engine_request)
@@ -660,45 +766,207 @@ class RecoveryService:
             rejected_candidates=plan.rejected_candidates,
         )
 
-    def _extract_orders_from_scenario(self, order_ids: List[str]) -> List[RecoveryOrder]:
+    def _extract_orders_with_shortage(
+        self,
+        order_ids: List[str],
+        *,
+        part_id: Optional[str] = None,
+    ) -> tuple[List[RecoveryOrder], Optional[MaterialShortageResult]]:
+        """Extract BOM-scaled, inventory-netted RecoveryOrders and structured shortage summary."""
         if not order_ids:
-            return []
+            return [], None
         if self._uses_database():
-            return self._extract_orders_from_db(order_ids)
+            return self._extract_orders_with_shortage_from_db(order_ids, part_id=part_id)
+        return self._extract_orders_with_shortage_from_scenario(order_ids, part_id=part_id)
 
+    def _extract_orders_from_scenario(
+        self,
+        order_ids: List[str],
+        *,
+        part_id: Optional[str] = None,
+    ) -> List[RecoveryOrder]:
+        orders, _ = self._extract_orders_with_shortage(order_ids, part_id=part_id)
+        return orders
+
+    def _extract_orders_with_shortage_from_scenario(
+        self,
+        order_ids: List[str],
+        *,
+        part_id: Optional[str] = None,
+    ) -> tuple[List[RecoveryOrder], Optional[MaterialShortageResult]]:
         scenario = self._sim_service.get_scenario()
         orders_by_id: Dict[str, Dict[str, Any]] = {}
         for item in scenario.get("nodes", {}).get("orders", []):
-            oid = str(item.get("order_id") or item.get("id") or "")
+            oid = str(item.get("order_id") or item.get("id") or "").strip()
             if oid:
                 orders_by_id[oid] = item
 
-        result: List[RecoveryOrder] = []
+        product_by_order: Dict[str, str] = {}
+        for edge in scenario.get("edges", {}).get("fulfills", []):
+            to_order = str(edge.get("to_order") or edge.get("target") or "").strip()
+            from_prod = str(edge.get("from_product") or edge.get("source") or "").strip()
+            if to_order and from_prod and to_order not in product_by_order:
+                product_by_order[to_order] = from_prod
+
+        bom_by_product: Dict[str, List[Dict[str, Any]]] = {}
+        for edge in scenario.get("edges", {}).get("used_in", []):
+            mat_code = str(edge.get("from_part") or edge.get("source") or "").strip()
+            prod_code = str(edge.get("to_product") or edge.get("target") or "").strip()
+            if not mat_code or not prod_code:
+                continue
+            qpu = (
+                edge.get("quantity_per_unit")
+                if edge.get("quantity_per_unit") is not None
+                else edge.get("quantity_per_product")
+            )
+            bom_by_product.setdefault(prod_code, []).append(
+                {"material_id": mat_code, "quantity_per_unit": qpu}
+            )
+
+        order_lines: List[Dict[str, Any]] = []
+        order_specs: List[Dict[str, Any]] = []
         for oid in order_ids:
             order = orders_by_id.get(oid)
             if not order:
                 continue
-            qty = int(order.get("quantity") or 1)
-            deadline = float(order.get("delivery_deadline_hours") or 24.0)
-            priority = 5 if deadline <= 16.0 else (4 if deadline <= 36.0 else 3)
-            result.append(
-                RecoveryOrder(
-                    order_id=oid,
-                    required_quantity=max(1, qty),
-                    deadline_hours=max(0.0, deadline),
-                    priority=int(order.get("priority", priority)),
-                )
+            deadline_raw = order.get("delivery_deadline_hours")
+            deadline = float(deadline_raw if deadline_raw is not None else 24.0)
+            default_prio = 5 if deadline <= 16.0 else (4 if deadline <= 36.0 else 3)
+            prio = int(order.get("priority") if order.get("priority") is not None else default_prio)
+            order_specs.append(
+                {
+                    "order_id": oid,
+                    "deadline_hours": max(0.0, deadline),
+                    "priority": prio,
+                }
             )
-        return result
 
-    def _extract_orders_from_db(self, order_ids: List[str]) -> List[RecoveryOrder]:
-        """Load affected customer order quantities, deadlines, and priorities from PostgreSQL."""
+            explicit_lines = order.get("lines")
+            if isinstance(explicit_lines, list) and explicit_lines:
+                for line in explicit_lines:
+                    prod_id = str(line.get("product_id") or "").strip()
+                    order_lines.append(
+                        {
+                            "order_id": oid,
+                            "product_id": prod_id,
+                            "quantity": line.get("quantity", 0),
+                        }
+                    )
+            else:
+                prod_id = str(order.get("product_id") or product_by_order.get(oid) or "").strip()
+                order_lines.append(
+                    {
+                        "order_id": oid,
+                        "product_id": prod_id,
+                        "quantity": order.get("quantity", 0),
+                    }
+                )
+
+        if not order_specs:
+            return [], None
+
+        if not part_id or not bom_by_product:
+            fallback_orders = [
+                RecoveryOrder(
+                    order_id=spec["order_id"],
+                    required_quantity=max(
+                        1,
+                        int(
+                            sum(
+                                float(line["quantity"])
+                                for line in order_lines
+                                if line["order_id"] == spec["order_id"]
+                            )
+                        ),
+                    ),
+                    deadline_hours=spec["deadline_hours"],
+                    priority=spec["priority"],
+                )
+                for spec in order_specs
+                if sum(
+                    float(line["quantity"])
+                    for line in order_lines
+                    if line["order_id"] == spec["order_id"]
+                )
+                > 0
+            ]
+            return fallback_orders, None
+
+        known_materials = {
+            str(p.get("part_id") or p.get("id") or "").strip()
+            for p in scenario.get("nodes", {}).get("parts", [])
+            if str(p.get("part_id") or p.get("id") or "").strip()
+        }
+        demand = calculate_bom_scaled_demand(
+            order_lines,
+            bom_by_product,
+            known_material_ids=known_materials or None,
+            target_material_ids={part_id},
+            require_bom_for_every_product=True,
+        )
+        gross_by_order = {
+            spec["order_id"]: demand.order_material_gross.get((spec["order_id"], part_id), 0.0)
+            for spec in order_specs
+        }
+
+        scenario_wh_records = [
+            rec
+            for rec in scenario.get("inventory", [])
+            if isinstance(rec, dict)
+            and str(rec.get("material_code") or rec.get("material_id") or "").strip() == part_id
+        ]
+        scenario_part = next(
+            (
+                p
+                for p in scenario.get("nodes", {}).get("parts", [])
+                if str(p.get("part_id") or p.get("id") or "").strip() == part_id
+            ),
+            None,
+        )
+        availability = resolve_material_inventory_availability(
+            part_id,
+            warehouse_records=scenario_wh_records or None,
+            scenario_part=scenario_part,
+        )
+        shortage = calculate_material_shortage(
+            part_id,
+            demand.gross_by_material.get(part_id, 0.0),
+            availability,
+            order_contributions=demand.contributions_by_material.get(part_id, []),
+        )
+        recovery_orders = allocate_stock_to_recovery_orders(
+            order_specs,
+            gross_by_order=gross_by_order,
+            available_stock=availability.available_qty,
+        )
+        return recovery_orders, shortage
+
+    def _extract_orders_from_db(
+        self,
+        order_ids: List[str],
+        *,
+        part_id: Optional[str] = None,
+    ) -> List[RecoveryOrder]:
+        """Load BOM-scaled, inventory-netted customer order quantities from PostgreSQL."""
+        orders, _ = self._extract_orders_with_shortage_from_db(order_ids, part_id=part_id)
+        return orders
+
+    def _extract_orders_with_shortage_from_db(
+        self,
+        order_ids: List[str],
+        *,
+        part_id: Optional[str] = None,
+    ) -> tuple[List[RecoveryOrder], Optional[MaterialShortageResult]]:
+        """Load orders, active BOMs, and warehouse/material inventory from PostgreSQL."""
         engine = self._resolve_persistence_engine()
         with session_scope(engine=engine) as session:
             all_orders = OrderRepository(session).list_with_details(limit=500)
             orders_by_code = {o.order_code: o for o in all_orders}
 
-            result: List[RecoveryOrder] = []
+            order_specs: List[Dict[str, Any]] = []
+            order_lines: List[Dict[str, Any]] = []
+            raw_order_totals: Dict[str, int] = {}
+
             for oid in order_ids:
                 order = orders_by_code.get(oid)
                 if order is None:
@@ -707,7 +975,11 @@ class RecoveryService:
                 if total_qty <= 0:
                     continue
                 first_line_deadline = next(
-                    (line.delivery_deadline_hours for line in order.lines if line.delivery_deadline_hours is not None),
+                    (
+                        line.delivery_deadline_hours
+                        for line in order.lines
+                        if line.delivery_deadline_hours is not None
+                    ),
                     None,
                 )
                 deadline_raw = (
@@ -724,15 +996,122 @@ class RecoveryService:
                 )
                 raw_prio = first_line_prio if first_line_prio is not None else order.priority
                 default_prio = 5 if deadline <= 16.0 else (4 if deadline <= 36.0 else 3)
-                result.append(
-                    RecoveryOrder(
-                        order_id=order.order_code,
-                        required_quantity=total_qty,
-                        deadline_hours=max(0.0, deadline),
-                        priority=int(raw_prio if raw_prio is not None else default_prio),
-                    )
+
+                order_specs.append(
+                    {
+                        "order_id": order.order_code,
+                        "deadline_hours": max(0.0, deadline),
+                        "priority": int(raw_prio if raw_prio is not None else default_prio),
+                    }
                 )
-            return result
+                raw_order_totals[order.order_code] = total_qty
+
+                for line in sorted(order.lines, key=lambda ln: ln.line_number):
+                    if line.product is None:
+                        raise ValueError(
+                            f"Order '{order.order_code}' line {line.line_number} is missing product relation."
+                        )
+                    order_lines.append(
+                        {
+                            "order_id": order.order_code,
+                            "product_id": line.product.product_code,
+                            "quantity": int(line.quantity),
+                        }
+                    )
+
+            if not order_specs:
+                return [], None
+
+            if not part_id:
+                return [
+                    RecoveryOrder(
+                        order_id=spec["order_id"],
+                        required_quantity=raw_order_totals[spec["order_id"]],
+                        deadline_hours=spec["deadline_hours"],
+                        priority=spec["priority"],
+                    )
+                    for spec in order_specs
+                ], None
+
+            active_boms = BOMRepository(session).list_active_with_items(limit=500)
+            bom_by_product: Dict[str, List[Dict[str, Any]]] = {}
+            for bom in active_boms:
+                if bom.product is None:
+                    continue
+                prod_code = bom.product.product_code
+                entries = bom_by_product.setdefault(prod_code, [])
+                for item in bom.items:
+                    if item.material is None:
+                        raise ValueError(
+                            f"BOM '{bom.bom_code}' contains an item missing its material relation."
+                        )
+                    entries.append(
+                        {
+                            "material_id": item.material.material_code,
+                            "quantity_per_unit": int(item.quantity_per_unit),
+                        }
+                    )
+
+            all_materials = MaterialRepository(session).list_paginated(limit=500)
+            known_materials = {m.material_code for m in all_materials}
+
+            demand = calculate_bom_scaled_demand(
+                order_lines,
+                bom_by_product,
+                known_material_ids=known_materials or None,
+                target_material_ids={part_id},
+                require_bom_for_every_product=True,
+            )
+            gross_by_order = {
+                spec["order_id"]: demand.order_material_gross.get((spec["order_id"], part_id), 0.0)
+                for spec in order_specs
+            }
+
+            material_row = MaterialRepository(session).get_by_code(part_id)
+            wh_records: List[Dict[str, Any]] = []
+            material_stock: Optional[Dict[str, Any]] = None
+            if material_row is not None:
+                material_stock = {
+                    "initial_stock_units": material_row.initial_stock_units,
+                    "stock_on_hand": material_row.stock_on_hand,
+                }
+                inv_rows = InventoryRepository(session).list_by_material(
+                    material_row.id, active_warehouses_only=True
+                )
+                for inv in inv_rows:
+                    wh_records.append(
+                        {
+                            "record_id": str(inv.id),
+                            "warehouse_code": (
+                                inv.warehouse.warehouse_code if inv.warehouse else str(inv.warehouse_id)
+                            ),
+                            "warehouse_is_active": (
+                                bool(inv.warehouse.is_active) if inv.warehouse else True
+                            ),
+                            "material_code": part_id,
+                            "physical_qty": inv.physical_qty,
+                            "reserved_qty": inv.reserved_qty,
+                            "damaged_qty": inv.damaged_qty,
+                        }
+                    )
+
+            availability = resolve_material_inventory_availability(
+                part_id,
+                warehouse_records=wh_records or None,
+                material_stock=material_stock,
+            )
+            shortage = calculate_material_shortage(
+                part_id,
+                demand.gross_by_material.get(part_id, 0.0),
+                availability,
+                order_contributions=demand.contributions_by_material.get(part_id, []),
+            )
+            recovery_orders = allocate_stock_to_recovery_orders(
+                order_specs,
+                gross_by_order=gross_by_order,
+                available_stock=availability.available_qty,
+            )
+            return recovery_orders, shortage
 
     def _extract_supplier_options_from_scenario(
         self,

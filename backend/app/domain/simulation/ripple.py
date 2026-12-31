@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 from typing import List, Set
 
 import networkx as nx
@@ -30,14 +31,14 @@ def propagate_ripple_effect(
         raise ValueError(f"Supplier {supplier_id} not found in graph")
 
     visited: Set[str] = set()
-    queue: List[str] = [supplier_id]
+    queue: deque[str] = deque([supplier_id])
 
     affected_parts: List[str] = []
     affected_products: List[str] = []
     affected_orders: List[str] = []
 
     while queue:
-        node_id = queue.pop(0)
+        node_id = queue.popleft()
         if node_id in visited:
             continue
         visited.add(node_id)

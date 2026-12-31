@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections import deque
 from typing import Any
 
 import networkx as nx
@@ -38,13 +39,13 @@ def bfs_downstream_traversal(
         }
 
     visited: list[str] = []
-    queue: list[tuple[str, int, list[str]]] = [(start_node_id, 0, [start_node_id])]
+    queue: deque[tuple[str, int, list[str]]] = deque([(start_node_id, 0, [start_node_id])])
     seen: set[str] = {start_node_id}
     max_reached_depth = 0
     all_paths: list[list[str]] = []
 
     while queue:
-        current, depth, path = queue.pop(0)
+        current, depth, path = queue.popleft()
         if current != start_node_id and current not in visited:
             visited.append(current)
             all_paths.append(path)
