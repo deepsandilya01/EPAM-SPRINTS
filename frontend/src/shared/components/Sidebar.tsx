@@ -46,7 +46,8 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const pathname = usePathname();
-  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const normalizedPath =
+    !pathname || pathname === "/" ? "/" : pathname.replace(/\/+$/, "") || "/";
   const mobileDialogRef = useRef<HTMLDialogElement | null>(null);
   const [navFilter, setNavFilter] = useState("");
   const [analysisOpen, setAnalysisOpen] = useState(true);

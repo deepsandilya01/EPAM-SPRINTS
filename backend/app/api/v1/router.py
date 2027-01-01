@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
+from backend.app.api.v1.endpoints.auth import router as auth_router
 from backend.app.api.v1.endpoints.benchmarks import router as benchmarks_router
 from backend.app.api.v1.endpoints.disruptions import (
     legacy_router as disruptions_legacy_router,
@@ -25,6 +26,7 @@ v1_router = APIRouter(
     dependencies=[Depends(enforce_route_role)],
 )
 v1_router.include_router(health_router, tags=["Health"])
+v1_router.include_router(auth_router, tags=["Auth"])
 v1_router.include_router(graph_router, tags=["Graph"])
 v1_router.include_router(traversal_router, tags=["Traversal"])
 v1_router.include_router(validation_router, tags=["Validation"])
