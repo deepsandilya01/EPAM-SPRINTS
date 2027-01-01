@@ -46,6 +46,8 @@ PUBLIC_ROUTES: frozenset[tuple[str, str]] = frozenset(
 # Higher roles automatically satisfy lower roles (admin > planner > viewer).
 ROUTE_ROLE_RULES: dict[tuple[str, str], AppRole] = {
     # --- Viewer: all read actions, including POST /traversal ---
+    ("GET", "/auth/me"): "viewer",
+    ("PATCH", "/auth/me"): "viewer",
     ("GET", "/graph"): "viewer",
     ("GET", "/downstream/{node_id}"): "viewer",
     ("GET", "/impact/{node_id}"): "viewer",

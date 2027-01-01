@@ -55,7 +55,8 @@ export function TopNav({
   const notifRef = useRef<HTMLDivElement | null>(null);
   const helpRef = useRef<HTMLDivElement | null>(null);
 
-  const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const normalizedPath =
+    !pathname || pathname === "/" ? "/" : pathname.replace(/\/+$/, "") || "/";
   const meta = ROUTE_META[normalizedPath] ?? {
     group: "Operations",
     breadcrumb: "Workspace",
