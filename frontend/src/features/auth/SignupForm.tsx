@@ -1,23 +1,28 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import Link from 'next/link';
-import { supabase } from '@/shared/lib/supabaseClient';
+import React, { useState } from "react";
+import Link from "next/link";
+import { AlertCircle, ArrowRight, CheckCircle2, UserPlus } from "lucide-react";
+
+import { Button, buttonClasses } from "@/shared/components/Button";
+import { FormField, Input, Select } from "@/shared/components/FormControls";
+import { supabase } from "@/shared/lib/supabaseClient";
+
 import {
   ALLOWED_JOB_TITLES,
   JobTitle,
   SignupFormValues,
   ValidationErrors,
   validateSignupForm,
-} from './authSchema';
+} from "./authSchema";
 
 const INITIAL_VALUES: SignupFormValues = {
-  full_name: '',
-  email: '',
-  password: '',
-  confirm_password: '',
-  organisation: '',
-  job_title: '',
+  full_name: "",
+  email: "",
+  password: "",
+  confirm_password: "",
+  organisation: "",
+  job_title: "",
 };
 
 export default function SignupForm() {
@@ -59,7 +64,7 @@ export default function SignupForm() {
 
     if (!supabase) {
       setServerError(
-        'Authentication service is not configured. Please check Supabase environment settings.'
+        "Authentication service is not configured. Please check Supabase environment settings."
       );
       return;
     }
@@ -89,7 +94,7 @@ export default function SignupForm() {
       setIsSuccess(true);
       setValues(INITIAL_VALUES);
     } catch {
-      setServerError('An unexpected error occurred during signup. Please try again.');
+      setServerError("An unexpected error occurred during signup. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -97,55 +102,64 @@ export default function SignupForm() {
 
   if (isSuccess) {
     return (
-      <div className="w-full max-w-md rounded-xl border border-emerald-500/30 bg-slate-900/90 p-8 shadow-xl">
-        <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
-          ✓
+      <section className="glass-surface w-full max-w-md rounded-2xl border border-status-feasible-border p-6 shadow-card sm:p-8">
+        <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-status-feasible-border bg-status-feasible-bg text-status-feasible">
+          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-semibold text-white">Verify your work email</h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-300">
-          Your RE:Flow account has been created with <span className="font-medium text-white">Viewer</span> access.
-          Please check your inbox and click the verification link before signing in.
+        <h1 className="font-display text-xl font-semibold tracking-tight text-ink">
+          Verify your work email
+        </h1>
+        <p className="mt-2 text-xs leading-relaxed text-ink-secondary sm:text-sm">
+          Your RE:Flow account has been created with{" "}
+          <span className="font-semibold text-ink">Viewer</span> access. Please check your
+          inbox and click the verification link before signing in.
         </p>
         <div className="mt-6">
           <Link
             href="/login"
-            className="inline-flex w-full justify-center rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-cyan-500"
+            className={buttonClasses({
+              variant: "primary",
+              size: "md",
+              className: "h-10 w-full rounded-xl text-xs font-semibold shadow-sm sm:text-sm",
+            })}
           >
-            Proceed to Login
+            Proceed to Sign in
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900/90 p-8 shadow-xl">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
-          RE:Flow • Team Photon
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-white">Create your account</h1>
-        <p className="mt-1 text-sm text-slate-400">
+    <section className="glass-surface w-full max-w-md rounded-2xl border border-hairline p-6 shadow-card sm:p-8">
+      <div className="mb-6 space-y-2">
+        <span className="glass-secondary inline-flex items-center gap-2 rounded-full border border-hairline px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-secondary">
+          <UserPlus className="h-3 w-3 text-accent-label" aria-hidden="true" />
+          RE:Flow · Team PHOTON
+        </span>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">
+          Create your account
+        </h1>
+        <p className="text-xs leading-relaxed text-ink-secondary sm:text-sm">
           Register to monitor supply-chain dependencies, disruptions, and recovery plans.
         </p>
       </div>
 
-      {serverError && (
+      {serverError ? (
         <div
           role="alert"
-          className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+          aria-live="polite"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger"
         >
-          {serverError}
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{serverError}</span>
         </div>
-      )}
+      ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {/* Full Name */}
-        <div>
-          <label htmlFor="full_name" className="block text-sm font-medium text-slate-200">
-            Full Name
-          </label>
-          <input
+        <FormField id="full_name" label="Full Name" required error={errors.full_name}>
+          <Input
             id="full_name"
             name="full_name"
             type="text"
@@ -153,19 +167,13 @@ export default function SignupForm() {
             placeholder="e.g., Kanak Alani"
             value={values.full_name}
             onChange={handleChange}
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            hasError={Boolean(errors.full_name)}
+            className="rounded-lg py-2.5 text-sm"
           />
-          {errors.full_name && (
-            <p className="mt-1 text-xs text-rose-400">{errors.full_name}</p>
-          )}
-        </div>
+        </FormField>
 
-        {/* Work Email */}
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium text-slate-200">
-            Work Email
-          </label>
-          <input
+        <FormField id="email" label="Work Email" required error={errors.email}>
+          <Input
             id="email"
             name="email"
             type="email"
@@ -173,19 +181,13 @@ export default function SignupForm() {
             placeholder="name@company.com"
             value={values.email}
             onChange={handleChange}
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            hasError={Boolean(errors.email)}
+            className="rounded-lg py-2.5 text-sm"
           />
-          {errors.email && (
-            <p className="mt-1 text-xs text-rose-400">{errors.email}</p>
-          )}
-        </div>
+        </FormField>
 
-        {/* Organisation */}
-        <div>
-          <label htmlFor="organisation" className="block text-sm font-medium text-slate-200">
-            Organisation
-          </label>
-          <input
+        <FormField id="organisation" label="Organisation" required error={errors.organisation}>
+          <Input
             id="organisation"
             name="organisation"
             type="text"
@@ -193,24 +195,19 @@ export default function SignupForm() {
             placeholder="e.g., EPAM Supply Operations"
             value={values.organisation}
             onChange={handleChange}
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            hasError={Boolean(errors.organisation)}
+            className="rounded-lg py-2.5 text-sm"
           />
-          {errors.organisation && (
-            <p className="mt-1 text-xs text-rose-400">{errors.organisation}</p>
-          )}
-        </div>
+        </FormField>
 
-        {/* Job Title */}
-        <div>
-          <label htmlFor="job_title" className="block text-sm font-medium text-slate-200">
-            Job Title
-          </label>
-          <select
+        <FormField id="job_title" label="Job Title" required error={errors.job_title}>
+          <Select
             id="job_title"
             name="job_title"
             value={values.job_title}
             onChange={handleChange}
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            hasError={Boolean(errors.job_title)}
+            className="rounded-lg py-2.5 text-sm"
           >
             <option value="">Select your operational role</option>
             {ALLOWED_JOB_TITLES.map((title) => (
@@ -218,18 +215,11 @@ export default function SignupForm() {
                 {title}
               </option>
             ))}
-          </select>
-          {errors.job_title && (
-            <p className="mt-1 text-xs text-rose-400">{errors.job_title}</p>
-          )}
-        </div>
+          </Select>
+        </FormField>
 
-        {/* Password */}
-        <div>
-          <label htmlFor="password" className="block text-sm font-medium text-slate-200">
-            Password
-          </label>
-          <input
+        <FormField id="password" label="Password" required error={errors.password}>
+          <Input
             id="password"
             name="password"
             type="password"
@@ -237,22 +227,18 @@ export default function SignupForm() {
             placeholder="Min. 8 chars, 1 letter & 1 number"
             value={values.password}
             onChange={handleChange}
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            hasError={Boolean(errors.password)}
+            className="rounded-lg py-2.5 text-sm"
           />
-          {errors.password && (
-            <p className="mt-1 text-xs text-rose-400">{errors.password}</p>
-          )}
-        </div>
+        </FormField>
 
-        {/* Confirm Password */}
-        <div>
-          <label
-            htmlFor="confirm_password"
-            className="block text-sm font-medium text-slate-200"
-          >
-            Confirm Password
-          </label>
-          <input
+        <FormField
+          id="confirm_password"
+          label="Confirm Password"
+          required
+          error={errors.confirm_password}
+        >
+          <Input
             id="confirm_password"
             name="confirm_password"
             type="password"
@@ -260,28 +246,32 @@ export default function SignupForm() {
             placeholder="Re-enter your password"
             value={values.confirm_password}
             onChange={handleChange}
-            className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            hasError={Boolean(errors.confirm_password)}
+            className="rounded-lg py-2.5 text-sm"
           />
-          {errors.confirm_password && (
-            <p className="mt-1 text-xs text-rose-400">{errors.confirm_password}</p>
-          )}
-        </div>
+        </FormField>
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="mt-2 w-full rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-60"
+          variant="primary"
+          size="md"
+          loading={isSubmitting}
+          className="mt-2 h-10 w-full rounded-xl text-xs font-semibold shadow-sm sm:text-sm"
         >
-          {isSubmitting ? 'Creating account...' : 'Create Account'}
-        </button>
+          {isSubmitting ? "Creating account…" : "Create Account"}
+          {!isSubmitting ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : null}
+        </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-400">
-        Already have an account?{' '}
-        <Link href="/login" className="font-medium text-cyan-400 hover:text-cyan-300">
+      <p className="mt-6 border-t border-hairline pt-4 text-center text-xs text-ink-secondary">
+        Already have an account?{" "}
+        <Link
+          href="/login"
+          className="font-semibold text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-accent-label"
+        >
           Sign in
         </Link>
       </p>
-    </div>
+    </section>
   );
 }

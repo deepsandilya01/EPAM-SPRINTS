@@ -34,7 +34,7 @@ jobs:
           alembic heads
           DATABASE_URL="postgresql+psycopg://ci:ci@localhost:5432/ci" alembic upgrade head --sql > /dev/null
       - name: Run full pytest suite
-        run: DATABASE_URL="" pytest -q
+        run: DATABASE_URL="" AUTH_ENABLED="false" pytest -q
 
   postgres-integration:
     name: PostgreSQL Migration & Persistence Integration
@@ -56,6 +56,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+psycopg://reflow_ci:reflow_ci_password@localhost:5432/reflow_ci
       ALEMBIC_TARGET: local
+      AUTH_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -176,6 +177,8 @@ jobs:
               curl -fsS http://127.0.0.1:10000/api/v1/graph > /dev/null
               curl -fsS http://127.0.0.1:10000/ > /dev/null
               curl -fsS http://127.0.0.1:10000/dashboard > /dev/null
+              curl -fsS http://127.0.0.1:10000/login > /dev/null
+              curl -fsS http://127.0.0.1:10000/signup > /dev/null
               curl -fsS http://127.0.0.1:10000/privacy > /dev/null
               curl -fsS http://127.0.0.1:10000/icon.svg > /dev/null
               echo "DOCKER_UNIFIED_SMOKE_OK"

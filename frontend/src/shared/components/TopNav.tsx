@@ -8,11 +8,13 @@ import {
   AlertTriangle,
   Bell,
   HelpCircle,
+  LogOut,
   Menu,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 
+import { useAuth } from "@/features/auth/AuthProvider";
 import { selectLatestResponse } from "@/features/simulation/slices/simulationSelectors";
 import { GlobalSearch } from "@/shared/components/GlobalSearch";
 import { ThemeToggle } from "@/shared/components/ThemeToggle";
@@ -44,9 +46,27 @@ export function TopNav({
   onRefreshBackend,
 }: TopNavProps) {
   const pathname = usePathname();
+  const { user, role, isAuthEnabled, signOut } = useAuth();
   const { nodes, graphLoading, connectionStatus } = useAppSelector(
     (state) => state.dashboard
   );
+  const [signingOut, setSigningOut] = useState(false);
+
+  const initials = useMemo(() => {
+    const email = user?.email ?? "";
+    if (!email) return "TP";
+    const prefix = email.split("@")[0] ?? "";
+    return (prefix.slice(0, 2) || "TP").toUpperCase();
+  }, [user?.email]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
   const latestResponse = useAppSelector(selectLatestResponse);
   const recoveryResult = useAppSelector((state) => state.recovery.result);
 
@@ -342,13 +362,36 @@ export function TopNav({
           />
         </button>
 
+        {isAuthEnabled && user ? (
+          <span
+            title={`Signed in role: ${role}`}
+            className="hidden items-center rounded-full border border-hairline bg-surface px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-secondary sm:inline-flex"
+          >
+            {role}
+          </span>
+        ) : null}
+
         <Link
           href="/settings"
-          title="Operations Lead profile"
+          title={user?.email ? `${user.email} (${role})` : "Operations Lead profile"}
           className="hidden h-9 w-9 items-center justify-center rounded-full bg-accent font-mono text-[11px] font-bold text-accent-ink transition-opacity hover:opacity-90 sm:inline-flex"
         >
-          TP
+          {initials}
         </Link>
+
+        {isAuthEnabled && user ? (
+          <button
+            type="button"
+            onClick={() => void handleSignOut()}
+            disabled={signingOut}
+            title="Sign out"
+            aria-label="Sign out"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden md:inline">{signingOut ? "Signing out…" : "Sign out"}</span>
+          </button>
+        ) : null}
       </div>
     </header>
   );

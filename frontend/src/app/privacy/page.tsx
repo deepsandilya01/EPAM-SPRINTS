@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowLeft,
-  ArrowRight,
   Database,
   FileSpreadsheet,
   Info,
@@ -10,6 +9,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import { WorkspaceAccessCta } from "@/features/auth/WorkspaceAccessCta";
 import { BrandLogo } from "@/shared/components/BrandLogo";
 import { buttonClasses } from "@/shared/components/Button";
 import { ThemeToggle } from "@/shared/components/ThemeToggle";
@@ -85,17 +85,7 @@ export default function PrivacyPage() {
               <span className="sm:hidden">Home</span>
             </Link>
             <ThemeToggle compact />
-            <Link
-              href="/dashboard"
-              className={buttonClasses({
-                variant: "primary",
-                size: "sm",
-                className: "font-semibold",
-              })}
-            >
-              Go to Dashboard
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <WorkspaceAccessCta />
           </div>
         </div>
       </header>
@@ -156,12 +146,7 @@ export default function PrivacyPage() {
             <Link href="/" className="hover:text-ink">
               Home
             </Link>
-            <Link href="/dashboard" className="hover:text-ink">
-              Dashboard
-            </Link>
-            <Link href="/settings" className="hover:text-ink">
-              Settings
-            </Link>
+            <WorkspaceAccessCta variant="footer-link" />
           </div>
         </div>
       </footer>

@@ -1,7 +1,17 @@
+import type { Metadata } from "next";
+
+import { AuthShell } from "@/features/auth/AuthShell";
 import LoginForm from "@/features/auth/LoginForm";
 
+export const metadata: Metadata = {
+  title: "Sign In | RE:Flow Supply Chain Intelligence",
+  description: "Sign in to access your RE:Flow supply-chain workspace.",
+};
+
 export default function LoginPage() {
-  return <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-10">
-    <LoginForm />
-  </main>;
+  return (
+    <AuthShell mode="login">
+      <LoginForm />
+    </AuthShell>
+  );
 }

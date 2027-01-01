@@ -13,6 +13,8 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { useAuth } from "@/features/auth/AuthProvider";
+import { RoleNotice } from "@/features/auth/RoleNotice";
 import {
   fetchBackendHealthThunk,
   fetchSupplyChainGraphThunk,
@@ -147,6 +149,7 @@ function ImportStepper({
 
 export function ImportPage() {
   const dispatch = useAppDispatch();
+  const { canAdmin } = useAuth();
   const { refreshBackendData } = useBackendSync();
   const importing = useAppSelector((state) => state.importing);
   const {
@@ -348,20 +351,27 @@ export function ImportPage() {
         </div>
       ) : null}
 
-      <FileUploadDropzone
-        selectedFile={selectedFile}
-        onFileSelect={setSelectedFile}
-        entityType={entityType}
-        onEntityTypeChange={setEntityType}
-        strictWarnings={importing.strictWarnings}
-        onStrictWarningsChange={handleStrictWarningsChange}
-        isBusy={isBusy}
-        onUploadAndValidate={handleUploadAndValidate}
-        onResetSession={handleResetSession}
-        hasPreviewOrResult={Boolean(importing.preview || importing.executeResult)}
-      />
+      {!canAdmin ? (
+        <RoleNotice
+          requiredRole="admin"
+          actionLabel="uploading, validating, or executing data imports"
+        />
+      ) : (
+        <FileUploadDropzone
+          selectedFile={selectedFile}
+          onFileSelect={setSelectedFile}
+          entityType={entityType}
+          onEntityTypeChange={setEntityType}
+          strictWarnings={importing.strictWarnings}
+          onStrictWarningsChange={handleStrictWarningsChange}
+          isBusy={isBusy}
+          onUploadAndValidate={handleUploadAndValidate}
+          onResetSession={handleResetSession}
+          hasPreviewOrResult={Boolean(importing.preview || importing.executeResult)}
+        />
+      )}
 
-      {importing.preview && importing.phase !== "committed" ? (
+      {canAdmin && importing.preview && importing.phase !== "committed" ? (
         <div className="space-y-6">
           <ImportPreviewTable preview={importing.preview} />
           <ImportModeModal

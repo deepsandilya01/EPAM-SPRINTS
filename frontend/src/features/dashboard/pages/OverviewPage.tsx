@@ -10,6 +10,7 @@ import {
   fetchSupplyChainGraphThunk,
   resetGraphThunk,
 } from "@/features/dashboard/slices/dashboardSlice";
+import { useAuth } from "@/features/auth/AuthProvider";
 import { SupplyChainGraph } from "@/features/dashboard/components/SupplyChainGraph";
 import {
   selectExecutionState,
@@ -44,6 +45,7 @@ type TierFilter = "all" | "supplier" | "part" | "product" | "order";
 
 export function OverviewPage() {
   const dispatch = useAppDispatch();
+  const { canPlan, role } = useAuth();
   const {
     nodes,
     edges,
@@ -165,7 +167,8 @@ export function OverviewPage() {
                 variant={latestResponse ? "secondary" : "primary"}
                 size="sm"
                 loading={isSimulating}
-                disabled={isSimulating}
+                disabled={!canPlan || isSimulating}
+                title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
                 onClick={handleToggleDisruptionPreview}
               >
                 <Activity className="h-3.5 w-3.5" aria-hidden="true" />
@@ -245,7 +248,8 @@ export function OverviewPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={graphLoading}
+                disabled={!canPlan || graphLoading}
+                title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
                 onClick={handleRestoreBaseline}
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

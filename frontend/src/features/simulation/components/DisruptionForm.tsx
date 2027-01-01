@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { useForm, type FieldErrors } from "react-hook-form";
 
+import { useAuth } from "@/features/auth/AuthProvider";
+import { RoleNotice } from "@/features/auth/RoleNotice";
 import {
   fetchBackendHealthThunk,
   fetchSupplyChainGraphThunk,
@@ -59,6 +61,7 @@ const DISRUPTION_TYPE_OPTIONS: Array<{
 
 export function DisruptionForm() {
   const dispatch = useAppDispatch();
+  const { canPlan, role } = useAuth();
   const executionState = useAppSelector((state) => state.simulation.executionState);
   const error = useAppSelector((state) => state.simulation.error);
   const nodes = useAppSelector((state) => state.dashboard.nodes);
@@ -171,7 +174,10 @@ export function DisruptionForm() {
 
   return (
     <Card>
-      <CardBody className="p-4">
+      <CardBody className="space-y-3 p-4">
+        {!canPlan ? (
+          <RoleNotice requiredRole="planner" actionLabel="running disruption simulations" />
+        ) : null}
         <form
           onSubmit={handleSubmit(onValidSubmit, onInvalidSubmit)}
           noValidate
@@ -353,7 +359,8 @@ export function DisruptionForm() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={isBusy || graphLoading || !hasValidSupplier}
+                disabled={!canPlan || isBusy || graphLoading || !hasValidSupplier}
+                title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
                 loading={isBusy}
               >
                 {!isBusy ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}

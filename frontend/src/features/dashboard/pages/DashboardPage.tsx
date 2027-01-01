@@ -10,6 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 
+import { useAuth } from "@/features/auth/AuthProvider";
 import { OperationalRadialGauge } from "@/features/dashboard/components/OperationalRadialGauge";
 import { StockCoverageChart } from "@/features/dashboard/components/StockCoverageChart";
 import {
@@ -73,6 +74,7 @@ function getGreeting(): string {
 
 export function DashboardPage() {
   const dispatch = useAppDispatch();
+  const { canPlan, role, isAuthEnabled } = useAuth();
   const {
     nodes,
     edges,
@@ -445,7 +447,8 @@ export function DashboardPage() {
               variant="secondary"
               size="sm"
               onClick={handleRestoreBaseline}
-              disabled={graphLoading}
+              disabled={!canPlan || graphLoading}
+              title={!canPlan ? "Requires Planner or Admin role" : undefined}
               className="rounded-full"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -469,7 +472,8 @@ export function DashboardPage() {
             variant="primary"
             size="sm"
             loading={isRunning}
-            disabled={isRunning || connectionStatus !== "connected"}
+            disabled={!canPlan || isRunning || connectionStatus !== "connected"}
+            title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
             onClick={handleTriggerOrClearSimulation}
             className="rounded-full px-4"
           >
@@ -539,7 +543,8 @@ export function DashboardPage() {
                 variant="secondary"
                 size="sm"
                 onClick={handleRestoreBaseline}
-                disabled={graphLoading}
+                disabled={!canPlan || graphLoading}
+                title={!canPlan ? `Requires Planner or Admin role (${isAuthEnabled ? role : "local"})` : undefined}
               >
                 Restore Baseline
               </Button>
