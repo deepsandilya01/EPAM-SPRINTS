@@ -25,6 +25,7 @@ from backend.app.core.security import (
     verify_supabase_token,
 )
 from backend.app.database.session import get_db
+from backend.app.main import create_app
 from backend.app.schemas.auth import (
     ALLOWED_JOB_TITLES,
     ProfileResponse,
@@ -332,6 +333,8 @@ def test_role_hierarchy_matrix(user_role, required_role, expected):
     ("method", "path", "expected_role"),
     [
         ("GET", "/api/v1/health", None),
+        ("GET", "/api/v1/auth/me", "viewer"),
+        ("PATCH", "/api/v1/auth/me", "viewer"),
         ("GET", "/api/v1/graph", "viewer"),
         ("POST", "/api/v1/traversal", "viewer"),
         ("GET", "/api/warehouses", "viewer"),
@@ -632,3 +635,90 @@ def test_patch_me_returns_404_when_profile_missing():
 
     assert response.status_code == 404
     assert fake_db.rolled_back is True
+
+
+# ---------------------------------------------------------------------------
+# App-level route tests against create_app()
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_create_app_exposes_auth_me_routes():
+    app = create_app()
+    paths = app.openapi()["paths"]
+    assert "/api/v1/auth/me" in paths
+    assert "get" in paths["/api/v1/auth/me"]
+    assert "patch" in paths["/api/v1/auth/me"]
+
+
+@pytest.mark.unit
+def test_create_app_get_me_without_token_returns_401():
+    app = create_app()
+    client = TestClient(app)
+
+    with (
+        patch("backend.app.core.security.is_auth_enabled", return_value=True),
+        patch("backend.app.core.security.get_supabase_url", return_value=SUPABASE_URL),
+    ):
+        response = client.get("/api/v1/auth/me")
+
+    assert response.status_code == 401
+
+
+@pytest.mark.unit
+def test_create_app_get_and_patch_me_with_valid_token(es256_keys):
+    private_key, public_key = es256_keys
+    token = _make_token(private_key, user_role="viewer")
+    fake_db = _FakeSession(
+        row=SimpleNamespace(
+            full_name="Preetam Sharma",
+            organisation="Team PHOTON",
+            job_title="Operations",
+        )
+    )
+
+    app = create_app()
+    previous_get_db = app.dependency_overrides.get(get_db)
+    app.dependency_overrides[get_db] = lambda: fake_db
+    try:
+        client = TestClient(app)
+        headers = {"Authorization": f"Bearer {token}"}
+        with (
+            patch("backend.app.core.security.is_auth_enabled", return_value=True),
+            patch("backend.app.core.security.get_supabase_url", return_value=SUPABASE_URL),
+            patch(
+                "backend.app.core.security._get_jwk_client",
+                return_value=_mock_jwk_client(public_key),
+            ),
+        ):
+            get_resp = client.get("/api/v1/auth/me", headers=headers)
+            patch_resp = client.patch(
+                "/api/v1/auth/me",
+                headers=headers,
+                json={"full_name": "Preetam Kumar", "job_title": "Planner"},
+            )
+    finally:
+        if previous_get_db is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_get_db
+
+    assert get_resp.status_code == 200
+    assert get_resp.json() == {
+        "id": TEST_USER_ID,
+        "email": "preetam@example.com",
+        "role": "viewer",
+        "full_name": "Preetam Sharma",
+        "organisation": "Team PHOTON",
+        "job_title": "Operations",
+    }
+    assert patch_resp.status_code == 200
+    assert fake_db.committed is True
+    assert patch_resp.json() == {
+        "id": TEST_USER_ID,
+        "email": "preetam@example.com",
+        "role": "viewer",
+        "full_name": "Preetam Kumar",
+        "organisation": "Team PHOTON",
+        "job_title": "Planner",
+    }
