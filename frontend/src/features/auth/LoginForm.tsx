@@ -22,6 +22,10 @@ export default function LoginForm() {
     setError("");
     const message = validate();
     if (message) { setError(message); return; }
+    if (!supabase) {
+      setError("Authentication is not configured.");
+      return;
+    }
     setLoading(true);
     try {
       const { data, error: authError } = await supabase.auth.signInWithPassword({
