@@ -10,6 +10,10 @@ export function LogoutButton() {
   const [error, setError] = useState("");
 
   async function logout() {
+    if (!supabase) {
+      router.replace("/login");
+      return;
+    }
     setBusy(true); setError("");
     try {
       const { error: signOutError } = await supabase.auth.signOut();
