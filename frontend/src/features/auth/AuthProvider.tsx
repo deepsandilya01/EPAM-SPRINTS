@@ -14,6 +14,7 @@ import type { Session, User } from "@supabase/supabase-js";
 
 import {
   getRoleFromAccessToken,
+  hasMinRole,
   isSupabaseConfigured,
   supabase,
   type AppRole,
@@ -36,8 +37,11 @@ export interface AuthContextValue {
   session: Session | null;
   user: User | null;
   role: AppRole;
+  canPlan: boolean;
+  canAdmin: boolean;
   loading: boolean;
   isAuthEnabled: boolean;
+  setAuthenticatedSession: (nextSession: Session | null) => void;
   signOut: () => Promise<void>;
 }
 
@@ -46,7 +50,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const isPublicPage = isPublicAuthPath(pathname);
+  const normalizedPath = normalizePathname(pathname);
+  const isPublicPage = isPublicAuthPath(normalizedPath);
 
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
@@ -93,9 +98,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (!session && !isPublicPage) {
-      router.replace("/login");
+      let active = true;
+      const client = supabase;
+      if (!client) {
+        router.replace("/");
+        return;
+      }
+      void client.auth.getSession().then(({ data }) => {
+        if (!active) return;
+        if (data.session) {
+          setSession(data.session);
+        } else {
+          router.replace("/");
+        }
+      });
+      return () => {
+        active = false;
+      };
     }
-  }, [isPublicPage, loading, router, session]);
+    if (session && (normalizedPath === "/login" || normalizedPath === "/signup")) {
+      router.replace("/dashboard");
+    }
+  }, [isPublicPage, loading, normalizedPath, router, session]);
+
+  const setAuthenticatedSession = useCallback((nextSession: Session | null) => {
+    setSession(nextSession);
+    setLoading(false);
+  }, []);
 
   const signOut = useCallback(async () => {
     if (!supabase) {
@@ -103,7 +132,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     await supabase.auth.signOut();
     setSession(null);
-    router.replace("/login");
+    router.replace("/");
+    router.refresh();
   }, [router]);
 
   const role = useMemo<AppRole>(
@@ -111,16 +141,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session?.access_token]
   );
 
+  const canPlan = !isSupabaseConfigured || hasMinRole(role, "planner");
+  const canAdmin = !isSupabaseConfigured || hasMinRole(role, "admin");
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       user: session?.user ?? null,
       role,
+      canPlan,
+      canAdmin,
       loading,
       isAuthEnabled: isSupabaseConfigured,
+      setAuthenticatedSession,
       signOut,
     }),
-    [loading, role, session, signOut]
+    [canAdmin, canPlan, loading, role, session, setAuthenticatedSession, signOut]
   );
 
   const shouldBlockProtectedContent =
@@ -129,8 +165,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={value}>
       {shouldBlockProtectedContent ? (
-        <div className="flex min-h-screen items-center justify-center bg-canvas px-4 text-sm text-ink-muted">
-          {loading ? "Checking session…" : "Redirecting to sign in…"}
+        <div className="bg-page-gradient flex min-h-screen items-center justify-center px-4 text-sm text-ink-muted">
+          {loading ? "Checking session…" : "Returning to public page…"}
         </div>
       ) : (
         children

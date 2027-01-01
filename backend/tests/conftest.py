@@ -4,6 +4,10 @@ import copy
 import os
 from typing import Any
 
+# Prevent local .env AUTH_ENABLED=true from blocking non-auth test suites.
+# Auth tests explicitly patch backend.app.core.security.is_auth_enabled.
+os.environ["AUTH_ENABLED"] = "false"
+
 import networkx as nx
 import pytest
 from fastapi.testclient import TestClient

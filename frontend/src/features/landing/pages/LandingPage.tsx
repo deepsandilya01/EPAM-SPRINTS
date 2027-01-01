@@ -19,6 +19,7 @@ import { BrandLogo } from "@/shared/components/BrandLogo";
 import { buttonClasses } from "@/shared/components/Button";
 import { SkeletonBlock } from "@/shared/components/LoadingState";
 import { ThemeToggle } from "@/shared/components/ThemeToggle";
+import { useAuth } from "@/features/auth/AuthProvider";
 import { cn } from "@/shared/utils/format";
 
 const HeroNetwork3D = dynamic(
@@ -113,8 +114,12 @@ const PLATFORM_MODULES = [
 const VIEWPORT_ONCE = { once: true, amount: 0.2 } as const;
 
 export function LandingPage() {
+  const { session, isAuthEnabled, loading, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeModuleId, setActiveModuleId] = useState<(typeof PLATFORM_MODULES)[number]["id"]>("mapping");
+  const canAccessDashboard = !isAuthEnabled || (!loading && Boolean(session));
+  const workspaceTarget = (protectedHref: string) =>
+    canAccessDashboard ? protectedHref : "/login";
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -163,19 +168,62 @@ export function LandingPage() {
           <div className="flex items-center gap-2 sm:gap-2.5">
             <ThemeToggle compact className="sm:px-1" />
 
-            <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}>
-              <Link
-                href="/dashboard"
-                className={buttonClasses({
-                  variant: "primary",
-                  size: "sm",
-                  className: "hidden rounded-lg px-3.5 font-semibold shadow-sm sm:inline-flex",
-                })}
-              >
-                Go to Dashboard
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </motion.div>
+            {canAccessDashboard ? (
+              <>
+                {isAuthEnabled && session ? (
+                  <button
+                    type="button"
+                    onClick={() => void signOut()}
+                    className={buttonClasses({
+                      variant: "secondary",
+                      size: "sm",
+                      className: "hidden rounded-lg px-3 sm:inline-flex",
+                    })}
+                  >
+                    Sign out
+                  </button>
+                ) : null}
+                <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}>
+                  <Link
+                    href="/dashboard"
+                    className={buttonClasses({
+                      variant: "primary",
+                      size: "sm",
+                      className: "hidden rounded-lg px-3.5 font-semibold shadow-sm sm:inline-flex",
+                    })}
+                  >
+                    Go to Dashboard
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </motion.div>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className={buttonClasses({
+                    variant: "secondary",
+                    size: "sm",
+                    className: "hidden rounded-lg px-3 sm:inline-flex",
+                  })}
+                >
+                  Sign in
+                </Link>
+                <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}>
+                  <Link
+                    href="/signup"
+                    className={buttonClasses({
+                      variant: "primary",
+                      size: "sm",
+                      className: "hidden rounded-lg px-3.5 font-semibold shadow-sm sm:inline-flex",
+                    })}
+                  >
+                    Get Started
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </motion.div>
+              </>
+            )}
 
             <button
               type="button"
@@ -218,19 +266,65 @@ export function LandingPage() {
                     {link.label}
                   </a>
                 ))}
-                <div className="mt-2 border-t border-hairline pt-3">
-                  <Link
-                    href="/dashboard"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={buttonClasses({
-                      variant: "primary",
-                      size: "md",
-                      className: "w-full justify-center rounded-lg font-semibold",
-                    })}
-                  >
-                    Go to Dashboard
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+                <div className="mt-2 flex flex-col gap-2 border-t border-hairline pt-3">
+                  {canAccessDashboard ? (
+                    <>
+                      <Link
+                        href="/dashboard"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={buttonClasses({
+                          variant: "primary",
+                          size: "md",
+                          className: "w-full justify-center rounded-lg font-semibold",
+                        })}
+                      >
+                        Go to Dashboard
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                      {isAuthEnabled && session ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            void signOut();
+                          }}
+                          className={buttonClasses({
+                            variant: "secondary",
+                            size: "md",
+                            className: "w-full justify-center rounded-lg",
+                          })}
+                        >
+                          Sign out
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        href="/login"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={buttonClasses({
+                          variant: "primary",
+                          size: "md",
+                          className: "w-full justify-center rounded-lg font-semibold",
+                        })}
+                      >
+                        Sign in
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                      <Link
+                        href="/signup"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={buttonClasses({
+                          variant: "secondary",
+                          size: "md",
+                          className: "w-full justify-center rounded-lg",
+                        })}
+                      >
+                        Create account
+                      </Link>
+                    </>
+                  )}
                 </div>
               </nav>
             </motion.div>
@@ -290,14 +384,14 @@ export function LandingPage() {
             >
               <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}>
                 <Link
-                  href="/dashboard"
+                  href={workspaceTarget("/dashboard")}
                   className={buttonClasses({
                     variant: "primary",
                     size: "md",
                     className: "h-11 rounded-xl px-5 text-sm font-semibold shadow-card",
                   })}
                 >
-                  Go to Dashboard
+                  {canAccessDashboard ? "Go to Dashboard" : "Sign in to Dashboard"}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </motion.div>
@@ -370,10 +464,10 @@ export function LandingPage() {
               </div>
               <div className="mt-5 border-t border-hairline pt-3.5">
                 <Link
-                  href="/overview"
+                  href={workspaceTarget("/overview")}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink transition-colors hover:text-accent-label"
                 >
-                  Open Network
+                  {canAccessDashboard ? "Open Network" : "Sign in to Open"}
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
@@ -398,10 +492,10 @@ export function LandingPage() {
               </div>
               <div className="mt-5 border-t border-hairline pt-3.5">
                 <Link
-                  href="/simulation"
+                  href={workspaceTarget("/simulation")}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink transition-colors hover:text-accent-label"
                 >
-                  Run Simulation
+                  {canAccessDashboard ? "Run Simulation" : "Sign in to Simulate"}
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
@@ -426,10 +520,10 @@ export function LandingPage() {
               </div>
               <div className="mt-5 border-t border-hairline pt-3.5">
                 <Link
-                  href="/recovery"
+                  href={workspaceTarget("/recovery")}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink transition-colors hover:text-accent-label"
                 >
-                  Optimize Recovery
+                  {canAccessDashboard ? "Optimize Recovery" : "Sign in to Optimize"}
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
@@ -525,10 +619,10 @@ export function LandingPage() {
             </div>
 
             <Link
-              href="/dashboard"
+              href={workspaceTarget("/dashboard")}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-label transition-colors hover:text-ink"
             >
-              Open Full Workspace
+              {canAccessDashboard ? "Open Full Workspace" : "Sign in to Open Workspace"}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -576,14 +670,14 @@ export function LandingPage() {
                   </p>
                   <div className="pt-1">
                     <Link
-                      href={mod.route}
+                      href={workspaceTarget(mod.route)}
                       className={buttonClasses({
                         variant: "primary",
                         size: "md",
                         className: "rounded-xl px-4 text-xs font-semibold",
                       })}
                     >
-                      {mod.actionLabel}
+                      {canAccessDashboard ? mod.actionLabel : "Sign in to Access"}
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
@@ -633,22 +727,22 @@ export function LandingPage() {
               </h3>
               <ul className="space-y-2 text-xs text-ink-secondary">
                 <li>
-                  <Link href="/dashboard" className="hover:text-ink">
+                  <Link href={workspaceTarget("/dashboard")} className="hover:text-ink">
                     Dashboard
                   </Link>
                 </li>
                 <li>
-                  <Link href="/overview" className="hover:text-ink">
+                  <Link href={workspaceTarget("/overview")} className="hover:text-ink">
                     Supply Chain Mapping
                   </Link>
                 </li>
                 <li>
-                  <Link href="/simulation" className="hover:text-ink">
+                  <Link href={workspaceTarget("/simulation")} className="hover:text-ink">
                     Disruption Simulation
                   </Link>
                 </li>
                 <li>
-                  <Link href="/recovery" className="hover:text-ink">
+                  <Link href={workspaceTarget("/recovery")} className="hover:text-ink">
                     Recovery Optimization
                   </Link>
                 </li>

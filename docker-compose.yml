@@ -14,8 +14,11 @@ services:
       PORT: 5001
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      FRONTEND_HOST: ${FRONTEND_HOST:-}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      AUTH_ENABLED: ${AUTH_ENABLED:-false}
+      SUPABASE_URL: ${SUPABASE_URL:-}
       DATABASE_URL: ${DATABASE_URL:-}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
@@ -38,6 +41,8 @@ services:
       args:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
         BACKEND_INTERNAL_URL: http://backend:5001
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
     init: true
     restart: unless-stopped
     stop_grace_period: 30s
@@ -47,6 +52,8 @@ services:
       PORT: 3000
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
       BACKEND_INTERNAL_URL: http://backend:5001
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
     depends_on:
       backend:
         condition: service_healthy

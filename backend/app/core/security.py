@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
@@ -233,7 +233,7 @@ def _extract_bearer_token(request: Request) -> str | None:
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer_scheme),
 ) -> AuthenticatedUser:
     """FastAPI dependency that verifies the Bearer JWT and returns the current user."""
     if not is_auth_enabled():

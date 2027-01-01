@@ -4,6 +4,8 @@ import Link from "next/link";
 import { AlertCircle, ArrowLeft, GitCompare, Play, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useAuth } from "@/features/auth/AuthProvider";
+import { RoleNotice } from "@/features/auth/RoleNotice";
 import {
   fetchBackendHealthThunk,
   fetchSupplyChainGraphThunk,
@@ -77,6 +79,7 @@ function buildRecoveryRequestFromContext(
 
 export function RecoveryPage() {
   const dispatch = useAppDispatch();
+  const { canPlan, role } = useAuth();
   const latestSimulation = useAppSelector(selectLatestResponse);
   const connectionStatus = useAppSelector((state) => state.dashboard.connectionStatus);
   const graphNodes = useAppSelector((state) => state.dashboard.nodes);
@@ -282,7 +285,8 @@ export function RecoveryPage() {
               type="button"
               variant="primary"
               size="sm"
-              disabled={loading || lookupLoading || !hasValidContext}
+              disabled={!canPlan || loading || lookupLoading || !hasValidContext}
+              title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
               loading={loading}
               onClick={() => handleGenerate()}
             >
@@ -292,6 +296,10 @@ export function RecoveryPage() {
           </div>
         }
       />
+
+      {!canPlan ? (
+        <RoleNotice requiredRole="planner" actionLabel="generating new recovery plans" />
+      ) : null}
 
       {/* Compact Strategy & Direct Lookup Strip */}
       <Card>

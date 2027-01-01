@@ -46,7 +46,7 @@ jobs:
         run: |
           ruff check backend/ scripts/ alembic/
           alembic heads
-          DATABASE_URL="" pytest -q
+          DATABASE_URL="" AUTH_ENABLED="false" pytest -q
       - name: Verify frontend lockfile, typecheck, lint, and build before release
         working-directory: frontend
         run: |
@@ -80,6 +80,9 @@ jobs:
           context: .
           file: Dockerfile
           target: unified
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL || '' }}
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '' }}
           push: true
           tags: |
             ghcr.io/${{ steps.meta.outputs.owner }}/reflow-unified:latest
@@ -107,6 +110,8 @@ jobs:
           build-args: |
             BACKEND_INTERNAL_URL=http://backend:5001
             NEXT_PUBLIC_API_BASE_URL=
+            NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL || '' }}
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '' }}
           push: true
           tags: |
             ghcr.io/${{ steps.meta.outputs.owner }}/reflow-frontend:latest

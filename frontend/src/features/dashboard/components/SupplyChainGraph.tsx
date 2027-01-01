@@ -17,6 +17,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 
+import { useAuth } from "@/features/auth/AuthProvider";
 import { dashboardApi } from "@/features/dashboard/services/dashboardApi";
 import {
   deleteGraphNodeThunk,
@@ -132,6 +133,7 @@ export function SupplyChainGraph({
   filterActive = false,
 }: SupplyChainGraphProps) {
   const dispatch = useAppDispatch();
+  const { canPlan, role } = useAuth();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const { canUndo, graphLoading, connectionStatus, graphError } = useAppSelector(
@@ -1580,7 +1582,8 @@ export function SupplyChainGraph({
           <Button
             variant="destructive"
             size="sm"
-            disabled={graphLoading || loadingDownstream}
+            disabled={!canPlan || graphLoading || loadingDownstream}
+            title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
             onClick={() => setConfirmDeleteOpen(true)}
             className="w-full"
           >
@@ -1646,7 +1649,8 @@ export function SupplyChainGraph({
                   <Button
                     variant="primary"
                     size="sm"
-                    disabled={graphLoading}
+                    disabled={!canPlan || graphLoading}
+                    title={!canPlan ? `Requires Planner or Admin role (current: ${role})` : undefined}
                     onClick={() => setConfirmResetOpen(true)}
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1766,22 +1770,22 @@ export function SupplyChainGraph({
 
                   <span className="mx-0.5 h-4 w-px bg-hairline" aria-hidden="true" />
 
-                  <Tooltip content="Undo last deletion">
+                  <Tooltip content={canPlan ? "Undo last deletion" : "Requires Planner role"}>
                     <Button
                       variant="tertiary"
                       size="icon"
-                      disabled={!canUndo || graphLoading}
+                      disabled={!canPlan || !canUndo || graphLoading}
                       onClick={() => void handleUndo()}
                       aria-label="Undo"
                     >
                       <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </Tooltip>
-                  <Tooltip content="Reset graph data">
+                  <Tooltip content={canPlan ? "Reset graph data" : "Requires Planner role"}>
                     <Button
                       variant="tertiary"
                       size="icon"
-                      disabled={graphLoading}
+                      disabled={!canPlan || graphLoading}
                       onClick={() => setConfirmResetOpen(true)}
                       aria-label="Reset graph"
                     >

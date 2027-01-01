@@ -324,7 +324,7 @@ axiosInstance.interceptors.response.use(
     if (status === 401 && isSupabaseConfigured && typeof window !== "undefined") {
       const path = window.location.pathname.replace(/\/+$/, "") || "/";
       if (path !== "/login" && path !== "/signup" && path !== "/" && path !== "/privacy") {
-        window.location.replace("/login");
+        window.location.replace("/");
       }
     }
     return Promise.reject(error);
