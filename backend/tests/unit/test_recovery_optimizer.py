@@ -444,3 +444,46 @@ def test_split_supply_cpsat_infeasible_and_solver_error_status(monkeypatch):
     assert unknown_res["feasible"] is False
     assert unknown_res["solver_status"] == "UNKNOWN"
     assert unknown_res["allocations"] == []
+
+
+
+def test_long_deadlines_beyond_100_hours_preserve_differentiation():
+    """Deadlines > 100h (e.g. 120h vs 180h) must not clamp to the same tie score."""
+    orders = [
+        RecoveryOrder(
+            order_id="ORD-180H",
+            required_quantity=10,
+            deadline_hours=180.0,
+            priority=3,
+        ),
+        RecoveryOrder(
+            order_id="ORD-120H",
+            required_quantity=10,
+            deadline_hours=120.0,
+            priority=3,
+        ),
+    ]
+
+    result = optimize_order_allocation(orders, capacity_units=10)
+
+    assert result["solver_status"] == "OPTIMAL"
+    assert [o.order_id for o in result["selected_orders"]] == ["ORD-120H"]
+
+    split_candidates = [
+        CandidateAction(
+            supplier_id="SUP-1",
+            transport_mode="STANDARD",
+            available_quantity=10,
+            supplier_capacity_units=10,
+            action_capacity_units=10,
+            expected_arrival_hour=10.0,
+            worst_case_arrival_hour=12.0,
+            unit_cost=10.0,
+        )
+    ]
+    split_res = optimize_split_supply_allocation(orders, split_candidates)
+    assert split_res["feasible"] is True
+    assert split_res["order_fulfilled_quantities"] == {
+        "ORD-180H": 0,
+        "ORD-120H": 10,
+    }

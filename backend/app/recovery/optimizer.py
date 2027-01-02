@@ -20,6 +20,7 @@ class CandidateAction:
     expected_arrival_hour: float
     worst_case_arrival_hour: float
     unit_cost: float
+    part_id: str = ""
 
 
 def _new_solver(time_limit_seconds: float = 2.0) -> cp_model.CpSolver:
@@ -185,9 +186,18 @@ def _empty_split_result(
     reason_code: str | None = None,
     units_requested: int = 0,
     orders: list[RecoveryOrder] | None = None,
+    resolved_shortages: list[int] | None = None,
 ) -> dict:
     order_rem = (
-        {o.order_id: max(0, o.effective_shortage) for o in orders}
+        {
+            o.order_id: max(
+                0,
+                resolved_shortages[i]
+                if resolved_shortages is not None
+                else o.effective_shortage,
+            )
+            for i, o in enumerate(orders)
+        }
         if orders
         else {}
     )
@@ -214,6 +224,9 @@ def optimize_split_supply_allocation(
     speed_weight: float = 0.5,
     require_full_shortage_recovery: bool = False,
     time_limit_seconds: float = 2.0,
+    order_shortages: dict[tuple[str, str], int] | None = None,
+    order_effective_deadlines: dict[tuple[str, str], float] | None = None,
+    default_part_id: str = "",
 ) -> dict:
     """Allocate order shortages across multiple supplier actions with CP-SAT.
 
@@ -226,12 +239,28 @@ def optimize_split_supply_allocation(
     if not orders or not candidates:
         return _empty_split_result(solver_status="NOT_SOLVED", feasible=False)
 
-    seen_order_ids: set[str] = set()
+    seen_order_keys: set[tuple[str, str]] = set()
+    resolved_shortages: list[int] = []
+    resolved_deadlines: list[float] = []
+    resolved_parts: list[str] = []
+
     for order in orders:
+        part_key = order.part_id or default_part_id
+        o_key = (order.order_id, part_key)
+        shortage_val = (
+            order_shortages[o_key]
+            if order_shortages is not None and o_key in order_shortages
+            else order.effective_shortage
+        )
+        eff_dl = (
+            order_effective_deadlines[o_key]
+            if order_effective_deadlines is not None and o_key in order_effective_deadlines
+            else order.deadline_hours
+        )
         if (
-            order.order_id in seen_order_ids
+            o_key in seen_order_keys
             or order.required_quantity <= 0
-            or order.effective_shortage < 0
+            or shortage_val < 0
             or order.deadline_hours < 0
             or not (1 <= order.priority <= 5)
         ):
@@ -240,11 +269,15 @@ def optimize_split_supply_allocation(
                 feasible=False,
                 reason_code=RecoveryRejectionCode.INVALID_RECOVERY_CANDIDATE.value,
             )
-        seen_order_ids.add(order.order_id)
+        seen_order_keys.add(o_key)
+        resolved_shortages.append(shortage_val)
+        resolved_deadlines.append(eff_dl)
+        resolved_parts.append(part_key)
 
-    seen_candidate_keys: set[tuple[str, str]] = set()
+    seen_candidate_keys: set[tuple[str, str, str]] = set()
     for cand in candidates:
-        key = (cand.supplier_id, cand.transport_mode)
+        cand_part = cand.part_id or default_part_id
+        key = (cand.supplier_id, cand.transport_mode, cand_part)
         if (
             key in seen_candidate_keys
             or cand.available_quantity < 0
@@ -268,7 +301,7 @@ def optimize_split_supply_allocation(
             reason_code=RecoveryRejectionCode.INVALID_RECOVERY_CANDIDATE.value,
         )
 
-    total_requested = sum(order.effective_shortage for order in orders)
+    total_requested = sum(resolved_shortages)
     if total_requested == 0:
         return _empty_split_result(
             solver_status="OPTIMAL",
@@ -276,21 +309,27 @@ def optimize_split_supply_allocation(
             reason_code=None,
             units_requested=0,
             orders=orders,
+            resolved_shortages=resolved_shortages,
         )
 
     model = cp_model.CpModel()
     alloc_vars: dict[tuple[int, int], cp_model.IntVar] = {}
     rem_vars: dict[int, cp_model.IntVar] = {}
 
-    for i, order in enumerate(orders):
-        shortage_i = order.effective_shortage
+    for i, _order in enumerate(orders):
+        shortage_i = resolved_shortages[i]
+        eff_dl_i = resolved_deadlines[i]
+        part_i = resolved_parts[i]
         rem_vars[i] = model.NewIntVar(0, shortage_i, f"rem_{i}")
         incoming = []
 
         for k, cand in enumerate(candidates):
+            cand_part = cand.part_id or default_part_id
+            part_ok = (not part_i and not cand_part) or (part_i == cand_part)
             time_ok = (
-                cand.expected_arrival_hour <= order.deadline_hours
-                and cand.worst_case_arrival_hour <= order.deadline_hours
+                eff_dl_i >= 0
+                and cand.expected_arrival_hour <= eff_dl_i
+                and cand.worst_case_arrival_hour <= eff_dl_i
             )
             ub = min(
                 shortage_i,
@@ -298,7 +337,7 @@ def optimize_split_supply_allocation(
                 cand.supplier_capacity_units,
                 cand.action_capacity_units,
             )
-            if shortage_i > 0 and time_ok and ub > 0:
+            if shortage_i > 0 and part_ok and time_ok and ub > 0:
                 var = model.NewIntVar(0, ub, f"alloc_{i}_{k}")
                 alloc_vars[(i, k)] = var
                 incoming.append(var)
@@ -314,14 +353,18 @@ def optimize_split_supply_allocation(
             reason_code=RecoveryRejectionCode.ARRIVAL_AFTER_ORDER_DEADLINE.value,
             units_requested=total_requested,
             orders=orders,
+            resolved_shortages=resolved_shortages,
         )
 
-    # Supplier-level shared stock & capacity constraints across all orders/modes.
+    # Supplier-level capacity shared across modes, parts, and orders;
+    # stock shared across modes and orders per (supplier_id, part_id).
     supplier_to_cand_indices: dict[str, list[int]] = defaultdict(list)
+    supplier_part_to_cand_indices: dict[tuple[str, str], list[int]] = defaultdict(list)
     for k, cand in enumerate(candidates):
         supplier_to_cand_indices[cand.supplier_id].append(k)
+        supplier_part_to_cand_indices[(cand.supplier_id, cand.part_id or default_part_id)].append(k)
 
-    for supplier_id, cand_indices in supplier_to_cand_indices.items():
+    for _supplier_id, cand_indices in supplier_to_cand_indices.items():
         supplier_vars = [
             alloc_vars[(i, k)]
             for k in cand_indices
@@ -329,15 +372,23 @@ def optimize_split_supply_allocation(
             if (i, k) in alloc_vars
         ]
         if supplier_vars:
-            shared_stock = min(
-                candidates[k].available_quantity for k in cand_indices
-            )
             shared_cap = min(
                 candidates[k].supplier_capacity_units for k in cand_indices
             )
-            supplier_sum = sum(supplier_vars)
-            model.Add(supplier_sum <= shared_stock)
-            model.Add(supplier_sum <= shared_cap)
+            model.Add(sum(supplier_vars) <= shared_cap)
+
+    for _sp_key, cand_indices in supplier_part_to_cand_indices.items():
+        sp_vars = [
+            alloc_vars[(i, k)]
+            for k in cand_indices
+            for i in range(len(orders))
+            if (i, k) in alloc_vars
+        ]
+        if sp_vars:
+            shared_stock = min(
+                candidates[k].available_quantity for k in cand_indices
+            )
+            model.Add(sum(sp_vars) <= shared_stock)
 
     # Per-action transport capacity constraint across all orders.
     for k, cand in enumerate(candidates):
@@ -354,14 +405,18 @@ def optimize_split_supply_allocation(
 
     # Stage 1: minimize unmet shortage strictly per priority tier descending.
     present_priorities = sorted(
-        {order.priority for order in orders if order.effective_shortage > 0},
+        {
+            order.priority
+            for i, order in enumerate(orders)
+            if resolved_shortages[i] > 0
+        },
         reverse=True,
     )
     for priority in present_priorities:
         tier_indices = [
             i
             for i, order in enumerate(orders)
-            if order.priority == priority and order.effective_shortage > 0
+            if order.priority == priority and resolved_shortages[i] > 0
         ]
         tier_rem_expr = sum(rem_vars[i] for i in tier_indices)
         status, solver = _solve_lex_stage(
@@ -381,6 +436,7 @@ def optimize_split_supply_allocation(
                 ),
                 units_requested=total_requested,
                 orders=orders,
+                resolved_shortages=resolved_shortages,
             )
         best_tier_rem = sum(solver.Value(rem_vars[i]) for i in tier_indices)
         model.Add(tier_rem_expr == best_tier_rem)
@@ -400,6 +456,7 @@ def optimize_split_supply_allocation(
             reason_code=RecoveryRejectionCode.INSUFFICIENT_RECOVERY_QUANTITY.value,
             units_requested=total_requested,
             orders=orders,
+            resolved_shortages=resolved_shortages,
         )
     best_total_rem = sum(solver.Value(rem_vars[i]) for i in range(len(orders)))
     model.Add(total_rem_expr == best_total_rem)
@@ -411,6 +468,7 @@ def optimize_split_supply_allocation(
             reason_code=RecoveryRejectionCode.INSUFFICIENT_RECOVERY_QUANTITY.value,
             units_requested=total_requested,
             orders=orders,
+            resolved_shortages=resolved_shortages,
         )
 
     # Stage 3a: minimize normalized recovery cost + arrival speed penalty.
@@ -505,9 +563,9 @@ def optimize_split_supply_allocation(
     total_fulfilled = 0
 
     for i, order in enumerate(orders):
-        rem_val = solver.Value(rem_vars[i]) if solver is not None else order.effective_shortage
-        order_remaining[order.order_id] = rem_val
-        order_fulfilled[order.order_id] = 0
+        rem_val = solver.Value(rem_vars[i]) if solver is not None else resolved_shortages[i]
+        order_remaining[order.order_id] = order_remaining.get(order.order_id, 0) + rem_val
+        order_fulfilled.setdefault(order.order_id, 0)
         for k, cand in enumerate(candidates):
             var = alloc_vars.get((i, k))
             if var is None or solver is None:
@@ -518,6 +576,7 @@ def optimize_split_supply_allocation(
                 allocations.append(
                     {
                         "order_id": order.order_id,
+                        "part_id": resolved_parts[i] or None,
                         "supplier_id": cand.supplier_id,
                         "transport_mode": cand.transport_mode,
                         "allocated_quantity": qty,

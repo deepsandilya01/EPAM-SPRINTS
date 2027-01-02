@@ -2,6 +2,7 @@
 """Pydantic contracts for Sprint 3 recovery planning."""
 
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -29,6 +30,15 @@ class RecoveryRejectionCode(str, Enum):
     WORST_CASE_DELAY_INFEASIBLE = "WORST_CASE_DELAY_INFEASIBLE"
     INSUFFICIENT_RECOVERY_QUANTITY = "INSUFFICIENT_RECOVERY_QUANTITY"
     INVALID_RECOVERY_CANDIDATE = "INVALID_RECOVERY_CANDIDATE"
+    MATERIAL_INTERVENTION_WINDOW_EXCEEDED = "MATERIAL_INTERVENTION_WINDOW_EXCEEDED"
+    ORDER_INTERVENTION_WINDOW_EXCEEDED = "ORDER_INTERVENTION_WINDOW_EXCEEDED"
+    PRODUCTION_NOT_CONFIGURED = "PRODUCTION_NOT_CONFIGURED"
+    PRODUCTION_INACTIVE = "PRODUCTION_INACTIVE"
+    PRODUCTION_INCOMPATIBLE = "PRODUCTION_INCOMPATIBLE"
+    PRODUCTION_INSUFFICIENT_CAPACITY = "PRODUCTION_INSUFFICIENT_CAPACITY"
+    PRODUCTION_INSUFFICIENT_DATA = "PRODUCTION_INSUFFICIENT_DATA"
+    DISRUPTED_SUPPLIER_EXCLUDED = "DISRUPTED_SUPPLIER_EXCLUDED"
+    MISSING_REQUIRED_DATA = "MISSING_REQUIRED_DATA"
 
 
 class RecoveryOrder(BaseModel):
@@ -39,6 +49,7 @@ class RecoveryOrder(BaseModel):
     shortage_quantity: int | None = Field(default=None, ge=0)
     deadline_hours: float = Field(ge=0)
     priority: int = Field(default=3, ge=1, le=5)
+    part_id: str | None = None
 
     @property
     def effective_shortage(self) -> int:
@@ -52,13 +63,15 @@ class SupplierOption(BaseModel):
     """Supplier information available for recovery."""
 
     supplier_id: str
-    available_quantity: int = Field(ge=0)
-    capacity_units: int = Field(ge=0)
+    available_quantity: int | None = Field(default=None, ge=0)
+    capacity_units: int | None = Field(default=None, ge=0)
     action_capacity_units: int | None = Field(default=None, ge=0)
-    lead_time_hours: float = Field(ge=0)
+    lead_time_hours: float | None = Field(default=None, ge=0)
     worst_case_delay_hours: float = Field(default=0.0, ge=0)
-    unit_cost: float = Field(ge=0)
+    unit_cost: float | None = Field(default=None, ge=0)
     is_available: bool = True
+    is_disrupted: bool = False
+    part_id: str | None = None
 
     express_available: bool = False
     express_lead_time_hours: float | None = Field(default=None, ge=0)
@@ -83,11 +96,21 @@ class RecoveryRequest(BaseModel):
     affected_orders: list[RecoveryOrder] = Field(default_factory=list)
     supplier_options: list[SupplierOption] = Field(default_factory=list)
 
+    # Optional structured context propagated by Core Recovery Engine.
+    shortage_summary: dict[str, Any] | None = None
+    material_impacts: list[dict[str, Any]] | None = None
+    production_unit_feasibility: dict[str, Any] | None = None
+    material_intervention_windows: list[dict[str, Any]] | None = None
+    order_intervention_windows: list[dict[str, Any]] | None = None
+    intervention_summary: dict[str, Any] | None = None
+    missing_data_warnings: list[str] = Field(default_factory=list)
+
 
 class AllocationDetail(BaseModel):
     """Per-order, per-supplier-action allocated recovery quantity."""
 
     order_id: str
+    part_id: str | None = None
     supplier_id: str
     transport_mode: str
     allocated_quantity: int = Field(ge=0)
@@ -101,6 +124,7 @@ class SupplierAllocationSummary(BaseModel):
     """Aggregated allocation summary for a supplier transport candidate."""
 
     supplier_id: str
+    part_id: str | None = None
     transport_mode: str
     allocated_quantity: int = Field(ge=0)
     available_quantity: int = Field(ge=0)
@@ -162,6 +186,11 @@ class RecoveryResult(BaseModel):
     disruption_id: str
     part_id: str
     status: RecoveryStatus
+    net_shortage_requested: int | None = None
     options: list[RecoveryOption] = Field(default_factory=list)
     rejected_candidates: list[RejectedCandidate] = Field(default_factory=list)
+    shortage_summary: dict[str, Any] | None = None
+    production_unit_feasibility: dict[str, Any] | None = None
+    intervention_summary: dict[str, Any] | None = None
+    missing_data_warnings: list[str] = Field(default_factory=list)
     message: str
