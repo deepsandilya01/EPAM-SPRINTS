@@ -17,9 +17,12 @@ from starlette.requests import Request
 
 from backend.app.api.v1.endpoints.auth import router as auth_router
 from backend.app.core.security import (
+    _DENY_RULE,
     AuthenticatedUser,
+    can_apply_graph_state_cookie,
     enforce_route_role,
     get_current_user,
+    normalize_api_path,
     resolve_required_role,
     role_satisfies,
     verify_supabase_token,
@@ -722,3 +725,98 @@ def test_create_app_get_and_patch_me_with_valid_token(es256_keys):
         "organisation": "Team PHOTON",
         "job_title": "Planner",
     }
+
+
+@pytest.mark.unit
+def test_can_apply_graph_state_cookie_role_gate(es256_keys):
+    """Graph state cookies only apply when auth is disabled or user is planner/admin."""
+    private_key, public_key = es256_keys
+    viewer_tok = _make_token(private_key, user_role="viewer")
+    planner_tok = _make_token(private_key, user_role="planner")
+    admin_tok = _make_token(private_key, user_role="admin")
+
+    with patch("backend.app.core.security.is_auth_enabled", return_value=False):
+        assert can_apply_graph_state_cookie(_make_request("GET", "/api/v1/graph")) is True
+
+    with (
+        patch("backend.app.core.security.is_auth_enabled", return_value=True),
+        patch("backend.app.core.security.get_supabase_url", return_value=SUPABASE_URL),
+        patch(
+            "backend.app.core.security._get_jwk_client",
+            return_value=_mock_jwk_client(public_key),
+        ),
+    ):
+        assert can_apply_graph_state_cookie(_make_request("GET", "/api/v1/graph")) is False
+        assert (
+            can_apply_graph_state_cookie(
+                _make_request("GET", "/api/v1/graph", authorization="Bearer invalid.jwt.here")
+            )
+            is False
+        )
+        assert (
+            can_apply_graph_state_cookie(
+                _make_request("GET", "/api/v1/graph", authorization=f"Bearer {viewer_tok}")
+            )
+            is False
+        )
+        assert (
+            can_apply_graph_state_cookie(
+                _make_request("GET", "/api/v1/graph", authorization=f"Bearer {planner_tok}")
+            )
+            is True
+        )
+        assert (
+            can_apply_graph_state_cookie(
+                _make_request("GET", "/api/v1/graph", authorization=f"Bearer {admin_tok}")
+            )
+            is True
+        )
+
+
+@pytest.mark.unit
+def test_resolve_required_role_auth_me_trailing_slash_and_unlisted_writes():
+    """Verify /auth/me rules, trailing slash normalization, and deny-by-default unlisted writes."""
+    assert normalize_api_path("/api/v1/auth/me/") == "/auth/me"
+    assert normalize_api_path("/api/graph/") == "/graph"
+    assert resolve_required_role("GET", "/api/v1/auth/me") == "viewer"
+    assert resolve_required_role("PATCH", "/api/v1/auth/me") == "viewer"
+    assert resolve_required_role("POST", "/api/v1/unknown-write") == _DENY_RULE
+    assert resolve_required_role("DELETE", "/api/unknown-write/") == _DENY_RULE
+    assert resolve_required_role("GET", "/api/v1/unknown-read") == "viewer"
+
+
+@pytest.mark.unit
+def test_verify_supabase_token_jwks_connection_error_and_role_fallback(es256_keys):
+    """JWKS connection errors return 503 safely; unknown roles fall back to viewer; blank sub returns 401."""
+    private_key, public_key = es256_keys
+    valid_unknown_role = _make_token(private_key, user_role="superadmin")
+    blank_sub_token = _make_token(private_key, sub="   ", user_role="admin")
+
+    failing_jwk = MagicMock()
+    failing_jwk.get_signing_key_from_jwt.side_effect = jwt.exceptions.PyJWKClientConnectionError(
+        "timeout connecting to jwks"
+    )
+
+    with (
+        patch("backend.app.core.security.get_supabase_url", return_value=SUPABASE_URL),
+        patch("backend.app.core.security._get_jwk_client", return_value=failing_jwk),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            verify_supabase_token(valid_unknown_role)
+        assert exc_info.value.status_code == 503
+        assert SUPABASE_URL not in str(exc_info.value.detail)
+
+    with (
+        patch("backend.app.core.security.get_supabase_url", return_value=SUPABASE_URL),
+        patch(
+            "backend.app.core.security._get_jwk_client",
+            return_value=_mock_jwk_client(public_key),
+        ),
+    ):
+        user = verify_supabase_token(valid_unknown_role)
+        assert user.role == "viewer"
+
+        with pytest.raises(HTTPException) as blank_exc:
+            verify_supabase_token(blank_sub_token)
+        assert blank_exc.value.status_code == 401
+
